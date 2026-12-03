@@ -1,0 +1,1553 @@
+/* Scoped VORWIK Marketing Landing Page Styles (converted from Lovable Vite build) */
+.marketing-site {
+  --font-sans: var(--font-inter), "Inter", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+  --background: oklch(0.97579537 0.00540007 95.09904);
+  --foreground: oklch(0.25829291 0.00911639 159.39988);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.47093096 0.0413579 121.88277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96103123 0.00825067 91.48342);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.94320526 0.01114196 89.72451);
+  --muted-foreground: oklch(0.48244186 0.00979448 156.84657);
+  --accent: var(--sage);
+  --accent-foreground: var(--sage-ink);
+  --sage: oklch(0.94880622 0.01645278 121.7726);
+  --sage-ink: oklch(0.30753349 0.03970853 122.53603);
+  --stone: oklch(0.91752191 0.01612824 82.79173);
+  --stone-ink: oklch(0.30992178 0.01288024 87.565);
+  --linen: var(--muted);
+  --olive-soft: oklch(0.62871584 0.04296752 120.17267);
+  --border: oklch(0.9037734 0.0112588 89.72869);
+  --status: oklch(0.48976512 0.08578386 158.65739);
+  --status-bg: oklch(0.94848271 0.01821386 161.11227);
+  --destructive: oklch(0.53 0.17 28);
+  --shadow-preview: 0 18px 55px -28px color-mix(in oklch, var(--foreground) 26%, transparent);
+
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.marketing-site * {
+  border-color: var(--border);
+  letter-spacing: 0;
+}
+
+.marketing-site button,
+.marketing-site a {
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.marketing-site button {
+  cursor: pointer;
+}
+
+.marketing-site ::selection {
+  background: var(--sage);
+  color: var(--sage-ink);
+}
+
+.marketing-site .container-shell {
+  width: min(1140px, calc(100% - 64px));
+  margin-inline: auto;
+}
+
+.marketing-site .navbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 82px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--background) 95%, transparent);
+  backdrop-filter: blur(16px);
+}
+
+.marketing-site .nav-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+}
+
+.marketing-site .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+
+.marketing-site .brand-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 34px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 23px;
+  font-weight: 450;
+  border-radius: 8px;
+}
+
+.marketing-site .pms-badge {
+  padding: 3px 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  background: var(--stone);
+  color: var(--stone-ink);
+  border-radius: 3px;
+  margin-left: 1px;
+}
+
+.marketing-site .nav-links {
+  display: flex;
+  gap: 28px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .nav-links a:hover,
+.marketing-site .nav-links a[aria-current="page"] {
+  color: var(--foreground);
+}
+
+.marketing-site .nav-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+
+.marketing-site .mobile-trigger {
+  display: none;
+}
+
+.marketing-site .hero {
+  text-align: center;
+  padding-top: 61px;
+}
+
+.marketing-site .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sage);
+  color: var(--sage-ink);
+  border: 1px solid color-mix(in oklch, var(--primary) 12%, var(--sage));
+  font-size: 10px;
+  font-weight: 500;
+  padding: 7px 12px;
+  border-radius: 99px;
+}
+
+.marketing-site .status-dot {
+  width: 5px;
+  height: 5px;
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--status);
+  flex-shrink: 0;
+}
+
+.marketing-site .hero h1 {
+  font-size: 57px;
+  line-height: 1.13;
+  font-weight: 550;
+  margin: 23px auto 19px;
+  max-width: 850px;
+}
+
+.marketing-site .hero h1 span {
+  color: var(--primary);
+}
+
+.marketing-site .hero-description {
+  max-width: 630px;
+  margin: auto;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  line-height: 1.85;
+}
+
+.marketing-site .hero-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin: 26px 0 15px;
+}
+
+.marketing-site .hero-note {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+}
+
+.marketing-site .preview-wrap {
+  margin-top: 42px;
+  text-align: left;
+  position: relative;
+}
+
+.marketing-site .preview-caption {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  margin: 0 4px 12px;
+}
+
+.marketing-site .dashboard {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-preview);
+  display: grid;
+  grid-template-columns: 172px 1fr;
+  min-height: 438px;
+}
+
+.marketing-site .dash-sidebar {
+  padding: 23px 14px 15px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+}
+
+.marketing-site .dash-sidebar .brand {
+  font-size: 15px;
+  gap: 7px;
+  padding-left: 5px;
+}
+
+.marketing-site .dash-sidebar .brand-mark {
+  width: 24px;
+  height: 25px;
+  font-size: 18px;
+  border-radius: 5px;
+}
+
+.marketing-site .dash-section-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--muted-foreground);
+  margin: 29px 10px 9px;
+}
+
+.marketing-site .dash-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.marketing-site .dash-nav button {
+  justify-content: flex-start;
+  height: 32px;
+  font-size: 10px;
+  font-weight: 450;
+  padding: 0 10px;
+}
+
+.marketing-site .dash-nav button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.marketing-site .dash-nav .active {
+  background: var(--sage);
+  color: var(--sage-ink);
+}
+
+.marketing-site .dash-user {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 15px;
+  font-size: 9px;
+}
+
+.marketing-site .avatar {
+  display: grid;
+  place-items: center;
+  background: var(--stone);
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  font-size: 8px;
+  color: var(--stone-ink);
+}
+
+.marketing-site .dash-topbar {
+  height: 55px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 24px;
+  font-size: 10px;
+}
+
+.marketing-site .property-select {
+  background: transparent;
+  max-width: 300px;
+  color: var(--foreground);
+  font-size: 10px;
+  font-weight: 500;
+  border: none;
+  padding: 2px 24px 2px 0;
+  outline-offset: 4px;
+}
+
+.marketing-site .dash-tools {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  font-size: 8px;
+}
+
+.marketing-site .dash-main {
+  padding: 23px 24px;
+}
+
+.marketing-site .dash-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.marketing-site .dash-heading h3 {
+  font-size: 18px;
+  font-weight: 550;
+  margin: 0 0 6px;
+}
+
+.marketing-site .dash-heading p {
+  font-size: 9px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .date-tag {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 9px;
+}
+
+.marketing-site .kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 11px;
+}
+
+.marketing-site .kpi {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 13px;
+  min-width: 0;
+}
+
+.marketing-site .kpi-label {
+  color: var(--muted-foreground);
+  font-size: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  align-items: center;
+}
+
+.marketing-site .kpi-value {
+  font-family: var(--font-mono);
+  font-size: 23px;
+  font-weight: 400;
+  margin-top: 10px;
+  white-space: nowrap;
+}
+
+.marketing-site .kpi-foot {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 7px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .kpi-foot strong {
+  color: var(--status);
+  font-weight: 500;
+}
+
+.marketing-site .reservation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 23px 0 10px;
+}
+
+.marketing-site .reservation-header h4 {
+  font-size: 10px;
+  font-weight: 550;
+}
+
+.marketing-site .reservation-header button {
+  font-size: 8px;
+  height: 20px;
+  padding: 0;
+}
+
+.marketing-site .table-scroll {
+  overflow-x: auto;
+}
+
+.marketing-site .reservation-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 520px;
+  font-size: 9px;
+}
+
+.marketing-site .reservation-table th {
+  text-align: left;
+  font-size: 7px;
+  font-weight: 450;
+  color: var(--muted-foreground);
+  padding: 9px 8px;
+  background: var(--background);
+  border-block: 1px solid var(--border);
+}
+
+.marketing-site .reservation-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.marketing-site .reservation-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.marketing-site .mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.marketing-site .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 7px;
+  padding: 4px 7px;
+  border-radius: 99px;
+  background: var(--status-bg);
+  color: var(--status);
+  white-space: nowrap;
+}
+
+.marketing-site .status-pill.arriving {
+  background: var(--sage);
+  color: var(--sage-ink);
+}
+
+.marketing-site .guest-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.marketing-site .dashboard-bottom {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.marketing-site .trust {
+  padding: 45px 0 46px;
+}
+
+.marketing-site .trust-intro {
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-bottom: 25px;
+}
+
+.marketing-site .trust-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.marketing-site .trust-stat {
+  text-align: center;
+  border-right: 1px solid var(--border);
+}
+
+.marketing-site .trust-stat:last-child {
+  border: 0;
+}
+
+.marketing-site .trust-stat strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 25px;
+  font-weight: 400;
+  margin-bottom: 7px;
+}
+
+.marketing-site .trust-stat span {
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+
+.marketing-site .section {
+  padding: 78px 0;
+  border-top: 1px solid var(--border);
+}
+
+.marketing-site .section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 31px;
+}
+
+.marketing-site .section-label {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.marketing-site .section-label::before {
+  content: "";
+  width: 17px;
+  height: 1px;
+  background: var(--primary);
+}
+
+.marketing-site h2 {
+  font-size: 34px;
+  line-height: 1.22;
+  font-weight: 550;
+}
+
+.marketing-site .section-heading p {
+  max-width: 330px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.8;
+}
+
+.marketing-site .module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.marketing-site .module-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 25px;
+  position: relative;
+  text-align: left;
+  min-height: 193px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.marketing-site .module-card:hover {
+  border-color: var(--olive-soft);
+}
+
+.marketing-site .module-card.selected {
+  border-color: var(--primary);
+  background: var(--sage);
+}
+
+.marketing-site .module-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--secondary);
+  color: var(--primary);
+  margin-bottom: 19px;
+}
+
+.marketing-site .module-card.selected .module-icon {
+  background: var(--card);
+}
+
+.marketing-site .module-card h3 {
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 8px;
+}
+
+.marketing-site .module-card p {
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+  padding-right: 5px;
+}
+
+.marketing-site .module-arrow {
+  position: absolute;
+  right: 23px;
+  top: 29px;
+  color: var(--olive-soft);
+}
+
+.marketing-site .module-detail {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-top: 17px;
+  min-height: 48px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .module-detail span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.marketing-site .workflow {
+  background: var(--secondary);
+}
+
+.marketing-site .workflow-heading {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.marketing-site .workflow-heading .section-label {
+  justify-content: center;
+}
+
+.marketing-site .workflow-heading p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-top: 14px;
+}
+
+.marketing-site .steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 20px;
+}
+
+.marketing-site .step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 0;
+  background: transparent;
+  border: 0;
+}
+
+.marketing-site .step::after {
+  content: "";
+  position: absolute;
+  width: calc(100% - 46px);
+  left: calc(50% + 34px);
+  top: 34px;
+  border-top: 1px dashed var(--border);
+}
+
+.marketing-site .step:last-child::after {
+  display: none;
+}
+
+.marketing-site .step-number {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  border-radius: 8px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.marketing-site .step.active .step-number {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+
+.marketing-site .step-title {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.marketing-site .workflow-detail {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  min-height: 46px;
+  max-width: 620px;
+  margin: 23px auto 0;
+  line-height: 1.8;
+}
+
+.marketing-site .architecture-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 65px;
+  align-items: center;
+}
+
+.marketing-site .hotel-image {
+  width: 100%;
+  aspect-ratio: 1.25;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.marketing-site .architecture-copy h2 {
+  margin-bottom: 20px;
+}
+
+.marketing-site .architecture-copy > p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .architecture-list {
+  margin: 25px 0;
+  display: grid;
+  gap: 15px;
+}
+
+.marketing-site .architecture-list li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 11px;
+}
+
+.marketing-site .architecture-list svg {
+  color: var(--primary);
+  width: 16px;
+  height: 16px;
+}
+
+.marketing-site .security-band {
+  background: var(--secondary);
+}
+
+.marketing-site .security-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  margin-top: 35px;
+}
+
+.marketing-site .security-item svg {
+  color: var(--primary);
+  width: 23px;
+  height: 23px;
+  margin-bottom: 15px;
+}
+
+.marketing-site .security-item h3 {
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 9px;
+}
+
+.marketing-site .security-item p {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  line-height: 1.8;
+}
+
+.marketing-site .roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 22px;
+}
+
+.marketing-site .role {
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 5px 10px;
+  font-size: 9px;
+  background: var(--card);
+}
+
+.marketing-site .pricing-header {
+  text-align: center;
+  margin-bottom: 33px;
+}
+
+.marketing-site .pricing-header .section-label {
+  justify-content: center;
+}
+
+.marketing-site .pricing-header > p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-top: 13px;
+}
+
+.marketing-site .billing-toggle {
+  display: inline-flex;
+  background: var(--linen);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 8px;
+  margin-top: 24px;
+}
+
+.marketing-site .billing-toggle button {
+  font-size: 10px;
+  height: 30px;
+  padding: 0 17px;
+}
+
+.marketing-site .billing-toggle .active {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.marketing-site .plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 19px;
+  align-items: stretch;
+}
+
+.marketing-site .plan-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.marketing-site .plan-card.featured {
+  background: var(--sage);
+  border-color: var(--primary);
+}
+
+.marketing-site .plan-badge {
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  position: absolute;
+  top: 30px;
+  right: 26px;
+}
+
+.marketing-site .plan-name {
+  font-size: 16px;
+  font-weight: 550;
+}
+
+.marketing-site .plan-desc {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin: 9px 0 24px;
+}
+
+.marketing-site .plan-price {
+  font-size: 25px;
+  font-weight: 500;
+}
+
+.marketing-site .plan-billing {
+  margin: 9px 0 25px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+
+.marketing-site .plan-features {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 24px 0 0;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+}
+
+.marketing-site .plan-features li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.marketing-site .plan-features svg {
+  color: var(--primary);
+  width: 13px;
+  height: 13px;
+}
+
+.marketing-site .pricing-note {
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  margin-top: 24px;
+}
+
+.marketing-site .final-cta {
+  padding: 56px 0 63px;
+  border-top: 1px solid var(--border);
+}
+
+.marketing-site .cta-banner {
+  background: var(--sage);
+  border: 1px solid color-mix(in oklch, var(--primary) 15%, var(--sage));
+  border-radius: 12px;
+  padding: 43px 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 35px;
+}
+
+.marketing-site .cta-banner h2 {
+  font-size: 27px;
+  max-width: 370px;
+}
+
+.marketing-site .cta-banner p {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 12px;
+}
+
+.marketing-site .cta-form {
+  display: flex;
+  gap: 9px;
+}
+
+.marketing-site .field {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 11px 13px;
+  font: inherit;
+  font-size: 12px;
+  outline-offset: 3px;
+}
+
+.marketing-site .cta-form input {
+  width: 215px;
+}
+
+.marketing-site .footer {
+  border-top: 1px solid var(--border);
+  padding: 41px 0 20px;
+}
+
+.marketing-site .footer-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 40px;
+}
+
+.marketing-site .footer p {
+  font-size: 10px;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+  margin-top: 16px;
+  max-width: 230px;
+}
+
+.marketing-site .footer h4 {
+  font-size: 10px;
+  font-weight: 550;
+  margin: 3px 0 16px;
+}
+
+.marketing-site .footer-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .footer-links button {
+  font-size: 10px;
+  padding: 0;
+  height: auto;
+  font-weight: 400;
+}
+
+.marketing-site .footer-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 38px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  color: var(--muted-foreground);
+}
+
+.marketing-site .live-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--status);
+  font-family: var(--font-mono);
+  font-size: 8px;
+}
+
+.marketing-site .demo-dialog {
+  max-width: 490px;
+  width: calc(100% - 32px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  padding: 32px;
+}
+
+.marketing-site .demo-dialog h2 {
+  font-size: 25px;
+  margin-top: 15px;
+}
+
+.marketing-site .demo-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.marketing-site .demo-form label {
+  font-size: 11px;
+  display: grid;
+  gap: 7px;
+  font-weight: 500;
+}
+
+.marketing-site .form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.marketing-site .form-note {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.marketing-site .success-icon {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  background: var(--sage);
+  color: var(--primary);
+  border-radius: 50%;
+  margin: 10px 0;
+}
+
+.marketing-site .workspace-dialog {
+  max-width: 1080px;
+  width: calc(100% - 32px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 25px;
+}
+
+.marketing-site .workspace-dialog .dashboard {
+  box-shadow: none;
+}
+
+.marketing-site .workspace-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  margin-top: 15px;
+}
+
+.marketing-site .workspace-actions p {
+  color: var(--muted-foreground);
+}
+
+.marketing-site .page-intro {
+  text-align: center;
+  padding: 62px 0 55px;
+}
+
+.marketing-site .page-intro .section-label {
+  justify-content: center;
+}
+
+.marketing-site .page-intro h1 {
+  font-size: 45px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+
+.marketing-site .page-intro p {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  max-width: 570px;
+  margin: 18px auto 0;
+  line-height: 1.8;
+}
+
+.marketing-site .mobile-menu {
+  position: absolute;
+  top: 71px;
+  left: 0;
+  width: 100%;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 21px;
+  font-size: 14px;
+}
+
+/* Marketing button variants */
+.marketing-site .mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s, opacity 0.18s;
+}
+
+.marketing-site .mk-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.marketing-site .mk-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.marketing-site .mk-btn-marketing {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid var(--primary);
+  height: 44px;
+  padding: 0 20px;
+}
+
+.marketing-site .mk-btn-marketing:hover {
+  opacity: 0.92;
+}
+
+.marketing-site .mk-btn-quiet {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  height: 44px;
+  padding: 0 20px;
+}
+
+.marketing-site .mk-btn-quiet:hover {
+  background: var(--secondary);
+}
+
+.marketing-site .mk-btn-ghost {
+  background: transparent;
+  color: var(--foreground);
+  border: 1px solid transparent;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.marketing-site .mk-btn-ghost:hover {
+  background: var(--sage);
+  color: var(--sage-ink);
+}
+
+.marketing-site .mk-btn-link {
+  background: transparent;
+  color: var(--primary);
+  border: 0;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.marketing-site .mk-btn-link:hover {
+  text-decoration: underline;
+}
+
+.marketing-site .mk-btn-sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.marketing-site .mk-btn-icon {
+  height: 36px;
+  width: 36px;
+  padding: 0;
+}
+
+@media (min-width: 1500px) {
+  .marketing-site .container-shell {
+    width: min(1200px, calc(100% - 96px));
+  }
+  .marketing-site .hero {
+    padding-top: 70px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .marketing-site .plan-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .marketing-site .plan-card {
+    min-width: 0;
+    padding: 22px 16px;
+  }
+  .marketing-site .plan-card button {
+    font-size: 10px;
+    padding-inline: 9px;
+  }
+  .marketing-site .plan-badge {
+    position: static;
+    margin-bottom: 9px;
+  }
+  .marketing-site .nav-links {
+    gap: 18px;
+  }
+  .marketing-site .nav-actions .sign-in {
+    display: none;
+  }
+  .marketing-site .dashboard {
+    grid-template-columns: 140px 1fr;
+  }
+  .marketing-site .dash-main {
+    padding: 20px 16px;
+  }
+  .marketing-site .kpi {
+    padding: 11px 9px;
+  }
+  .marketing-site .kpi-value {
+    font-size: 19px;
+  }
+  .marketing-site .cta-banner {
+    flex-direction: column;
+    text-align: center;
+  }
+  .marketing-site .architecture-grid {
+    gap: 35px;
+  }
+}
+
+@media (max-width: 767px) {
+  .marketing-site .container-shell {
+    width: calc(100% - 40px);
+  }
+  .marketing-site .navbar {
+    height: 71px;
+  }
+  .marketing-site .nav-links,
+  .marketing-site .nav-actions > .desktop-demo {
+    display: none;
+  }
+  .marketing-site .mobile-trigger {
+    display: inline-flex;
+  }
+  .marketing-site .brand {
+    font-size: 18px;
+  }
+  .marketing-site .hero {
+    padding-top: 43px;
+  }
+  .marketing-site .eyebrow {
+    font-size: 8px;
+    padding: 7px 10px;
+  }
+  .marketing-site .hero h1 {
+    font-size: 37px;
+    line-height: 1.17;
+    margin-top: 22px;
+  }
+  .marketing-site .hero-description {
+    font-size: 12px;
+    max-width: 390px;
+  }
+  .marketing-site .hero-actions {
+    gap: 8px;
+  }
+  .marketing-site .hero-actions button,
+  .marketing-site .hero-actions a {
+    font-size: 11px;
+    padding: 0 12px;
+  }
+  .marketing-site .hero-note {
+    font-size: 8px;
+  }
+  .marketing-site .preview-wrap {
+    margin-top: 33px;
+  }
+  .marketing-site .preview-caption {
+    font-size: 7px;
+  }
+  .marketing-site .preview-caption > span:last-child {
+    display: none;
+  }
+  .marketing-site .dashboard {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .marketing-site .dash-sidebar {
+    display: none;
+  }
+  .marketing-site .dash-topbar {
+    padding: 0 14px;
+    height: 48px;
+  }
+  .marketing-site .property-select {
+    max-width: 220px;
+    font-size: 9px;
+  }
+  .marketing-site .dash-tools {
+    gap: 8px;
+  }
+  .marketing-site .dash-tools .sync-label {
+    display: none;
+  }
+  .marketing-site .dash-main {
+    padding: 20px 14px 8px;
+  }
+  .marketing-site .dash-heading h3 {
+    font-size: 16px;
+  }
+  .marketing-site .date-tag {
+    display: none;
+  }
+  .marketing-site .kpi-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .marketing-site .kpi {
+    padding: 12px;
+  }
+  .marketing-site .kpi-value {
+    font-size: 22px;
+  }
+  .marketing-site .kpi-label {
+    font-size: 8px;
+  }
+  .marketing-site .dashboard-bottom {
+    padding: 12px 14px;
+    font-size: 7px;
+  }
+  .marketing-site .trust {
+    padding: 35px 0;
+  }
+  .marketing-site .trust-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 0;
+  }
+  .marketing-site .trust-stat:nth-child(2) {
+    border: 0;
+  }
+  .marketing-site .trust-stat strong {
+    font-size: 22px;
+  }
+  .marketing-site .trust-stat span {
+    font-size: 8px;
+  }
+  .marketing-site .trust-intro {
+    font-size: 9px;
+  }
+  .marketing-site .section {
+    padding: 49px 0;
+  }
+  .marketing-site .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .marketing-site h2 {
+    font-size: 29px;
+  }
+  .marketing-site .section-heading p {
+    font-size: 11px;
+    max-width: 100%;
+  }
+  .marketing-site .module-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .marketing-site .module-card {
+    padding: 17px;
+    min-height: 209px;
+  }
+  .marketing-site .module-card h3 {
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .marketing-site .module-card p {
+    font-size: 10px;
+  }
+  .marketing-site .module-icon {
+    margin-bottom: 14px;
+  }
+  .marketing-site .module-arrow {
+    right: 14px;
+    top: 21px;
+    width: 12px;
+  }
+  .marketing-site .module-detail {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .marketing-site .steps {
+    gap: 4px;
+  }
+  .marketing-site .step-number {
+    width: 36px;
+    height: 36px;
+    font-size: 10px;
+  }
+  .marketing-site .step-title {
+    font-size: 8px;
+    line-height: 1.5;
+    text-align: center;
+    max-width: 65px;
+  }
+  .marketing-site .step::after {
+    top: 30px;
+    left: calc(50% + 24px);
+    width: calc(100% - 41px);
+  }
+  .marketing-site .workflow-detail {
+    font-size: 10px;
+  }
+  .marketing-site .architecture-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .marketing-site .hotel-image {
+    aspect-ratio: 1.5;
+  }
+  .marketing-site .security-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 27px 20px;
+  }
+  .marketing-site .plan-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .marketing-site .plan-card {
+    padding: 25px;
+  }
+  .marketing-site .cta-banner {
+    padding: 32px 20px;
+    gap: 24px;
+  }
+  .marketing-site .cta-banner h2 {
+    font-size: 25px;
+  }
+  .marketing-site .cta-form {
+    flex-direction: column;
+    width: 100%;
+  }
+  .marketing-site .cta-form input {
+    width: 100%;
+  }
+  .marketing-site .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+  }
+  .marketing-site .footer-bottom {
+    align-items: flex-start;
+    gap: 15px;
+    font-size: 8px;
+  }
+  .marketing-site .demo-dialog {
+    padding: 25px;
+  }
+  .marketing-site .workspace-dialog {
+    padding: 20px 12px;
+  }
+  .marketing-site .workspace-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .marketing-site .page-intro h1 {
+    font-size: 34px;
+  }
+  .marketing-site .page-intro {
+    padding: 44px 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marketing-site .hero {
+    animation: mkAppear 0.6s ease-out;
+  }
+  @keyframes mkAppear {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

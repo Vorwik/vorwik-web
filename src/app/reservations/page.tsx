@@ -1,0 +1,586 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { INITIAL_RESERVATIONS, type Reservation } from "@/data/mockData";
+import { useAppContext } from "@/components/AppShell";
+import { useServiceData } from "@/components/BackendProvider";
+import { Modal } from "@/components/Modal";
+import { apiFetch } from "@/lib/api";
+
+function paymentBadge(status: Reservation["paymentStatus"]) {
+  switch (status) {
+    case "Paid":
+      return "bg-success-container text-on-success-container";
+    case "Deposit":
+    case "Pending":
+      return "bg-warning-container text-on-warning-container";
+    case "Refunded":
+      return "bg-light-error-container text-light-on-error-container";
+  }
+}
+
+function bookingBadge(status: Reservation["bookingStatus"]) {
+  switch (status) {
+    case "Checked In":
+      return "bg-success-container text-on-success-container";
+    case "Confirmed":
+    case "Checked Out":
+      return "bg-light-secondary-container text-light-on-secondary-container";
+    case "Cancelled":
+      return "bg-light-error-container text-light-on-error-container";
+  }
+}
+
+export default function ReservationsPage() {
+  const { globalSearch } = useAppContext();
+  const {
+    data: reservations,
+    setData: setReservations,
+    isLive,
+    reload,
+  } = useServiceData<Reservation[]>("/reservations", INITIAL_RESERVATIONS);
+
+  const [selectedId, setSelectedId] = useState<string>(INITIAL_RESERVATIONS[0].id);
+  const [localSearch, setLocalSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All Statuses");
+  const [channelFilter, setChannelFilter] = useState("All Channels");
+  const [paymentFilter, setPaymentFilter] = useState("All Payments");
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [modifyModalOpen, setModifyModalOpen] = useState(false);
+
+  const [guestName, setGuestName] = useState("");
+  const [email, setEmail] = useState("");
+  const [roomNumber, setRoomNumber] = useState("RM 304");
+  const [roomType, setRoomType] = useState("Deluxe King");
+  const [nights, setNights] = useState(2);
+  const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
+
+  const filtered = useMemo(() => {
+    const q = (localSearch || globalSearch).trim().toLowerCase();
+    return reservations.filter((r) => {
+      if (q) {
+        const hit =
+          r.id.toLowerCase().includes(q) ||
+          r.guestName.toLowerCase().includes(q) ||
+          r.roomNumber.toLowerCase().includes(q) ||
+          r.roomType.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (statusFilter !== "All Statuses" && r.bookingStatus !== statusFilter) return false;
+      if (channelFilter !== "All Channels" && r.channel !== channelFilter) return false;
+      if (paymentFilter !== "All Payments") {
+        const mapped = paymentFilter === "Deposit Paid" ? "Deposit" : paymentFilter;
+        if (r.paymentStatus !== mapped) return false;
+      }
+      return true;
+    });
+  }, [reservations, localSearch, globalSearch, statusFilter, channelFilter, paymentFilter]);
+
+  const selected =
+    reservations.find((r) => r.id === selectedId) ?? filtered[0] ?? reservations[0];
+
+  const handleExportCsv = () => {
+    const header = ["ID", "Guest", "Room", "Type", "Dates", "Channel", "Payment", "Booking"];
+    const rows = filtered.map((r) => [
+      r.id,
+      r.guestName,
+      r.roomNumber,
+      r.roomType,
+      r.datesShort,
+      r.channel,
+      r.paymentStatus,
+      r.bookingStatus,
+    ]);
+    const csv = [header, ...rows].map((row) => row.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vorvik-reservations.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCreateReservation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestName.trim()) return;
+    if (isLive) {
+      const created = await apiFetch<Reservation>("/reservations", {
+        method: "POST",
+        idempotent: true,
+        body: JSON.stringify({
+          guestName: guestName.trim(),
+          email: email.trim() || "guest@example.com",
+          roomNumber,
+          roomType,
+          nights,
+          channel,
+        }),
+      });
+      await reload();
+      setSelectedId(created.id);
+    } else {
+      const nextNum = 8850 + reservations.length;
+      const newRes: Reservation = {
+        id: `VRV-${nextNum}`,
+        guestName: guestName.trim(),
+        guestsLabel: "2 Adults",
+        email: email.trim() || "guest@example.com",
+        phone: "+41 79 000 00 00",
+        roomNumber,
+        roomType,
+        datesShort: `Dec 02 – 0${Math.min(9, 2 + nights)}`,
+        datesFull: `Dec 02 – Dec 0${Math.min(9, 2 + nights)}`,
+        nights,
+        nightlyRate: 260,
+        taxAmount: nights * 20,
+        paidAmount: 0,
+        channel,
+        paymentStatus: "Pending",
+        bookingStatus: "Confirmed",
+        overviewStatus: "Confirmed",
+      };
+      setReservations([newRes, ...reservations]);
+      setSelectedId(newRes.id);
+    }
+    setGuestName("");
+    setEmail("");
+    setNewModalOpen(false);
+  };
+
+  const handleExtendStay = async (delta: number) => {
+    if (isLive) {
+      await apiFetch(`/reservations/${selected.id}/nights`, {
+        method: "PATCH",
+        body: JSON.stringify({ delta }),
+      });
+      await reload();
+    } else {
+      setReservations((prev) =>
+        prev.map((r) =>
+          r.id === selected.id ? { ...r, nights: Math.max(1, r.nights + delta) } : r
+        )
+      );
+    }
+  };
+
+  const roomCharges = selected.nights * selected.nightlyRate;
+  const balanceDue = Math.max(0, roomCharges + selected.taxAmount - selected.paidAmount);
+
+  return (
+    <>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+        <div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">Reservations</h1>
+          <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
+            {137 + reservations.length} active bookings across all channels
+          </p>
+        </div>
+        <div className="flex items-center gap-gutter-sm">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-gutter-xs rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant px-gutter-md py-2 font-label text-label-md hover:bg-light-surface-container-low"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              download
+            </span>
+            <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewModalOpen(true)}
+            className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              add
+            </span>
+            <span>New Reservation</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <div className="flex flex-wrap items-center gap-gutter-sm flex-1">
+          <label className="relative flex items-center w-full sm:w-64">
+            <span
+              className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="Filter by ID, guest, or room..."
+              className="w-full rounded bg-light-surface-container-low border border-light-outline-variant pl-9 pr-3 py-1.5 font-body text-body-sm text-light-on-surface placeholder:text-light-outline focus:border-accent focus:ring-1 focus:ring-accent"
+            />
+          </label>
+          <select
+            aria-label="Booking status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface"
+          >
+            <option>All Statuses</option>
+            <option>Confirmed</option>
+            <option>Checked In</option>
+            <option>Checked Out</option>
+            <option>Cancelled</option>
+          </select>
+          <select
+            aria-label="Channel"
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
+            className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface"
+          >
+            <option>All Channels</option>
+            <option>Direct</option>
+            <option>Booking.com</option>
+            <option>Expedia</option>
+            <option>Corporate</option>
+          </select>
+          <select
+            aria-label="Payment status"
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+            className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface"
+          >
+            <option>All Payments</option>
+            <option>Paid</option>
+            <option>Deposit Paid</option>
+            <option>Pending</option>
+          </select>
+        </div>
+        <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+          Dec 01 – Dec 07, 2026
+        </span>
+      </div>
+
+      {/* Split Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-md items-start">
+        <div className="xl:col-span-8 w-full overflow-x-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  ID
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Guest
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Room
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Dates
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Channel
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Payment
+                </th>
+                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                  Booking
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-light-outline-variant">
+              {filtered.map((res) => {
+                const isSelected = res.id === selected.id;
+                return (
+                  <tr
+                    key={res.id}
+                    onClick={() => setSelectedId(res.id)}
+                    className={`cursor-pointer transition-colors duration-state-change ${
+                      isSelected ? "bg-light-primary-container/40" : "hover:bg-light-surface-container-low/60"
+                    }`}
+                  >
+                    <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
+                      {res.id}
+                    </td>
+                    <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
+                      {res.guestName}
+                      <br />
+                      <span className="font-body text-body-sm text-light-on-surface-variant">
+                        {res.guestsLabel}
+                      </span>
+                    </td>
+                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface tabular-nums">
+                      {res.roomNumber}
+                      <br />
+                      <span className="text-light-on-surface-variant">{res.roomType}</span>
+                    </td>
+                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                      {res.datesShort}
+                    </td>
+                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
+                      {res.channel}
+                    </td>
+                    <td className="px-gutter-md py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 font-label text-label-sm ${paymentBadge(
+                          res.paymentStatus
+                        )}`}
+                      >
+                        {res.paymentStatus}
+                      </span>
+                    </td>
+                    <td className="px-gutter-md py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 font-label text-label-sm ${bookingBadge(
+                          res.bookingStatus
+                        )}`}
+                      >
+                        {res.bookingStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-gutter-md py-8 text-center font-body text-body-md text-light-on-surface-variant">
+                    No reservations match the current filters.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Contextual Reservation Detail Panel */}
+        <aside className="xl:col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
+            <div>
+              <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                {selected.id}
+              </span>
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                {selected.guestName}
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                {selected.email} · {selected.phone}
+              </p>
+            </div>
+            <span
+              className={`inline-flex rounded-full px-2.5 py-0.5 font-label text-label-sm ${bookingBadge(
+                selected.bookingStatus
+              )}`}
+            >
+              {selected.bookingStatus}
+            </span>
+          </header>
+
+          <div className="grid grid-cols-2 gap-gutter-sm text-left">
+            <div className="rounded bg-light-surface-container-low p-gutter-sm">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
+              <p className="font-title text-title-md text-light-on-surface tabular-nums">
+                {selected.roomNumber}
+              </p>
+            </div>
+            <div className="rounded bg-light-surface-container-low p-gutter-sm">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Stay</span>
+              <p className="font-title text-title-md text-light-on-surface tabular-nums">
+                {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
+            <div className="flex justify-between font-body text-body-sm">
+              <span className="text-light-on-surface-variant">
+                Room Charges ({selected.nights} × ${selected.nightlyRate})
+              </span>
+              <span className="font-mono text-light-on-surface tabular-nums">
+                ${roomCharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="flex justify-between font-body text-body-sm">
+              <span className="text-light-on-surface-variant">City Tax &amp; VAT</span>
+              <span className="font-mono text-light-on-surface tabular-nums">
+                ${selected.taxAmount.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between font-label text-label-md pt-gutter-xs border-t border-light-outline-variant">
+              <span>Balance Due</span>
+              <span
+                className={`font-mono tabular-nums ${
+                  balanceDue === 0 ? "text-success" : "text-warning"
+                }`}
+              >
+                ${balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+            <Link
+              href="/billing"
+              className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
+            >
+              Open Guest Folio
+            </Link>
+            <button
+              type="button"
+              onClick={() => setModifyModalOpen(true)}
+              className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low"
+            >
+              Modify Stay Dates
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* New Reservation Modal */}
+      <Modal
+        open={newModalOpen}
+        onClose={() => setNewModalOpen(false)}
+        title="New Reservation"
+        subtitle="Idempotent booking via reservation-service + PostgreSQL"
+      >
+        <form onSubmit={handleCreateReservation} className="flex flex-col gap-gutter-md">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Guest Name
+              </span>
+              <input
+                required
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder="e.g. Julian Meyer"
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="julian@domain.ch"
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
+              <input
+                value={roomNumber}
+                onChange={(e) => setRoomNumber(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Nights</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={nights}
+                onChange={(e) => setNights(Number(e.target.value) || 1)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Channel
+              </span>
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as Reservation["channel"])}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="Direct">Direct</option>
+                <option value="Booking.com">Booking.com</option>
+                <option value="Corporate">Corporate</option>
+                <option value="Expedia">Expedia</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Room Type</span>
+            <select
+              value={roomType}
+              onChange={(e) => setRoomType(e.target.value)}
+              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+            >
+              <option>Deluxe King</option>
+              <option>Harbor Suite</option>
+              <option>Junior Suite</option>
+              <option>Superior Twin</option>
+              <option>Standard Queen</option>
+            </select>
+          </label>
+          <div className="flex justify-end gap-gutter-sm pt-2">
+            <button
+              type="button"
+              onClick={() => setNewModalOpen(false)}
+              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+            >
+              Create Reservation
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modify Stay Modal */}
+      <Modal
+        open={modifyModalOpen}
+        onClose={() => setModifyModalOpen(false)}
+        title={`Modify Stay — ${selected.id}`}
+        subtitle={`${selected.guestName} · ${selected.roomNumber}`}
+      >
+        <div className="flex flex-col gap-gutter-md">
+          <div className="rounded bg-light-surface-container-low p-gutter-md flex items-center justify-between">
+            <div>
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Length of Stay
+              </span>
+              <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
+              </p>
+            </div>
+            <div className="flex items-center gap-gutter-sm">
+              <button
+                type="button"
+                onClick={() => handleExtendStay(-1)}
+                className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+              >
+                -
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendStay(1)}
+                className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setModifyModalOpen(false)}
+              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}
