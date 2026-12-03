@@ -5,7 +5,7 @@ import { INITIAL_FOLIOS, type Folio } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
-import { apiFetch } from "@/lib/api";
+import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
 type BillingTab = "folios" | "invoices" | "refunds";
 
@@ -117,7 +117,32 @@ export default function BillingPage() {
     setPaymentModalOpen(false);
   };
 
-  const handleDownloadInvoice = () => {
+  const handleDownloadInvoice = async () => {
+    if (isLive) {
+      try {
+        await apiFetch(`/folios/${selected.id}/invoice`, { method: "POST" });
+        const token = getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/folios/${selected.id}/invoice/download`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          credentials: "include",
+        });
+        if (res.ok) {
+          const pdfBlob = await res.blob();
+          const url = URL.createObjectURL(pdfBlob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${selected.id}-invoice.pdf`;
+          a.click();
+          URL.revokeObjectURL(url);
+          setInvoiceNotice(true);
+          setTimeout(() => setInvoiceNotice(false), 2500);
+          return;
+        }
+      } catch {
+        // Fallback to demo text export if gateway unavailable
+      }
+    }
+
     const lines = [
       `VORVIK PMS — GUEST INVOICE`,
       `Folio: ${selected.id} | Reservation: ${selected.reservationId}`,
