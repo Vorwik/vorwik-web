@@ -19,6 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://vorwik.com"),
   title: {
     default: "VORWIK — Calm, reliable operations for modern hotels",
     template: "%s — VORWIK",
