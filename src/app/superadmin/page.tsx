@@ -77,6 +77,7 @@ interface SalesInquiry {
   email: string;
   phone: string;
   hotelName: string;
+  country: string;
   roomsCount: number;
   requestedPackage: string;
   message: string;
@@ -772,7 +773,15 @@ export default function SuperadminPage() {
                       {inq.status}
                     </span>
                   </div>
-                  {inq.hotelName && <div className="text-xs font-semibold">{inq.hotelName}</div>}
+                  {inq.hotelName && (
+                    <div className="text-xs font-semibold">
+                      {inq.hotelName}
+                      {inq.country ? ` · ${inq.country}` : ""}
+                    </div>
+                  )}
+                  {!inq.hotelName && inq.country && (
+                    <div className="text-xs font-semibold text-light-primary">{inq.country}</div>
+                  )}
                   {inq.message && <p className="text-body-sm text-light-on-surface-variant">{inq.message}</p>}
                 </div>
 

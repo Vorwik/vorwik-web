@@ -31,6 +31,7 @@ export function ContactSalesModal({
   const [email, setEmail] = useState(defaultEmail);
   const [phone, setPhone] = useState("");
   const [hotelName, setHotelName] = useState(defaultHotelName);
+  const [country, setCountry] = useState("");
   const [roomsCount, setRoomsCount] = useState("20");
   const [requestedPackage, setRequestedPackage] = useState(defaultPackage);
   const [message, setMessage] = useState(
@@ -53,6 +54,7 @@ export function ContactSalesModal({
           email: email.trim(),
           phone: phone.trim(),
           hotelName: hotelName.trim(),
+          country: country.trim(),
           roomsCount: Math.max(1, Number(roomsCount) || 10),
           requestedPackage,
           message: message.trim(),
@@ -162,7 +164,39 @@ export function ContactSalesModal({
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Country *</span>
+              <input
+                required
+                list="vorwik-countries"
+                placeholder="e.g., Sri Lanka"
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+              <datalist id="vorwik-countries">
+                {[
+                  "Sri Lanka",
+                  "India",
+                  "Maldives",
+                  "United Kingdom",
+                  "United States",
+                  "United Arab Emirates",
+                  "Australia",
+                  "Switzerland",
+                  "Indonesia",
+                  "Thailand",
+                  "Singapore",
+                  "Malaysia",
+                  "Germany",
+                  "France",
+                  "Canada",
+                ].map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </label>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Total Rooms</span>
               <input
@@ -182,7 +216,7 @@ export function ContactSalesModal({
               >
                 <option value="starter">Starter (up to 10 rooms)</option>
                 <option value="pro">Pro (up to 50 rooms)</option>
-                <option value="enterprise">Enterprise (Multi-Property / Unlimited)</option>
+                <option value="enterprise">Enterprise (Multi-Property)</option>
               </select>
             </label>
           </div>
