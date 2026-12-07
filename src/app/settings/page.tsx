@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import { ChannelManagerPanel } from "@/components/ChannelManagerPanel";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -381,6 +382,9 @@ export default function SettingsPage() {
           </div>
         </section>
       </form>
+
+      {/* Phase 5: Free Two-Way OTA iCal Channel Manager */}
+      <ChannelManagerPanel />
     </div>
   );
 }
