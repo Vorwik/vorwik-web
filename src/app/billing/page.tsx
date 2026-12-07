@@ -83,6 +83,10 @@ export default function BillingPage() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
 
+  // Email Invoice Modal
+  const [emailInvOpen, setEmailInvOpen] = useState(false);
+  const [emailInvTo, setEmailInvTo] = useState("");
+
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return folios.filter((f) => {
@@ -248,6 +252,37 @@ export default function BillingPage() {
       setNotice(`Downloaded Legal Tax Invoice PDF (${win === "all" ? "Full Folio" : `Window ${win}`}).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not download PDF");
+    }
+  };
+
+  const handleEmailInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{
+        toEmail: string;
+        window: string;
+        emailDelivery?: { sent?: boolean; mode?: string };
+      }>(`/folios/${selected.id}/invoice/email`, {
+        method: "POST",
+        body: JSON.stringify({
+          toEmail: emailInvTo.trim() || null,
+          window: activeWindow,
+        }),
+      });
+      setEmailInvOpen(false);
+      setEmailInvTo("");
+      const modeNote =
+        res.emailDelivery?.mode === "live"
+          ? "delivered live via Resend"
+          : "queued in preview mode (add RESEND_API_KEY in Vercel to send live)";
+      setNotice(`Tax Invoice PDF for ${selected.id} (${res.window === "all" ? "Full" : `W${res.window}`}) → ${res.toEmail} (${modeNote}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not email invoice");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -524,6 +559,13 @@ export default function BillingPage() {
                   >
                     Download Legal Tax PDF ({activeWindow === "all" ? "Full" : `Window ${activeWindow}`})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmailInvOpen(true)}
+                    className="rounded border border-light-primary text-light-primary px-3.5 py-2 font-label text-label-sm hover:bg-light-primary-container/40"
+                  >
+                    Email Tax PDF
+                  </button>
                   {canRefund && (
                     <button
                       type="button"
@@ -772,6 +814,43 @@ export default function BillingPage() {
             </button>
             <button type="submit" disabled={busy} className="rounded bg-light-error text-light-on-error px-4 py-2 font-label text-label-md">
               Confirm Refund
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Email Legal Tax Invoice PDF */}
+      <Modal
+        open={emailInvOpen}
+        onClose={() => setEmailInvOpen(false)}
+        title={`Email Legal Tax Invoice · ${selected?.id ?? ""}`}
+        subtitle={`Attaches the ${activeWindow === "all" ? "Full Folio" : `Window ${activeWindow}`} PDF via Resend`}
+      >
+        <form onSubmit={handleEmailInvoice} className="space-y-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Recipient Email (leave blank to use guest reservation email)</span>
+            <input
+              type="email"
+              placeholder="guest@example.com or billing@company.com"
+              value={emailInvTo}
+              onChange={(e) => setEmailInvTo(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEmailInvOpen(false)}
+              className="rounded border border-light-outline-variant px-4 py-2 text-label-md"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+            >
+              {busy ? "Sending..." : "Send Tax Invoice PDF"}
             </button>
           </div>
         </form>

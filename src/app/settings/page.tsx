@@ -1,129 +1,218 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
-import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
-
-interface PropertyConfig {
-  id: string;
-  checkInTime: string;
-  checkOutTime: string;
-  currency: string;
-  vatRate: string;
-  cityTax: string;
-  channelSync: boolean;
-  autoAssignHk: boolean;
-}
 
 export default function SettingsPage() {
   const { selectedProperty } = useAppContext();
-  const { status: syncStatus, apiBaseUrl } = useBackend();
-  const { data: liveProperties, isLive } = useServiceData<PropertyConfig[]>("/properties", []);
+  const { status: syncStatus, apiBaseUrl, activeProperty, reloadProperties } = useBackend();
 
+  const [legalName, setLegalName] = useState("");
+  const [taxId, setTaxId] = useState("");
+  const [address, setAddress] = useState("");
   const [checkInTime, setCheckInTime] = useState("15:00");
   const [checkOutTime, setCheckOutTime] = useState("11:00");
-  const [currency, setCurrency] = useState("USD ($)");
-  const [cityTax, setCityTax] = useState("3.50");
-  const [vatRate, setVatRate] = useState("3.8");
+  const [currencyCode, setCurrencyCode] = useState("USD");
+  const [taxMode, setTaxMode] = useState("exclusive");
+  const [taxRatePct, setTaxRatePct] = useState("10.0");
+  const [serviceChargePct, setServiceChargePct] = useState("0.0");
+  const [cityTax, setCityTax] = useState("0.00");
   const [autoAssignHk, setAutoAssignHk] = useState(true);
   const [channelSync, setChannelSync] = useState(true);
+  const [bookingEnabled, setBookingEnabled] = useState(true);
+
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const match = liveProperties.find((p) => p.id === selectedProperty.id);
-    if (match) {
-      setCheckInTime(match.checkInTime);
-      setCheckOutTime(match.checkOutTime);
-      setCurrency(match.currency);
-      setCityTax(match.cityTax);
-      setVatRate(match.vatRate);
-      setAutoAssignHk(match.autoAssignHk);
-      setChannelSync(match.channelSync);
+    if (!activeProperty) return;
+    setLegalName(activeProperty.legalName || activeProperty.name || "");
+    setTaxId(activeProperty.taxId || "");
+    setAddress(activeProperty.address || "");
+    setCheckInTime(activeProperty.checkInTime || "15:00");
+    setCheckOutTime(activeProperty.checkOutTime || "11:00");
+    setCurrencyCode(activeProperty.currencyCode || "USD");
+    setTaxMode(activeProperty.taxMode || "exclusive");
+    setTaxRatePct(String(activeProperty.taxRatePct ?? 0));
+    setServiceChargePct(String(activeProperty.serviceChargePct ?? 0));
+    setCityTax(activeProperty.cityTax || "0.00");
+    setAutoAssignHk(Boolean(activeProperty.autoAssignHk));
+    setChannelSync(Boolean(activeProperty.channelSync));
+    setBookingEnabled(activeProperty.bookingEnabled !== false);
+  }, [activeProperty]);
+
+  const slug = activeProperty?.slug || activeProperty?.id || selectedProperty.id;
+  const bookingUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/book/${slug}`
+      : `https://vorwik.com/book/${slug}`;
+
+  const handleCopyBookingLink = async () => {
+    try {
+      await navigator.clipboard.writeText(bookingUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore clipboard restrictions
     }
-  }, [liveProperties, selectedProperty.id]);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLive) {
-      await apiFetch(`/properties/${selectedProperty.id}/settings`, {
+    if (syncStatus !== "live" || !slug) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/properties/${slug}/settings`, {
         method: "PUT",
         body: JSON.stringify({
+          legalName: legalName.trim(),
+          taxId: taxId.trim(),
+          address: address.trim(),
           checkInTime,
           checkOutTime,
-          currency,
-          vatRate,
+          currency: currencyCode,
+          currencyCode,
+          taxMode,
+          vatRate: taxRatePct,
+          taxRatePct: Number(taxRatePct) || 0,
+          serviceChargePct: Number(serviceChargePct) || 0,
           cityTax,
           channelSync,
           autoAssignHk,
+          bookingEnabled,
         }),
       });
+      await reloadProperties();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save settings");
+    } finally {
+      setSaving(false);
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
   };
 
   return (
-    <>
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Property &amp; System Settings
+            Property, Tax &amp; Direct Booking Settings
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Configure operational hours, hospitality taxes, and microservice integrations for{" "}
+            Manage legal tax invoice details, public direct booking storefront, and automation policies for{" "}
             {selectedProperty.name}
           </p>
         </div>
         <button
           type="button"
+          disabled={saving}
           onClick={handleSave}
-          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-60"
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             {saved ? "check" : "save"}
           </span>
-          <span>{saved ? "Settings Saved" : "Save Configuration"}</span>
+          <span>{saving ? "Saving..." : saved ? "Settings Saved" : "Save Configuration"}</span>
         </button>
       </div>
 
+      {error && (
+        <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {error}
+        </div>
+      )}
+
+      {/* Public Direct Booking Engine Banner */}
+      <section className="rounded-lg border border-light-primary/40 bg-light-primary-container/25 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-label text-[11px]">
+              0% OTA Commission
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${
+                bookingEnabled
+                  ? "bg-success-container text-on-success-container"
+                  : "bg-warning-container text-on-warning-container"
+              }`}
+            >
+              {bookingEnabled ? "Live & Accepting Bookings" : "Paused"}
+            </span>
+          </div>
+          <h2 className="font-headline text-title-md text-light-on-surface">
+            Public Direct Booking Engine Link
+          </h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Share this link on your hotel website, Instagram bio, WhatsApp, or Google Business Profile. Bookings appear instantly on your Tape Chart &amp; Front Desk.
+          </p>
+          <div className="pt-1 font-mono text-mono-sm text-light-primary break-all">{bookingUrl}</div>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopyBookingLink}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+          >
+            {copied ? "Copied Link ✓" : "Copy Booking Link"}
+          </button>
+          <Link
+            href={`/book/${slug}`}
+            target="_blank"
+            className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+          >
+            Open Live Storefront ↗
+          </Link>
+        </div>
+      </section>
+
       <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
-        {/* Operational Policies */}
+        {/* Legal Profile & Tax Settings */}
         <section className="lg:col-span-7 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
           <header className="border-b border-light-outline-variant pb-gutter-sm">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Property Profile &amp; Policies
+              Legal Business Profile &amp; Tax Policies
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Standard arrival, departure, and billing parameters
+              Printed on every Legal Tax Invoice PDF and used by the live pricing engine
             </p>
           </header>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Property Name
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Legal Business Name</span>
               <input
-                readOnly
-                value={selectedProperty.name}
+                value={legalName}
+                onChange={(e) => setLegalName(e.target.value)}
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Location &amp; Inventory
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">VAT / GST / Tax ID</span>
               <input
-                readOnly
-                value={`${selectedProperty.city} · ${selectedProperty.roomsCount} rooms`}
+                placeholder="e.g. VAT-123456789"
+                value={taxId}
+                onChange={(e) => setTaxId(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Property Street Address</span>
+              <input
+                placeholder="e.g. 42 Galle Face Center Rd, Colombo"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Standard Check-In
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Standard Check-In</span>
               <input
                 type="time"
                 value={checkInTime}
@@ -132,9 +221,7 @@ export default function SettingsPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Standard Check-Out
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Standard Check-Out</span>
               <input
                 type="time"
                 value={checkOutTime}
@@ -144,92 +231,82 @@ export default function SettingsPage() {
             </label>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md pt-2 border-t border-light-outline-variant">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-gutter-md pt-2 border-t border-light-outline-variant">
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Billing Currency
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Currency</span>
               <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+                value={currencyCode}
+                onChange={(e) => setCurrencyCode(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               >
-                <option>USD ($)</option>
-                <option>CHF (Fr.)</option>
-                <option>EUR (€)</option>
+                {["USD", "EUR", "GBP", "CHF", "LKR", "INR", "AED", "AUD", "CAD", "SGD", "THB", "JPY"].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Hospitality VAT (%)
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Tax Mode</span>
+              <select
+                value={taxMode}
+                onChange={(e) => setTaxMode(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="exclusive">Tax Exclusive (+%)</option>
+                <option value="inclusive">Tax Inclusive</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Tax Rate (%)</span>
               <input
-                value={vatRate}
-                onChange={(e) => setVatRate(e.target.value)}
+                type="number"
+                step="0.1"
+                min="0"
+                max="50"
+                value={taxRatePct}
+                onChange={(e) => setTaxRatePct(e.target.value)}
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                City Tax / Night
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">Service Chg (%)</span>
               <input
-                value={cityTax}
-                onChange={(e) => setCityTax(e.target.value)}
+                type="number"
+                step="0.1"
+                min="0"
+                max="30"
+                value={serviceChargePct}
+                onChange={(e) => setServiceChargePct(e.target.value)}
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               />
             </label>
           </div>
         </section>
 
-        {/* Microservices Gateway & Integrations */}
+        {/* Controls & Platform Stack */}
         <section className="lg:col-span-5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
           <header className="border-b border-light-outline-variant pb-gutter-sm">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Integrations &amp; Platform Stack
+              Channels, Emails &amp; Automation
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              API Gateway, PostgreSQL 16, Redis, and Redpanda event bus
+              Direct booking toggle, Resend emails, and serverless stack
             </p>
           </header>
 
           <div className="divide-y divide-light-outline-variant">
-            <div className="py-3 flex items-center justify-between gap-gutter-sm">
-              <div className="min-w-0">
-                <p className="font-label text-label-md text-light-on-surface">
-                  FastAPI Microservices Gateway
-                </p>
-                <p className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                  {apiBaseUrl}
-                </p>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  PostgreSQL 16 + Redis + Redpanda + Celery
-                </p>
-              </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 font-label text-label-sm ${
-                  syncStatus === "live"
-                    ? "bg-success-container text-on-success-container"
-                    : "bg-warning-container text-on-warning-container"
-                }`}
-              >
-                {syncStatus === "live" ? "Live Auth" : "Demo Mode"}
-              </span>
-            </div>
-
             <label className="py-3 flex items-center justify-between gap-gutter-md cursor-pointer">
               <div>
                 <p className="font-label text-label-md text-light-on-surface">
-                  Real-Time OTA Channel Sync
+                  Enable Direct Booking Engine
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Booking.com, Expedia, and Direct Web engine
+                  Allow guests to book live at /book/{slug}
                 </p>
               </div>
               <input
                 type="checkbox"
-                checked={channelSync}
-                onChange={(e) => setChannelSync(e.target.checked)}
+                checked={bookingEnabled}
+                onChange={(e) => setBookingEnabled(e.target.checked)}
                 className="rounded border-light-outline text-light-primary focus:ring-accent"
               />
             </label>
@@ -240,7 +317,7 @@ export default function SettingsPage() {
                   Auto-Queue Turnover on Check-Out
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Flag room as Dirty immediately when guest departs
+                  Flag room Dirty &amp; create Housekeeping task automatically
                 </p>
               </div>
               <input
@@ -251,22 +328,59 @@ export default function SettingsPage() {
               />
             </label>
 
-            <div className="py-3 flex items-center justify-between">
+            <label className="py-3 flex items-center justify-between gap-gutter-md cursor-pointer">
               <div>
                 <p className="font-label text-label-md text-light-on-surface">
-                  POS &amp; Payment Gateway
+                  OTA Calendar Sync Ready
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Tokenized provider webhooks (zero PAN/CVV stored)
+                  Two-way iCal sync (Booking.com / Airbnb / Vrbo)
                 </p>
               </div>
-              <span className="rounded-full bg-success-container text-on-success-container px-2.5 py-0.5 font-label text-label-sm">
-                Configured
+              <input
+                type="checkbox"
+                checked={channelSync}
+                onChange={(e) => setChannelSync(e.target.checked)}
+                className="rounded border-light-outline text-light-primary focus:ring-accent"
+              />
+            </label>
+
+            <div className="py-3 flex items-center justify-between gap-gutter-sm">
+              <div className="min-w-0">
+                <p className="font-label text-label-md text-light-on-surface">
+                  Transactional Emails (Resend)
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Booking confirmations, PDF Tax Invoices &amp; Staff invites
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-light-primary-container text-light-on-primary-container px-2.5 py-0.5 font-label text-label-sm">
+                Integrated
+              </span>
+            </div>
+
+            <div className="py-3 flex items-center justify-between gap-gutter-sm">
+              <div className="min-w-0">
+                <p className="font-label text-label-md text-light-on-surface">
+                  Live API Gateway
+                </p>
+                <p className="font-mono text-mono-sm text-light-on-surface-variant truncate">
+                  {apiBaseUrl}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-0.5 font-label text-label-sm ${
+                  syncStatus === "live"
+                    ? "bg-success-container text-on-success-container"
+                    : "bg-warning-container text-on-warning-container"
+                }`}
+              >
+                {syncStatus === "live" ? "Live Auth" : "Signed Out"}
               </span>
             </div>
           </div>
         </section>
       </form>
-    </>
+    </div>
   );
 }
