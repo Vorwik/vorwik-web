@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from "
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
+import { ContactSalesModal } from "@/components/ContactSalesModal";
 import { Modal } from "@/components/Modal";
 import { apiFetch, type LiveProperty } from "@/lib/api";
 
@@ -13,6 +14,7 @@ interface NavItem {
   icon: string;
   searchPlaceholder: string;
   requiredPermission?: string;
+  requiredFeature?: string;
 }
 
 const STANDALONE_ROUTES = new Set([
@@ -70,6 +72,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: "sell",
     searchPlaceholder: "Search rate plans or promo codes...",
     requiredPermission: "rooms:manage",
+    requiredFeature: "rate_plans_promos",
   },
   {
     label: "Housekeeping",
@@ -84,6 +87,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: "build",
     searchPlaceholder: "Search work orders or rooms...",
     requiredPermission: "rooms:read",
+    requiredFeature: "maintenance_ooo",
   },
   {
     label: "Guests",
@@ -105,6 +109,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: "nights_stay",
     searchPlaceholder: "Search audit history or shifts...",
     requiredPermission: "operations:front_desk",
+    requiredFeature: "night_audit",
   },
   {
     label: "Reports & Analytics",
@@ -126,6 +131,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: "settings",
     searchPlaceholder: "Search settings...",
     requiredPermission: "property:manage",
+  },
+  {
+    label: "Superadmin",
+    href: "/superadmin",
+    icon: "admin_panel_settings",
+    searchPlaceholder: "Search tenants, inquiries, packages...",
+    requiredPermission: "platform:superadmin",
   },
 ];
 
@@ -183,9 +195,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     user,
     properties,
     activeProperty,
+    entitlements,
+    isSuperadmin,
     selectProperty,
     reloadProperties,
     hasPermission,
+    hasFeature,
     logout,
   } = useBackend();
 
@@ -193,6 +208,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [propertyMenuOpen, setPropertyMenuOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [salesModalOpen, setSalesModalOpen] = useState(false);
+  const [salesLockedFeature, setSalesLockedFeature] = useState<string | undefined>(undefined);
   const [addPropOpen, setAddPropOpen] = useState(false);
   const [newPropName, setNewPropName] = useState("");
   const [newPropCity, setNewPropCity] = useState("");
@@ -468,6 +485,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {visibleNavItems.map((item) => {
           const isActive = pathname.startsWith(item.href);
+          const featureLocked = Boolean(item.requiredFeature && !hasFeature(item.requiredFeature));
           return (
             <Link
               key={item.href}
@@ -488,7 +506,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                 {item.icon}
               </span>
-              {!collapsed && <span className="truncate">{item.label}</span>}
+              {!collapsed && <span className="truncate flex-1">{item.label}</span>}
+              {!collapsed && featureLocked && (
+                <span className="material-symbols-outlined text-[14px] text-warning shrink-0" title="Upgrade plan to unlock">
+                  lock
+                </span>
+              )}
             </Link>
           );
         })}
@@ -513,6 +536,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-body text-body-sm text-light-on-surface-variant truncate">{displayRole}</span>
             </div>
           </button>
+        )}
+        {!collapsed && entitlements && !isSuperadmin && (
+          <div className="px-gutter-md py-2.5 border-b border-light-outline-variant bg-light-primary-container/25 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] uppercase text-light-primary font-semibold truncate">
+                {entitlements.packageName} · {entitlements.trialExpired ? "Trial Ended" : entitlements.status}
+              </div>
+              <div className="text-[11px] text-light-on-surface-variant">
+                Up to {entitlements.maxRooms} rooms
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSalesLockedFeature(undefined);
+                setSalesModalOpen(true);
+              }}
+              className="shrink-0 rounded bg-light-primary text-light-on-primary px-2 py-1 text-[11px] font-label hover:opacity-95"
+            >
+              Upgrade
+            </button>
+          </div>
         )}
         <div className={`p-gutter-md flex items-center ${collapsed ? "justify-center" : "justify-between"}`}>
           {!collapsed && (
@@ -658,12 +703,71 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          {/* Workspace Body */}
+          {/* Workspace Body (Plan Capability Gate) */}
           <main className="flex-1 p-4 sm:p-gutter-lg max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
-            {children}
+            {!isSuperadmin && entitlements?.status === "Suspended" ? (
+              <div className="rounded-xl border border-light-error/50 bg-light-surface-container-lowest p-8 text-center max-w-xl mx-auto my-8 space-y-4">
+                <span className="inline-block rounded-full bg-light-error-container text-light-on-error-container px-3 py-1 font-label text-xs">
+                  Account Suspended
+                </span>
+                <h2 className="font-headline text-headline-md text-light-on-surface">
+                  Your VORWIK Subscription Needs Attention
+                </h2>
+                <p className="text-body-sm text-light-on-surface-variant">
+                  Your property&apos;s subscription is currently suspended. All your hotel data is safe — contact our billing team to reactivate immediately.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSalesLockedFeature("Account Reactivation");
+                    setSalesModalOpen(true);
+                  }}
+                  className="rounded bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-md"
+                >
+                  Talk to VORWIK Billing →
+                </button>
+              </div>
+            ) : !isSuperadmin && activeNav?.requiredFeature && !hasFeature(activeNav.requiredFeature) ? (
+              <div className="rounded-xl border border-light-primary/40 bg-light-surface-container-lowest p-8 text-center max-w-xl mx-auto my-8 space-y-4">
+                <span className="inline-block rounded-full bg-warning-container text-on-warning-container px-3 py-1 font-label text-xs">
+                  Included in Higher Plan · Current Plan: {entitlements?.packageName ?? "Starter"}
+                </span>
+                <h2 className="font-headline text-headline-md text-light-on-surface">
+                  Unlock {activeNav.label} for {selectedProperty.name}
+                </h2>
+                <p className="text-body-sm text-light-on-surface-variant">
+                  {activeNav.label} is not active on your current <strong>{entitlements?.packageName ?? "Starter"}</strong> package. Talk directly with our team and we&apos;ll tailor a plan for your room count and enable it instantly.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSalesLockedFeature(activeNav.label);
+                    setSalesModalOpen(true);
+                  }}
+                  className="rounded bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95"
+                >
+                  Talk to Sales to Upgrade →
+                </button>
+              </div>
+            ) : (
+              children
+            )}
           </main>
         </div>
       </div>
+
+      {/* Contact Sales / Plan Upgrade Modal */}
+      <ContactSalesModal
+        open={salesModalOpen}
+        onClose={() => setSalesModalOpen(false)}
+        defaultPackage={entitlements?.effectivePackageCode === "pro" ? "enterprise" : "pro"}
+        defaultHotelName={selectedProperty.name}
+        defaultEmail={user.email}
+        defaultFullName={user.full_name}
+        organizationId={user.organization_id}
+        sourcePage={pathname}
+        lockedFeatureLabel={salesLockedFeature}
+      />
 
       {/* Active Account Modal */}
       <Modal

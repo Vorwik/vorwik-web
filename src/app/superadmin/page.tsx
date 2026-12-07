@@ -1,0 +1,803 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useBackend } from "@/components/BackendProvider";
+import { apiFetch } from "@/lib/api";
+
+interface OverviewData {
+  platform: {
+    totalOrganizations: number;
+    totalProperties: number;
+    totalRooms: number;
+    totalReservations: number;
+    grossBookingVolume: number;
+    activePaidOrgs: number;
+    trialOrgs: number;
+    suspendedOrgs: number;
+    estimatedMrrUsd: number;
+    openInquiries: number;
+  };
+  website: {
+    windowDays: number;
+    pageviews: number;
+    uniqueSessions: number;
+    signups: number;
+    inquiries: number;
+    demoClicks: number;
+    leadConversionPct: number;
+    topPages: Array<{ path: string; views: number }>;
+    topReferrers: Array<{ source: string; views: number }>;
+    devices: Array<{ device: string; views: number }>;
+    dailyTrend: Array<{ date: string; pageviews: number; signups: number; inquiries: number }>;
+  };
+}
+
+interface BillingPackage {
+  id: string;
+  code: string;
+  name: string;
+  tagline: string;
+  monthlyPriceUsd: number;
+  maxProperties: number;
+  maxRooms: number;
+  maxStaff: number;
+  features: Record<string, boolean>;
+  isPublic: boolean;
+}
+
+interface TenantOrg {
+  organizationId: string;
+  hotelName: string;
+  slug: string;
+  location: string;
+  currencyCode: string;
+  ownerEmail: string;
+  isDemoSandbox: boolean;
+  propertiesCount: number;
+  roomsUsed: number;
+  staffUsed: number;
+  bookingsCount: number;
+  packageCode: string;
+  packageName: string;
+  status: string;
+  monthlyPriceUsd: number;
+  customMonthlyPrice: number | null;
+  customMaxProperties: number | null;
+  customMaxRooms: number | null;
+  customMaxStaff: number | null;
+  effectiveMaxRooms: number;
+  trialEndsAt: string | null;
+  billingNotes: string;
+  joinedAt: string | null;
+}
+
+interface SalesInquiry {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  hotelName: string;
+  roomsCount: number;
+  requestedPackage: string;
+  message: string;
+  sourcePage: string;
+  status: string;
+  internalNotes: string;
+  createdAt: string | null;
+}
+
+type AdminTab = "analytics" | "tenants" | "packages" | "inquiries";
+
+export default function SuperadminPage() {
+  const { user, status: authStatus } = useBackend();
+  const isSuperadmin = user?.role === "Superadmin";
+
+  const [tab, setTab] = useState<AdminTab>("analytics");
+  const [days, setDays] = useState(30);
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [packages, setPackages] = useState<BillingPackage[]>([]);
+  const [featureCatalog, setFeatureCatalog] = useState<Record<string, string>>({});
+  const [tenants, setTenants] = useState<TenantOrg[]>([]);
+  const [inquiries, setInquiries] = useState<SalesInquiry[]>([]);
+
+  const [tenantSearch, setTenantSearch] = useState("");
+  const [editingTenant, setEditingTenant] = useState<TenantOrg | null>(null);
+  const [tPkg, setTPkg] = useState("pro");
+  const [tStatus, setTStatus] = useState("Active");
+  const [tPrice, setTPrice] = useState("");
+  const [tMaxRooms, setTMaxRooms] = useState("");
+  const [tMaxProps, setTMaxProps] = useState("");
+  const [tMaxStaff, setTMaxStaff] = useState("");
+  const [tNotes, setTNotes] = useState("");
+
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    if (authStatus !== "live" || !isSuperadmin) return;
+    setError(null);
+    try {
+      const [ov, pkgRes, tList, inqList] = await Promise.all([
+        apiFetch<OverviewData>(`/superadmin/overview?days=${days}`),
+        apiFetch<{ featureCatalog: Record<string, string>; packages: BillingPackage[] }>("/superadmin/packages"),
+        apiFetch<TenantOrg[]>("/superadmin/tenants"),
+        apiFetch<SalesInquiry[]>("/superadmin/inquiries"),
+      ]);
+      setOverview(ov);
+      setFeatureCatalog(pkgRes.featureCatalog || {});
+      setPackages(pkgRes.packages || []);
+      setTenants(tList);
+      setInquiries(inqList);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load Superadmin data");
+    }
+  }, [authStatus, isSuperadmin, days]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const filteredTenants = useMemo(() => {
+    const q = tenantSearch.trim().toLowerCase();
+    if (!q) return tenants;
+    return tenants.filter(
+      (t) =>
+        t.hotelName.toLowerCase().includes(q) ||
+        t.ownerEmail.toLowerCase().includes(q) ||
+        t.packageCode.toLowerCase().includes(q) ||
+        t.status.toLowerCase().includes(q)
+    );
+  }, [tenants, tenantSearch]);
+
+  const openTenantEditor = (t: TenantOrg) => {
+    setEditingTenant(t);
+    setTPkg(t.packageCode);
+    setTStatus(t.status);
+    setTPrice(t.customMonthlyPrice !== null ? String(t.customMonthlyPrice) : "");
+    setTMaxRooms(t.customMaxRooms !== null ? String(t.customMaxRooms) : "");
+    setTMaxProps(t.customMaxProperties !== null ? String(t.customMaxProperties) : "");
+    setTMaxStaff(t.customMaxStaff !== null ? String(t.customMaxStaff) : "");
+    setTNotes(t.billingNotes || "");
+  };
+
+  const handleSaveTenantSub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTenant) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/superadmin/tenants/${editingTenant.organizationId}/subscription`, {
+        method: "PUT",
+        body: JSON.stringify({
+          packageCode: tPkg,
+          status: tStatus,
+          customMonthlyPrice: tPrice.trim() ? Number(tPrice) : null,
+          customMaxRooms: tMaxRooms.trim() ? Number(tMaxRooms) : null,
+          customMaxProperties: tMaxProps.trim() ? Number(tMaxProps) : null,
+          customMaxStaff: tMaxStaff.trim() ? Number(tMaxStaff) : null,
+          billingNotes: tNotes.trim(),
+        }),
+      });
+      setEditingTenant(null);
+      await loadAll();
+      setNotice(`Updated subscription for ${editingTenant.hotelName} → ${tPkg.toUpperCase()} (${tStatus}). Entitlements refreshed live!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update tenant subscription");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSavePackage = async (pkg: BillingPackage) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/superadmin/packages/${pkg.code}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: pkg.name,
+          tagline: pkg.tagline,
+          monthlyPriceUsd: pkg.monthlyPriceUsd,
+          maxProperties: pkg.maxProperties,
+          maxRooms: pkg.maxRooms,
+          maxStaff: pkg.maxStaff,
+          features: pkg.features,
+          isPublic: pkg.isPublic,
+        }),
+      });
+      await loadAll();
+      setNotice(`Saved "${pkg.name}" package limits & capability flags live across all tenants & /pricing!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save package");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateInquiry = async (inq: SalesInquiry, nextStatus: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/superadmin/inquiries/${inq.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus, internalNotes: inq.internalNotes }),
+      });
+      await loadAll();
+      setNotice(`Marked inquiry from ${inq.fullName} as ${nextStatus}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update inquiry");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!isSuperadmin) {
+    return (
+      <div className="rounded-lg border border-light-error/40 bg-light-error-container/50 p-8 text-center space-y-2">
+        <h1 className="font-headline text-headline-md text-light-on-error-container">
+          Platform Superadmin Access Only
+        </h1>
+        <p className="text-body-sm text-light-on-error-container">
+          Sign in with your VORWIK Platform Superadmin account to view website analytics, billing packages, and tenant subscriptions.
+        </p>
+      </div>
+    );
+  }
+
+  const maxDailyViews = Math.max(1, ...(overview?.website.dailyTrend.map((d) => d.pageviews) ?? [1]));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span className="inline-block rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-label text-[11px]">
+            VORWIK Platform Control Plane
+          </span>
+          <h1 className="font-headline text-headline-lg text-light-on-surface mt-1">
+            Superadmin: Website Analytics &amp; SaaS Billing
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Monitor vorwik.com traffic, qualify sales inquiries, configure billing packages, and control tenant capabilities live.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm"
+          >
+            <option value={7}>Last 7 Days</option>
+            <option value={30}>Last 30 Days</option>
+            <option value={90}>Last 90 Days</option>
+          </select>
+          <button
+            type="button"
+            onClick={loadAll}
+            className="rounded bg-light-primary text-light-on-primary px-3.5 py-2 font-label text-label-sm"
+          >
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="rounded-md border border-success/40 bg-success-container/40 px-4 py-2.5 text-body-sm text-on-success-container">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {error}
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-light-outline-variant pb-3">
+        {(
+          [
+            ["analytics", "Website & Platform Analytics"],
+            ["tenants", `Tenant Billing (${tenants.length})`],
+            ["packages", `Packages & Capabilities (${packages.length})`],
+            ["inquiries", `Sales Inquiries (${inquiries.filter((i) => i.status === "New").length} new)`],
+          ] as Array<[AdminTab, string]>
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`rounded-md px-4 py-2 font-label text-label-sm border ${
+              tab === id
+                ? "bg-light-primary text-light-on-primary border-light-primary"
+                : "bg-light-surface-container-lowest border-light-outline-variant hover:bg-light-surface-container-low"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: WEBSITE & PLATFORM ANALYTICS */}
+      {tab === "analytics" && overview && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="text-xs text-light-on-surface-variant">Estimated MRR</div>
+              <div className="font-display text-display-md text-light-primary mt-1 font-mono">
+                ${overview.platform.estimatedMrrUsd.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              </div>
+              <div className="text-[11px] text-light-on-surface-variant mt-1">
+                {overview.platform.activePaidOrgs} Active · {overview.platform.trialOrgs} Trial
+              </div>
+            </div>
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="text-xs text-light-on-surface-variant">Hotels / Rooms</div>
+              <div className="font-display text-display-md mt-1 font-mono">
+                {overview.platform.totalOrganizations} / {overview.platform.totalRooms}
+              </div>
+              <div className="text-[11px] text-light-on-surface-variant mt-1">
+                {overview.platform.totalProperties} properties · {overview.platform.totalReservations} stays
+              </div>
+            </div>
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="text-xs text-light-on-surface-variant">Web Pageviews ({days}d)</div>
+              <div className="font-display text-display-md mt-1 font-mono">{overview.website.pageviews}</div>
+              <div className="text-[11px] text-light-on-surface-variant mt-1">
+                {overview.website.uniqueSessions} unique sessions
+              </div>
+            </div>
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="text-xs text-light-on-surface-variant">Signups + Sales Leads</div>
+              <div className="font-display text-display-md text-success mt-1 font-mono">
+                {overview.website.signups} + {overview.website.inquiries}
+              </div>
+              <div className="text-[11px] text-light-on-surface-variant mt-1">
+                {overview.website.leadConversionPct}% visitor conversion
+              </div>
+            </div>
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="text-xs text-light-on-surface-variant">Open Sales Inquiries</div>
+              <div className="font-display text-display-md text-warning mt-1 font-mono">
+                {overview.platform.openInquiries}
+              </div>
+              <div className="text-[11px] text-light-on-surface-variant mt-1">
+                {overview.platform.suspendedOrgs} suspended org(s)
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Traffic Bar Chart */}
+          <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-3">
+            <h2 className="font-headline text-title-md">Daily Website Traffic &amp; Signups ({days}d)</h2>
+            {overview.website.dailyTrend.length === 0 ? (
+              <p className="text-body-sm text-light-on-surface-variant">
+                Traffic events will appear here automatically as visitors browse vorwik.com.
+              </p>
+            ) : (
+              <div className="flex items-end gap-1.5 h-36 pt-4 overflow-x-auto">
+                {overview.website.dailyTrend.map((d) => {
+                  const pct = Math.max(8, Math.round((d.pageviews / maxDailyViews) * 100));
+                  return (
+                    <div key={d.date} className="flex-1 min-w-[28px] flex flex-col items-center gap-1">
+                      <span className="text-[10px] font-mono text-light-on-surface-variant">{d.pageviews}</span>
+                      <div
+                        className="w-full rounded-t bg-light-primary/85"
+                        style={{ height: `${pct}%` }}
+                        title={`${d.date}: ${d.pageviews} views, ${d.signups} signups, ${d.inquiries} leads`}
+                      />
+                      <span className="text-[9px] font-mono text-light-on-surface-variant">{d.date.slice(5)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 space-y-2">
+              <h3 className="font-headline text-title-sm">Top Pages</h3>
+              {overview.website.topPages.map((p) => (
+                <div key={p.path} className="flex justify-between text-body-sm border-b border-light-outline-variant/40 py-1">
+                  <span className="font-mono text-xs truncate pr-2">{p.path}</span>
+                  <span className="font-mono font-semibold">{p.views}</span>
+                </div>
+              ))}
+            </section>
+            <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 space-y-2">
+              <h3 className="font-headline text-title-sm">Traffic Sources</h3>
+              {overview.website.topReferrers.map((r) => (
+                <div key={r.source} className="flex justify-between text-body-sm border-b border-light-outline-variant/40 py-1">
+                  <span className="text-xs truncate pr-2">{r.source}</span>
+                  <span className="font-mono font-semibold">{r.views}</span>
+                </div>
+              ))}
+            </section>
+            <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 space-y-2">
+              <h3 className="font-headline text-title-sm">Device Breakdown</h3>
+              {overview.website.devices.map((d) => (
+                <div key={d.device} className="flex justify-between text-body-sm border-b border-light-outline-variant/40 py-1">
+                  <span className="capitalize text-xs">{d.device}</span>
+                  <span className="font-mono font-semibold">{d.views}</span>
+                </div>
+              ))}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: TENANT BILLING & PLAN ASSIGNMENT */}
+      {tab === "tenants" && (
+        <div className="space-y-4">
+          <input
+            placeholder="Search hotel name, owner email, package, or status..."
+            value={tenantSearch}
+            onChange={(e) => setTenantSearch(e.target.value)}
+            className="w-full max-w-md rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+          />
+
+          {editingTenant && (
+            <form
+              onSubmit={handleSaveTenantSub}
+              className="rounded-lg border-2 border-light-primary bg-light-surface-container-lowest p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-light-outline-variant pb-2">
+                <div>
+                  <h3 className="font-headline text-title-md">
+                    Manage Billing Plan · {editingTenant.hotelName}
+                  </h3>
+                  <p className="text-xs text-light-on-surface-variant">{editingTenant.ownerEmail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingTenant(null)}
+                  className="text-xs text-light-on-surface-variant hover:underline"
+                >
+                  Close ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Assigned Package</span>
+                  <select
+                    value={tPkg}
+                    onChange={(e) => setTPkg(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    {packages.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name} (${p.monthlyPriceUsd}/mo · {p.maxRooms} rooms)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Subscription Status</span>
+                  <select
+                    value={tStatus}
+                    onChange={(e) => setTStatus(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    <option value="Active">Active (Paid)</option>
+                    <option value="Trial">Trial</option>
+                    <option value="Past Due">Past Due</option>
+                    <option value="Suspended">Suspended (Blocks API)</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Custom Monthly Price (USD)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="Use package default"
+                    value={tPrice}
+                    onChange={(e) => setTPrice(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Custom Max Rooms</span>
+                  <input
+                    type="number"
+                    placeholder="Package default"
+                    value={tMaxRooms}
+                    onChange={(e) => setTMaxRooms(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Custom Max Properties</span>
+                  <input
+                    type="number"
+                    placeholder="Package default"
+                    value={tMaxProps}
+                    onChange={(e) => setTMaxProps(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Custom Max Staff</span>
+                  <input
+                    type="number"
+                    placeholder="Package default"
+                    value={tMaxStaff}
+                    onChange={(e) => setTMaxStaff(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Billing / Contract Notes (Bank Transfer ref, agreed price, renewal date)</span>
+                <input
+                  value={tNotes}
+                  onChange={(e) => setTNotes(e.target.value)}
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-md"
+                >
+                  {busy ? "Saving..." : "Apply Package & Update Capabilities"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+            <table className="w-full text-left text-body-sm">
+              <thead className="bg-light-surface-container-low border-b border-light-outline-variant text-xs">
+                <tr>
+                  <th className="px-4 py-2.5">Hotel &amp; Owner</th>
+                  <th className="px-4 py-2.5">Package</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Usage (Rooms / Props / Staff)</th>
+                  <th className="px-4 py-2.5">Monthly USD</th>
+                  <th className="px-4 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant">
+                {filteredTenants.map((t) => (
+                  <tr key={t.organizationId}>
+                    <td className="px-4 py-3">
+                      <div className="font-label text-label-md">{t.hotelName}</div>
+                      <div className="text-xs text-light-on-surface-variant">
+                        {t.ownerEmail} · {t.location || t.currencyCode}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs uppercase">{t.packageName}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-label ${
+                          t.status === "Active"
+                            ? "bg-success-container text-on-success-container"
+                            : t.status === "Suspended"
+                            ? "bg-light-error-container text-light-on-error-container"
+                            : "bg-warning-container text-on-warning-container"
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">
+                      {t.roomsUsed}/{t.effectiveMaxRooms} rm · {t.propertiesCount} prop · {t.staffUsed} staff
+                    </td>
+                    <td className="px-4 py-3 font-mono">${t.monthlyPriceUsd.toFixed(2)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openTenantEditor(t)}
+                        className="rounded border border-light-primary text-light-primary px-3 py-1 text-xs font-label hover:bg-light-primary-container/40"
+                      >
+                        Manage Plan
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: BILLING PACKAGES & CAPABILITY MATRIX EDITOR */}
+      {tab === "packages" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {packages.map((pkg, idx) => (
+            <section
+              key={pkg.code}
+              className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-light-outline-variant pb-2">
+                  <span className="font-mono text-xs uppercase text-light-primary">{pkg.code}</span>
+                  <label className="flex items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={pkg.isPublic}
+                      onChange={(e) => {
+                        const next = [...packages];
+                        next[idx] = { ...pkg, isPublic: e.target.checked };
+                        setPackages(next);
+                      }}
+                    />
+                    Public on /pricing
+                  </label>
+                </div>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold">Package Name</span>
+                  <input
+                    value={pkg.name}
+                    onChange={(e) => {
+                      const next = [...packages];
+                      next[idx] = { ...pkg, name: e.target.value };
+                      setPackages(next);
+                    }}
+                    className="rounded border border-light-outline-variant px-2.5 py-1.5 text-sm font-semibold"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold">Tagline</span>
+                  <textarea
+                    rows={2}
+                    value={pkg.tagline}
+                    onChange={(e) => {
+                      const next = [...packages];
+                      next[idx] = { ...pkg, tagline: e.target.value };
+                      setPackages(next);
+                    }}
+                    className="rounded border border-light-outline-variant px-2.5 py-1.5 text-xs"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px]">Monthly USD</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={pkg.monthlyPriceUsd}
+                      onChange={(e) => {
+                        const next = [...packages];
+                        next[idx] = { ...pkg, monthlyPriceUsd: Number(e.target.value) || 0 };
+                        setPackages(next);
+                      }}
+                      className="rounded border border-light-outline-variant px-2 py-1 font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px]">Max Rooms</span>
+                    <input
+                      type="number"
+                      value={pkg.maxRooms}
+                      onChange={(e) => {
+                        const next = [...packages];
+                        next[idx] = { ...pkg, maxRooms: Number(e.target.value) || 1 };
+                        setPackages(next);
+                      }}
+                      className="rounded border border-light-outline-variant px-2 py-1 font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px]">Max Properties</span>
+                    <input
+                      type="number"
+                      value={pkg.maxProperties}
+                      onChange={(e) => {
+                        const next = [...packages];
+                        next[idx] = { ...pkg, maxProperties: Number(e.target.value) || 1 };
+                        setPackages(next);
+                      }}
+                      className="rounded border border-light-outline-variant px-2 py-1 font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px]">Max Staff</span>
+                    <input
+                      type="number"
+                      value={pkg.maxStaff}
+                      onChange={(e) => {
+                        const next = [...packages];
+                        next[idx] = { ...pkg, maxStaff: Number(e.target.value) || 1 };
+                        setPackages(next);
+                      }}
+                      className="rounded border border-light-outline-variant px-2 py-1 font-mono text-xs"
+                    />
+                  </label>
+                </div>
+
+                <div className="pt-2 border-t border-light-outline-variant space-y-1.5">
+                  <div className="text-xs font-semibold text-light-on-surface">Enabled Capabilities</div>
+                  {Object.entries(featureCatalog).map(([key, label]) => (
+                    <label key={key} className="flex items-start gap-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(pkg.features[key])}
+                        onChange={(e) => {
+                          const next = [...packages];
+                          next[idx] = {
+                            ...pkg,
+                            features: { ...pkg.features, [key]: e.target.checked },
+                          };
+                          setPackages(next);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSavePackage(pkg)}
+                className="w-full rounded bg-light-primary text-light-on-primary py-2 font-label text-label-sm hover:opacity-95 disabled:opacity-50"
+              >
+                Save {pkg.name} Package Live
+              </button>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* TAB 4: SALES INQUIRIES INBOX */}
+      {tab === "inquiries" && (
+        <div className="space-y-3">
+          {inquiries.length === 0 ? (
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-8 text-center text-body-sm text-light-on-surface-variant">
+              No sales inquiries yet. Leads submitted on /pricing or in-app Upgrade modals appear here immediately.
+            </div>
+          ) : (
+            inquiries.map((inq) => (
+              <div
+                key={inq.id}
+                className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="font-label text-label-md">{inq.fullName}</strong>
+                    <span className="font-mono text-xs text-light-primary">{inq.email}</span>
+                    {inq.phone && <span className="text-xs text-light-on-surface-variant">· {inq.phone}</span>}
+                    <span className="rounded-full bg-light-primary-container text-light-on-primary-container px-2 py-0.5 text-[11px] font-mono uppercase">
+                      {inq.requestedPackage} · {inq.roomsCount} rooms
+                    </span>
+                    <span className="rounded-full bg-light-secondary-container px-2 py-0.5 text-[11px] font-label">
+                      {inq.status}
+                    </span>
+                  </div>
+                  {inq.hotelName && <div className="text-xs font-semibold">{inq.hotelName}</div>}
+                  {inq.message && <p className="text-body-sm text-light-on-surface-variant">{inq.message}</p>}
+                </div>
+
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  {(["New", "Contacted", "Won", "Archived"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busy || inq.status === st}
+                      onClick={() => handleUpdateInquiry(inq, st)}
+                      className={`rounded px-2.5 py-1 text-xs font-label border ${
+                        inq.status === st
+                          ? "bg-light-primary text-light-on-primary border-light-primary"
+                          : "border-light-outline-variant hover:bg-light-surface-container-low"
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

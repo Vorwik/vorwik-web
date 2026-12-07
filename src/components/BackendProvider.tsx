@@ -8,6 +8,7 @@ import {
   setAuthSession,
   type AuthUser,
   type LiveProperty,
+  type OrgEntitlements,
 } from "@/lib/api";
 
 export type BackendStatus = "connecting" | "live" | "unauthenticated";
@@ -37,9 +38,13 @@ interface BackendContextValue {
   user: AuthUser | null;
   properties: LiveProperty[];
   activeProperty: LiveProperty | null;
+  entitlements: OrgEntitlements | null;
+  isSuperadmin: boolean;
   selectProperty: (prop: LiveProperty) => void;
   reloadProperties: () => Promise<LiveProperty[]>;
+  reloadEntitlements: () => Promise<OrgEntitlements | null>;
   hasPermission: (permission: string) => boolean;
+  hasFeature: (featureKey: string) => boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
   signupHotel: (input: SignupHotelInput) => Promise<AuthUser>;
   acceptInvite: (token: string, password: string, fullName?: string) => Promise<AuthUser>;
@@ -52,9 +57,13 @@ const BackendContext = createContext<BackendContextValue>({
   user: null,
   properties: [],
   activeProperty: null,
+  entitlements: null,
+  isSuperadmin: false,
   selectProperty: () => {},
   reloadProperties: async () => [],
+  reloadEntitlements: async () => null,
   hasPermission: () => false,
+  hasFeature: () => true,
   login: async () => {
     throw new Error("BackendProvider missing");
   },
@@ -76,6 +85,17 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [properties, setProperties] = useState<LiveProperty[]>([]);
   const [activeProperty, setActiveProperty] = useState<LiveProperty | null>(null);
+  const [entitlements, setEntitlements] = useState<OrgEntitlements | null>(null);
+
+  const reloadEntitlements = useCallback(async (): Promise<OrgEntitlements | null> => {
+    try {
+      const res = await apiFetch<{ entitlements: OrgEntitlements }>("/billing-plan/me");
+      setEntitlements(res.entitlements);
+      return res.entitlements;
+    } catch {
+      return null;
+    }
+  }, []);
 
   const selectProperty = useCallback((prop: LiveProperty) => {
     setActiveProperty(prop);
@@ -125,7 +145,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
           setAuthSession(data.access_token, data.user?.organization_id ?? null);
           setUser(data.user ?? null);
           setStatus("live");
-          await reloadProperties();
+          await Promise.all([reloadProperties(), reloadEntitlements()]);
         } else {
           setStatus("unauthenticated");
         }
@@ -137,7 +157,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [reloadProperties]);
+  }, [reloadProperties, reloadEntitlements]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -148,10 +168,10 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
       setStatus("live");
-      await reloadProperties();
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;
     },
-    [reloadProperties]
+    [reloadProperties, reloadEntitlements]
   );
 
   const signupHotel = useCallback(
@@ -163,10 +183,10 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
       setStatus("live");
-      await reloadProperties();
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;
     },
-    [reloadProperties]
+    [reloadProperties, reloadEntitlements]
   );
 
   const acceptInvite = useCallback(
@@ -178,10 +198,10 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
       setStatus("live");
-      await reloadProperties();
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;
     },
-    [reloadProperties]
+    [reloadProperties, reloadEntitlements]
   );
 
   const logout = useCallback(async () => {
@@ -195,15 +215,31 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setProperties([]);
     setActiveProperty(null);
+    setEntitlements(null);
     setStatus("unauthenticated");
   }, []);
 
+  const isSuperadmin = user?.role === "Superadmin";
+
   const hasPermission = useCallback(
     (permission: string) => {
+      if (permission === "platform:superadmin") {
+        return user?.role === "Superadmin";
+      }
       const perms = user?.permissions ?? [];
       return perms.includes("*") || perms.includes(permission);
     },
     [user]
+  );
+
+  const hasFeature = useCallback(
+    (featureKey: string) => {
+      if (user?.role === "Superadmin") return true;
+      if (!entitlements) return true;
+      if (entitlements.status === "Suspended") return false;
+      return Boolean(entitlements.features?.[featureKey]);
+    },
+    [user, entitlements]
   );
 
   const value = useMemo(
@@ -213,9 +249,13 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       user,
       properties,
       activeProperty,
+      entitlements,
+      isSuperadmin,
       selectProperty,
       reloadProperties,
+      reloadEntitlements,
       hasPermission,
+      hasFeature,
       login,
       signupHotel,
       acceptInvite,
@@ -226,9 +266,13 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       user,
       properties,
       activeProperty,
+      entitlements,
+      isSuperadmin,
       selectProperty,
       reloadProperties,
+      reloadEntitlements,
       hasPermission,
+      hasFeature,
       login,
       signupHotel,
       acceptInvite,

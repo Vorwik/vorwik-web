@@ -28,6 +28,10 @@ function LoginForm() {
     setLoading(true);
     try {
       const signedIn = await login(email.trim(), password);
+      if (signedIn.role === "Superadmin") {
+        router.push("/superadmin");
+        return;
+      }
       const props = await reloadProperties();
       const firstProp = props[0];
       if (signedIn.role === "Owner" && firstProp && !firstProp.onboardingCompleted) {

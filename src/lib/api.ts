@@ -16,6 +16,22 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
+export interface OrgEntitlements {
+  organizationId: string;
+  packageCode: string;
+  packageName: string;
+  effectivePackageCode: string;
+  status: "Trial" | "Active" | "Past Due" | "Suspended" | string;
+  trialExpired: boolean;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  monthlyPriceUsd: number;
+  maxProperties: number;
+  maxRooms: number;
+  maxStaff: number;
+  features: Record<string, boolean>;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -25,6 +41,7 @@ export interface AuthUser {
   property_ids?: string[];
   permissions?: string[];
   is_demo_sandbox?: boolean;
+  is_superadmin?: boolean;
 }
 
 export interface LiveProperty {

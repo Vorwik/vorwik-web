@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { BackendProvider } from "@/components/BackendProvider";
 import { AppShell } from "@/components/AppShell";
+import { WebAnalyticsTracker } from "@/components/WebAnalyticsTracker";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://vorwik.com"),
@@ -30,6 +31,7 @@ export default function RootLayout({
       </head>
       <body className="bg-light-surface text-light-on-surface antialiased font-body">
         <BackendProvider>
+          <WebAnalyticsTracker />
           <AppShell>{children}</AppShell>
         </BackendProvider>
       </body>
