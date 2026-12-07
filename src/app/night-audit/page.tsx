@@ -104,7 +104,9 @@ export default function NightAuditAndShiftsPage() {
         "/night-audit/run",
         {
           method: "POST",
+          propertyId: propUuid,
           body: JSON.stringify({
+            businessDate: preview?.businessDate,
             noShowCodes: selectedNoShows,
             chargeNoShowPenalty: chargePenalty,
             postNightlyRoomCharges: postRoomCharges,
