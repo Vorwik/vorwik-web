@@ -1,5 +1,20 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+export function getApiBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "http://localhost:8080/api/v1";
+    }
+    return "https://api.vorwik.com/api/v1";
+  }
+  return process.env.NODE_ENV === "production"
+    ? "https://api.vorwik.com/api/v1"
+    : "http://localhost:8080/api/v1";
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 export interface AuthUser {
   id: string;
@@ -30,7 +45,7 @@ export function createIdempotencyKey(): string {
 
 async function tryRefreshAccessToken(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
       method: "POST",
       credentials: "include",
     });
@@ -72,7 +87,7 @@ export async function apiFetch<T>(
     return h;
   };
 
-  let res = await fetch(`${API_BASE_URL}${path}`, {
+  let res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...rest,
     headers: buildHeaders(),
     credentials: "include",
@@ -82,7 +97,7 @@ export async function apiFetch<T>(
   if (res.status === 401 && path !== "/auth/login" && path !== "/auth/refresh") {
     const refreshed = await tryRefreshAccessToken();
     if (refreshed) {
-      res = await fetch(`${API_BASE_URL}${path}`, {
+      res = await fetch(`${getApiBaseUrl()}${path}`, {
         ...rest,
         headers: buildHeaders(),
         credentials: "include",
