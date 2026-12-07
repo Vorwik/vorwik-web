@@ -1,11 +1,35 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { INITIAL_STAFF, type StaffMember, type StaffRole } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
+
+type StaffRole = "Owner" | "Administrator" | "Manager" | "Receptionist" | "Housekeeping" | "Accountant";
+
+interface StaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  properties: string;
+  lastActive: string;
+  status: string;
+  isActive?: boolean;
+}
+
+interface AuditLogEntry {
+  id: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  entityRef: string;
+  metadata: Record<string, unknown>;
+  reason: string;
+  ipAddress: string;
+  createdAt: string;
+}
 
 const ALL_ROLES: StaffRole[] = [
   "Owner",
@@ -30,26 +54,32 @@ function roleBadge(role: StaffRole) {
 }
 
 export default function StaffPage() {
-  const { globalSearch } = useAppContext();
-  const {
-    data: staff,
-    setData: setStaff,
-    isLive,
-    reload,
-  } = useServiceData<StaffMember[]>("/staff", INITIAL_STAFF);
+  const { globalSearch, selectedProperty } = useAppContext();
+  const { hasPermission, properties } = useBackend();
+  const canManage = hasPermission("staff:manage");
+  const canAudit = hasPermission("audit:read");
 
+  const { data: staff, loading, reload } = useServiceData<StaffMember[]>("/staff", []);
+  const { data: auditLogs, reload: reloadAudit } = useServiceData<AuditLogEntry[]>(
+    canAudit ? "/audit-logs?limit=80" : "/staff",
+    []
+  );
+
+  const [tab, setTab] = useState<"staff" | "audit">("staff");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
+  const [generatedInvite, setGeneratedInvite] = useState<{ name: string; email: string; url: string } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<StaffRole>("Receptionist");
-  const [inviteProps, setInviteProps] = useState("The Alder House");
+  const [invitePropScope, setInvitePropScope] = useState<string>("all");
 
   const [editRole, setEditRole] = useState<StaffRole>("Manager");
-  const [editProps, setEditProps] = useState("The Alder House");
+  const [editProps, setEditProps] = useState("");
 
-  const filtered = useMemo(() => {
+  const filteredStaff = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     if (!q) return staff;
     return staff.filter(
@@ -62,257 +92,288 @@ export default function StaffPage() {
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteName.trim() || !inviteEmail.trim()) return;
-    if (isLive) {
-      await apiFetch("/staff/invite", {
+    setErrorMsg(null);
+    try {
+      const targetProp = properties.find((p) => p.uuid === invitePropScope);
+      const res = await apiFetch<{ name: string; email: string; inviteUrl: string }>("/staff/invite", {
         method: "POST",
         body: JSON.stringify({
           name: inviteName.trim(),
           email: inviteEmail.trim(),
           role: inviteRole,
-          properties: inviteProps,
+          properties: targetProp ? targetProp.name : `All Properties (${properties.length || 1})`,
+          property_ids: targetProp ? [targetProp.uuid] : ["*"],
         }),
       });
-      await reload();
-    } else {
-      const created: StaffMember = {
-        id: `ST-0${staff.length + 1}`,
-        name: inviteName.trim(),
-        email: inviteEmail.trim(),
-        role: inviteRole,
-        properties: inviteProps,
-        lastActive: "Invited",
-        status: "Invited",
-      };
-      setStaff([...staff, created]);
+      setGeneratedInvite({ name: res.name, email: res.email, url: res.inviteUrl });
+      setInviteName("");
+      setInviteEmail("");
+      setInviteOpen(false);
+      await Promise.all([reload(), canAudit ? reloadAudit() : Promise.resolve()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to invite staff");
     }
-    setInviteName("");
-    setInviteEmail("");
-    setInviteOpen(false);
-  };
-
-  const handleOpenEdit = (member: StaffMember) => {
-    setEditingMember(member);
-    setEditRole(member.role);
-    setEditProps(member.properties);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMember) return;
-    if (isLive) {
+    setErrorMsg(null);
+    try {
       await apiFetch(`/staff/${editingMember.id}/role`, {
         method: "PATCH",
-        body: JSON.stringify({ role: editRole, properties: editProps }),
+        body: JSON.stringify({
+          role: editRole,
+          properties: editProps || selectedProperty.name,
+        }),
       });
-      await reload();
-    } else {
-      setStaff((prev) =>
-        prev.map((m) =>
-          m.id === editingMember.id ? { ...m, role: editRole, properties: editProps } : m
-        )
-      );
+      setEditingMember(null);
+      await Promise.all([reload(), canAudit ? reloadAudit() : Promise.resolve()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to update role");
     }
-    setEditingMember(null);
+  };
+
+  const handleDeactivate = async (member: StaffMember) => {
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/staff/${member.id}/deactivate`, { method: "POST" });
+      await Promise.all([reload(), canAudit ? reloadAudit() : Promise.resolve()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not deactivate staff member");
+    }
   };
 
   return (
-    <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Staff &amp; Role Permissions
+          <h1 className="font-headline text-headline-sm text-light-on-surface">
+            Staff, Roles & Immutable Audit Trail
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Manage property access across Owner, Administrator, Manager, Receptionist,
-            Housekeeping, and Accountant roles
+            Control role-based access (RBAC), one-time staff invite links, and review security & financial audit logs.
           </p>
         </div>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setInviteOpen(true)}
+            className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md self-start"
+          >
+            + Invite Staff Member
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
         <button
           type="button"
-          onClick={() => setInviteOpen(true)}
-          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+          onClick={() => setTab("staff")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            tab === "staff"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
         >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            person_add
-          </span>
-          <span>Invite Staff Member</span>
+          Team Members ({staff.length})
         </button>
+        {canAudit && (
+          <button
+            type="button"
+            onClick={() => setTab("audit")}
+            className={`px-4 py-2 rounded font-label text-label-md ${
+              tab === "audit"
+                ? "bg-light-primary-container text-light-on-primary-container"
+                : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+            }`}
+          >
+            Immutable Audit Log ({Array.isArray(auditLogs) ? auditLogs.length : 0})
+          </button>
+        )}
       </div>
 
-      {/* Staff Directory Table */}
-      <div className="w-full overflow-x-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
-              <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                Staff Member
-              </th>
-              <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                Role
-              </th>
-              <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                Properties
-              </th>
-              <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                Last Active
-              </th>
-              <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                Status
-              </th>
-              <th scope="col" className="px-gutter-md py-3 text-right font-label text-label-sm uppercase text-light-on-surface-variant">
-                Access
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-light-outline-variant">
-            {filtered.map((member) => (
-              <tr key={member.id} className="hover:bg-light-surface-container-low/60">
-                <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
-                  {member.name}
-                  <br />
-                  <span className="text-body-sm text-light-on-surface-variant">
-                    {member.email}
-                  </span>
-                </td>
-                <td className="px-gutter-md py-3">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${roleBadge(
-                      member.role
-                    )}`}
-                  >
-                    {member.role}
-                  </span>
-                </td>
-                <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
-                  {member.properties}
-                </td>
-                <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                  {member.lastActive}
-                </td>
-                <td className="px-gutter-md py-3">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${
-                      member.status === "Active"
-                        ? "bg-success-container text-on-success-container"
-                        : "bg-warning-container text-on-warning-container"
-                    }`}
-                  >
-                    {member.status}
-                  </span>
-                </td>
-                <td className="px-gutter-md py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(member)}
-                    className="font-label text-label-sm text-light-primary hover:underline"
-                  >
-                    Edit Role
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Invite Modal */}
-      <Modal
-        open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        title="Invite Staff Member"
-        subtitle="Audited RBAC invitation via identity-service"
-      >
-        <form onSubmit={handleInvite} className="flex flex-col gap-gutter-md">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Full Name
-              </span>
-              <input
-                required
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="e.g. Clara Meier"
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Work Email
-              </span>
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="clara@alderhouse.ch"
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
-              />
-            </label>
+      {generatedInvite && (
+        <div className="rounded-lg border border-success/40 bg-success-container/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="font-label text-label-md text-light-on-surface">
+              One-Time Activation Link Ready for {generatedInvite.name} ({generatedInvite.email})
+            </div>
+            <div className="font-mono text-mono-sm text-light-on-surface-variant truncate mt-0.5">
+              {generatedInvite.url}
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Role</span>
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as StaffRole)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
-              >
-                {ALL_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Property Scope
-              </span>
-              <select
-                value={inviteProps}
-                onChange={(e) => setInviteProps(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
-              >
-                <option>The Alder House</option>
-                <option>Maison Solis</option>
-                <option>All Properties (3)</option>
-              </select>
-            </label>
-          </div>
-          <div className="flex justify-end gap-gutter-sm pt-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setInviteOpen(false)}
-              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+              onClick={() => navigator.clipboard?.writeText(generatedInvite.url)}
+              className="rounded bg-light-primary text-light-on-primary px-3.5 py-1.5 font-label text-label-sm"
             >
-              Cancel
+              Copy Invite Link
             </button>
             <button
-              type="submit"
-              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+              type="button"
+              onClick={() => setGeneratedInvite(null)}
+              className="rounded border border-light-outline-variant px-2.5 py-1.5 text-label-sm"
             >
-              Send Invite
+              Dismiss
             </button>
           </div>
-        </form>
-      </Modal>
+        </div>
+      )}
 
-      {/* Edit Role Modal */}
-      <Modal
-        open={Boolean(editingMember)}
-        onClose={() => setEditingMember(null)}
-        title={`Edit Role — ${editingMember?.name ?? ""}`}
-        subtitle={editingMember?.email}
-      >
-        <form onSubmit={handleSaveEdit} className="flex flex-col gap-gutter-md">
+      {errorMsg && (
+        <div className="rounded border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {errorMsg}
+        </div>
+      )}
+
+      {tab === "staff" ? (
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+          {loading ? (
+            <div className="p-8 text-center text-light-on-surface-variant">Loading team directory...</div>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
+                  <th className="py-3 px-4">ID</th>
+                  <th className="py-3 px-4">Member</th>
+                  <th className="py-3 px-4">Role</th>
+                  <th className="py-3 px-4">Scope</th>
+                  <th className="py-3 px-4">Status</th>
+                  {canManage && <th className="py-3 px-4 text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant text-body-sm">
+                {filteredStaff.map((m) => (
+                  <tr key={m.id} className="hover:bg-light-surface-container-low/50">
+                    <td className="py-3 px-4 font-mono text-mono-sm">{m.id}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-label text-label-md text-light-on-surface">{m.name}</div>
+                      <div className="text-light-on-surface-variant">{m.email}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`rounded px-2.5 py-1 font-label text-label-sm ${roleBadge(m.role)}`}>
+                        {m.role}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-light-on-surface-variant">{m.properties}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`font-label text-label-sm ${
+                          m.status === "Active"
+                            ? "text-success"
+                            : m.status === "Deactivated"
+                            ? "text-light-error"
+                            : "text-warning"
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                    </td>
+                    {canManage && (
+                      <td className="py-3 px-4 text-right space-x-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMember(m);
+                            setEditRole(m.role);
+                            setEditProps(m.properties);
+                          }}
+                          className="font-label text-label-sm text-light-primary hover:underline"
+                        >
+                          Edit Role
+                        </button>
+                        {m.status !== "Deactivated" && m.role !== "Owner" && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeactivate(m)}
+                            className="font-label text-label-sm text-light-error hover:underline"
+                          >
+                            Deactivate
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
+                <th className="py-3 px-4">Timestamp</th>
+                <th className="py-3 px-4">Actor</th>
+                <th className="py-3 px-4">Action</th>
+                <th className="py-3 px-4">Entity</th>
+                <th className="py-3 px-4">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-light-outline-variant text-body-sm">
+              {Array.isArray(auditLogs) && auditLogs.length > 0 ? (
+                auditLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-light-surface-container-low/50">
+                    <td className="py-3 px-4 font-mono text-mono-sm whitespace-nowrap">
+                      {log.createdAt ? new Date(log.createdAt).toLocaleString() : "-"}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-label text-label-sm">{log.actorEmail || "System"}</div>
+                      <div className="text-light-on-surface-variant">{log.actorRole}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-mono-sm text-light-primary">{log.action}</td>
+                    <td className="py-3 px-4 font-mono text-mono-sm">{log.entityRef}</td>
+                    <td className="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant max-w-md truncate">
+                      {log.reason ? `${log.reason} · ` : ""}
+                      {JSON.stringify(log.metadata)}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-light-on-surface-variant">
+                    No audit events recorded yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Invite Modal */}
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite Staff Member">
+        <form onSubmit={handleInvite} className="space-y-4">
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Role</span>
+            <span className="font-label text-label-sm">Full Name</span>
+            <input
+              required
+              value={inviteName}
+              onChange={(e) => setInviteName(e.target.value)}
+              placeholder="e.g. Nimal Silva"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Work Email</span>
+            <input
+              required
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="nimal@yourhotel.com"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Role (RBAC Scope)</span>
             <select
-              value={editRole}
-              onChange={(e) => setEditRole(e.target.value as StaffRole)}
-              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as StaffRole)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
             >
               {ALL_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -322,36 +383,66 @@ export default function StaffPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Property Scope
-            </span>
+            <span className="font-label text-label-sm">Property Access Scope</span>
             <select
-              value={editProps}
-              onChange={(e) => setEditProps(e.target.value)}
-              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              value={invitePropScope}
+              onChange={(e) => setInvitePropScope(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
             >
-              <option>The Alder House</option>
-              <option>Maison Solis</option>
-              <option>All Properties (3)</option>
+              <option value="all">All Organization Properties</option>
+              {properties.map((p) => (
+                <option key={p.uuid} value={p.uuid}>
+                  {p.name} Only
+                </option>
+              ))}
             </select>
           </label>
-          <div className="flex justify-end gap-gutter-sm pt-2">
-            <button
-              type="button"
-              onClick={() => setEditingMember(null)}
-              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
-            >
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setInviteOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
               Cancel
             </button>
-            <button
-              type="submit"
-              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-            >
-              Save Role
+            <button type="submit" className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
+              Generate One-Time Invite Link
             </button>
           </div>
         </form>
       </Modal>
-    </>
+
+      {/* Edit Role Modal */}
+      <Modal open={!!editingMember} onClose={() => setEditingMember(null)} title={`Edit Role · ${editingMember?.name ?? ""}`}>
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Assigned Role</span>
+            <select
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value as StaffRole)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            >
+              {ALL_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Property Scope Label</span>
+            <input
+              value={editProps}
+              onChange={(e) => setEditProps(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEditingMember(null)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
   );
 }

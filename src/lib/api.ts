@@ -22,14 +22,53 @@ export interface AuthUser {
   full_name: string;
   role: string;
   organization_id: string;
+  property_ids?: string[];
+  permissions?: string[];
+  is_demo_sandbox?: boolean;
+}
+
+export interface LiveProperty {
+  uuid: string;
+  id: string; // slug
+  slug: string;
+  name: string;
+  legalName: string;
+  taxId: string;
+  address: string;
+  roomsCount: number;
+  city: string;
+  country: string;
+  timezone: string;
+  checkInTime: string;
+  checkOutTime: string;
+  currency: string;
+  currencyCode: string;
+  taxMode: "exclusive" | "inclusive";
+  vatRate: string;
+  taxRatePct: number;
+  serviceChargePct: number;
+  cityTax: string;
+  businessDate: string;
+  channelSync: boolean;
+  autoAssignHk: boolean;
+  bookingEnabled: boolean;
+  onboardingCompleted: boolean;
 }
 
 let inMemoryAccessToken: string | null = null;
 let inMemoryOrgId: string | null = null;
+let inMemoryPropertyId: string | null = null;
 
 export function setAuthSession(token: string | null, orgId: string | null) {
   inMemoryAccessToken = token;
   inMemoryOrgId = orgId;
+  if (!token) {
+    inMemoryPropertyId = null;
+  }
+}
+
+export function setActivePropertyHeader(propertyUuid: string | null) {
+  inMemoryPropertyId = propertyUuid;
 }
 
 export function getAccessToken(): string | null {
@@ -78,8 +117,9 @@ export async function apiFetch<T>(
     if (inMemoryOrgId) {
       h.set("X-Organization-ID", inMemoryOrgId);
     }
-    if (propertyId) {
-      h.set("X-Property-ID", propertyId);
+    const targetProp = propertyId ?? inMemoryPropertyId;
+    if (targetProp) {
+      h.set("X-Property-ID", targetProp);
     }
     if (idempotent && !h.has("Idempotency-Key")) {
       h.set("Idempotency-Key", createIdempotencyKey());
@@ -93,8 +133,13 @@ export async function apiFetch<T>(
     credentials: "include",
   });
 
-  // Auto-rotate HttpOnly refresh cookie if short-lived JWT expired
-  if (res.status === 401 && path !== "/auth/login" && path !== "/auth/refresh") {
+  if (
+    res.status === 401 &&
+    path !== "/auth/login" &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/signup-hotel" &&
+    path !== "/auth/accept-invite"
+  ) {
     const refreshed = await tryRefreshAccessToken();
     if (refreshed) {
       res = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -106,8 +151,21 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const detail = await res.text().catch(() => res.statusText);
-    throw new Error(`API ${res.status}: ${detail}`);
+    let message = res.statusText;
+    try {
+      const payload = await res.json();
+      if (typeof payload?.detail === "string") {
+        message = payload.detail;
+      } else if (Array.isArray(payload?.detail) && payload.detail[0]?.msg) {
+        message = payload.detail[0].msg;
+      } else {
+        message = JSON.stringify(payload);
+      }
+    } catch {
+      const txt = await res.text().catch(() => "");
+      if (txt) message = txt;
+    }
+    throw new Error(message || `HTTP ${res.status}`);
   }
 
   return (await res.json()) as T;

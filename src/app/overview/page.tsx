@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { INITIAL_RESERVATIONS, PROPERTIES, type Reservation } from "@/data/mockData";
+import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 
 type ChartRange = "7D" | "30D" | "90D";
 
@@ -58,19 +58,15 @@ function statusBadge(status: string) {
 }
 
 export default function OverviewPage() {
-  const { selectedProperty, setSelectedProperty, globalSearch } = useAppContext();
+  const { selectedProperty, globalSearch } = useAppContext();
+  const { user, properties, selectProperty } = useBackend();
   const [chartRange, setChartRange] = useState<ChartRange>("7D");
-  const [scopeSelect, setScopeSelect] = useState<string>(selectedProperty.id);
 
-  const { data: allReservations } = useServiceData<Reservation[]>(
-    "/reservations",
-    INITIAL_RESERVATIONS
-  );
+  const { data: allReservations } = useServiceData<Reservation[]>("/reservations", []);
 
   const handlePropertyChange = (value: string) => {
-    setScopeSelect(value);
-    const match = PROPERTIES.find((p) => p.id === value);
-    if (match) setSelectedProperty(match);
+    const match = properties.find((p) => p.slug === value || p.uuid === value);
+    if (match) selectProperty(match);
   };
 
   const recentActivity = allReservations.slice(0, 4).filter((res) => {
@@ -84,7 +80,16 @@ export default function OverviewPage() {
     );
   });
 
-  const activeCount = 137 + allReservations.length;
+  const activeCount = allReservations.length;
+  const firstName = (user?.full_name || "Manager").split(" ")[0];
+  const businessDateLabel = selectedProperty.businessDate
+    ? new Date(`${selectedProperty.businessDate}T00:00:00`).toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+      })
+    : new Date().toLocaleDateString();
   const bars = CHART_DATA[chartRange];
 
   return (
@@ -92,22 +97,25 @@ export default function OverviewPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Good morning, Elena
+            Welcome back, {firstName}
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-            Tuesday, Dec 01, 2026 · {selectedProperty.name} ({selectedProperty.city})
+            {businessDateLabel} · {selectedProperty.name}
+            {selectedProperty.city ? ` (${selectedProperty.city})` : ""}
           </p>
         </div>
         <div className="flex items-center gap-gutter-sm">
           <select
             aria-label="Select property"
-            value={scopeSelect}
+            value={selectedProperty.slug}
             onChange={(e) => handlePropertyChange(e.target.value)}
             className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2 font-label text-label-md text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
           >
-            <option value="alder-house">The Alder House (130 rms)</option>
-            <option value="maison-solis">Maison Solis (64 rms)</option>
-            <option value="all">All Properties (3)</option>
+            {properties.map((p) => (
+              <option key={p.uuid} value={p.slug}>
+                {p.name} ({p.roomsCount} rms)
+              </option>
+            ))}
           </select>
           <Link
             href="/reservations"

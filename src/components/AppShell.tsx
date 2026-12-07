@@ -1,26 +1,31 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { PROPERTIES, type Property } from "@/data/mockData";
+import { usePathname, useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { apiFetch, type LiveProperty } from "@/lib/api";
 
 interface NavItem {
   label: string;
   href: string;
   icon: string;
   searchPlaceholder: string;
+  requiredPermission?: string;
 }
 
-const MARKETING_ROUTES = new Set([
+const STANDALONE_ROUTES = new Set([
   "/",
   "/features",
   "/modules",
   "/architecture",
   "/pricing",
   "/security",
+  "/login",
+  "/signup",
+  "/accept-invite",
+  "/onboarding",
 ]);
 
 const NAV_ITEMS: NavItem[] = [
@@ -29,72 +34,117 @@ const NAV_ITEMS: NavItem[] = [
     href: "/overview",
     icon: "dashboard",
     searchPlaceholder: "Search guests, rooms, or IDs...",
+    requiredPermission: "reservations:read",
   },
   {
     label: "Reservations",
     href: "/reservations",
     icon: "calendar_month",
     searchPlaceholder: "Search guests, rooms, or IDs...",
+    requiredPermission: "reservations:read",
   },
   {
     label: "Front Desk",
     href: "/front-desk",
     icon: "concierge",
-    searchPlaceholder: "Search guests, rooms, or IDs...",
+    searchPlaceholder: "Search arrivals, departures, or rooms...",
+    requiredPermission: "operations:front_desk",
   },
   {
     label: "Rooms",
     href: "/rooms",
     icon: "bed",
     searchPlaceholder: "Search room number or type...",
+    requiredPermission: "rooms:read",
+  },
+  {
+    label: "Rates & Promos",
+    href: "/rates",
+    icon: "sell",
+    searchPlaceholder: "Search rate plans or promo codes...",
+    requiredPermission: "rooms:manage",
   },
   {
     label: "Housekeeping",
     href: "/housekeeping",
     icon: "cleaning_services",
     searchPlaceholder: "Search room or attendant...",
+    requiredPermission: "operations:housekeeping",
   },
   {
     label: "Guests",
     href: "/guests",
     icon: "group",
     searchPlaceholder: "Search guests, email, or phone...",
+    requiredPermission: "guests:read",
   },
   {
     label: "Billing & Payments",
     href: "/billing",
     icon: "receipt_long",
     searchPlaceholder: "Search folio ID, invoice, or guest...",
+    requiredPermission: "billing:read",
   },
   {
     label: "Reports & Analytics",
     href: "/analytics",
     icon: "bar_chart",
     searchPlaceholder: "Search reports or metrics...",
+    requiredPermission: "analytics:read",
   },
   {
-    label: "Staff & Roles",
+    label: "Staff & Audit",
     href: "/staff",
     icon: "badge",
-    searchPlaceholder: "Search staff or role...",
+    searchPlaceholder: "Search staff or audit events...",
+    requiredPermission: "staff:read",
   },
   {
     label: "Settings",
     href: "/settings",
     icon: "settings",
     searchPlaceholder: "Search settings...",
+    requiredPermission: "property:manage",
   },
 ];
 
+export interface ShellProperty {
+  uuid: string;
+  id: string;
+  slug: string;
+  name: string;
+  roomsCount: number;
+  city: string;
+  currencyCode: string;
+  taxMode: "exclusive" | "inclusive";
+  taxRatePct: number;
+  businessDate: string;
+  onboardingCompleted: boolean;
+}
+
+const EMPTY_PROPERTY: ShellProperty = {
+  uuid: "",
+  id: "",
+  slug: "",
+  name: "Your Property",
+  roomsCount: 0,
+  city: "",
+  currencyCode: "USD",
+  taxMode: "exclusive",
+  taxRatePct: 0,
+  businessDate: "",
+  onboardingCompleted: true,
+};
+
 interface AppContextValue {
-  selectedProperty: Property;
-  setSelectedProperty: (property: Property) => void;
+  selectedProperty: ShellProperty;
+  setSelectedProperty: (property: ShellProperty) => void;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
 }
 
 const AppContext = createContext<AppContextValue>({
-  selectedProperty: PROPERTIES[0],
+  selectedProperty: EMPTY_PROPERTY,
   setSelectedProperty: () => {},
   globalSearch: "",
   setGlobalSearch: () => {},
@@ -106,30 +156,46 @@ export function useAppContext() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { status: syncStatus, user, login, logout } = useBackend();
+  const router = useRouter();
+  const {
+    status: syncStatus,
+    user,
+    properties,
+    activeProperty,
+    selectProperty,
+    reloadProperties,
+    hasPermission,
+    logout,
+  } = useBackend();
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedProperty, setSelectedProperty] = useState<Property>(PROPERTIES[0]);
   const [propertyMenuOpen, setPropertyMenuOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authEmail, setAuthEmail] = useState("elena.r@alderhouse.ch");
-  const [authPassword, setAuthPassword] = useState("Vorvik2026!");
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [addPropOpen, setAddPropOpen] = useState(false);
+  const [newPropName, setNewPropName] = useState("");
+  const [newPropCity, setNewPropCity] = useState("");
+  const [newPropCountry, setNewPropCountry] = useState("");
+  const [newPropCurrency, setNewPropCurrency] = useState("USD");
+  const [newPropSaving, setNewPropSaving] = useState(false);
+  const [newPropError, setNewPropError] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState("");
 
-  const activeNav =
-    NAV_ITEMS.find((item) => pathname.startsWith(item.href)) ?? NAV_ITEMS[0];
+  const isStandalone = STANDALONE_ROUTES.has(pathname) || pathname.startsWith("/book/");
 
-  // Auto-close mobile drawer on route change
+  // Strict Production Auth Guard on all PMS routes
+  useEffect(() => {
+    if (isStandalone) return;
+    if (syncStatus === "unauthenticated") {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [isStandalone, syncStatus, pathname, router]);
+
   useEffect(() => {
     setMobileMenuOpen(false);
     setPropertyMenuOpen(false);
   }, [pathname]);
 
-  // Lock body scroll and listen for Escape when mobile sidebar is open
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -144,51 +210,107 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [mobileMenuOpen]);
 
-  if (MARKETING_ROUTES.has(pathname)) {
+  const visibleNavItems = useMemo(() => {
+    if (!user) return [];
+    return NAV_ITEMS.filter(
+      (item) => !item.requiredPermission || hasPermission(item.requiredPermission)
+    );
+  }, [user, hasPermission]);
+
+  const activeNav =
+    visibleNavItems.find((item) => pathname.startsWith(item.href)) ??
+    NAV_ITEMS.find((item) => pathname.startsWith(item.href)) ??
+    NAV_ITEMS[0];
+
+  if (isStandalone) {
     return <>{children}</>;
   }
 
-  const displayName = user?.full_name || "Elena Rostova";
-  const displayRole = user?.role || "General Manager";
+  if (syncStatus === "connecting" || !user) {
+    return (
+      <div className="min-h-screen bg-light-surface flex flex-col items-center justify-center gap-3 p-6">
+        <span className="w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
+          V
+        </span>
+        <p className="font-body text-body-md text-light-on-surface-variant">
+          {syncStatus === "connecting" ? "Verifying secure hotel session..." : "Redirecting to sign in..."}
+        </p>
+      </div>
+    );
+  }
+
+  const selectedProperty: ShellProperty = activeProperty
+    ? {
+        uuid: activeProperty.uuid,
+        id: activeProperty.slug,
+        slug: activeProperty.slug,
+        name: activeProperty.name,
+        roomsCount: activeProperty.roomsCount,
+        city: activeProperty.city,
+        currencyCode: activeProperty.currencyCode,
+        taxMode: activeProperty.taxMode,
+        taxRatePct: activeProperty.taxRatePct,
+        businessDate: activeProperty.businessDate,
+        onboardingCompleted: activeProperty.onboardingCompleted,
+      }
+    : EMPTY_PROPERTY;
+
+  const setSelectedProperty = (prop: ShellProperty) => {
+    const match = properties.find((p) => p.uuid === prop.uuid || p.slug === prop.slug);
+    if (match) selectProperty(match);
+  };
+
+  const displayName = user.full_name;
+  const displayRole = user.role;
   const displayInitials =
     displayName
       .split(/\s+/)
       .slice(0, 2)
       .map((s) => s[0]?.toUpperCase() ?? "")
-      .join("") || "ER";
+      .join("") || "U";
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleCreateProperty = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError(null);
-    setAuthLoading(true);
+    setNewPropError(null);
+    setNewPropSaving(true);
     try {
-      await login(authEmail, authPassword);
-      setAuthModalOpen(false);
+      const created = await apiFetch<{ uuid: string; slug: string }>("/properties", {
+        method: "POST",
+        body: JSON.stringify({
+          name: newPropName.trim(),
+          city: newPropCity.trim(),
+          country: newPropCountry.trim(),
+          currencyCode: newPropCurrency,
+        }),
+      });
+      const updated = await reloadProperties();
+      const target = updated.find((p) => p.uuid === created.uuid);
+      if (target) selectProperty(target);
+      setNewPropName("");
+      setNewPropCity("");
+      setNewPropCountry("");
+      setAddPropOpen(false);
+      router.push("/onboarding");
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : "Unable to reach API Gateway. Start Docker stack with `docker compose up -d`."
-      );
+      setNewPropError(err instanceof Error ? err.message : "Could not create property");
     } finally {
-      setAuthLoading(false);
+      setNewPropSaving(false);
     }
   };
 
   const renderSidebarContent = (collapsed: boolean, isMobile = false) => (
     <div className="flex flex-col h-full min-h-0">
-      {/* Pinned Top Section: Brand + Property Switcher (+ Mobile Search) */}
       <div className="shrink-0">
         {/* Brand Header */}
         <div className="h-16 px-gutter-md flex items-center justify-between border-b border-light-outline-variant">
-          <Link href="/" title="Back to VORWIK Landing Page" className="flex items-center gap-gutter-sm min-w-0">
+          <Link href="/" title="VORWIK Home" className="flex items-center gap-gutter-sm min-w-0">
             <span className="w-7 h-7 shrink-0 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-md">
               V
             </span>
             {!collapsed && (
               <>
                 <span className="font-headline text-title-md text-light-on-surface truncate">
-                  VORVIK
+                  VORWIK
                 </span>
                 <span className="rounded bg-light-secondary-container text-light-on-secondary-container px-1.5 py-0.5 font-mono text-mono-sm">
                   PMS
@@ -212,7 +334,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               aria-label="Close navigation menu"
               onClick={() => setMobileMenuOpen(false)}
-              className="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change"
+              className="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 close
@@ -221,21 +343,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        {/* Property Switcher */}
+        {/* Live Multi-Property Switcher */}
         {!collapsed && (
           <div className="p-gutter-md border-b border-light-outline-variant relative">
             <button
               type="button"
               onClick={() => setPropertyMenuOpen((o) => !o)}
               aria-expanded={propertyMenuOpen}
-              className="w-full rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container transition-colors duration-state-change text-left min-h-[44px]"
+              className="w-full rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container transition-colors text-left min-h-[44px]"
             >
               <div className="flex flex-col items-start min-w-0">
                 <span className="font-label text-label-md text-light-on-surface truncate w-full">
                   {selectedProperty.name}
                 </span>
-                <span className="font-body text-body-sm text-light-on-surface-variant">
-                  {selectedProperty.roomsCount} rooms · {selectedProperty.city}
+                <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
+                  {selectedProperty.roomsCount} rooms · {selectedProperty.currencyCode}
+                  {selectedProperty.city ? ` · ${selectedProperty.city}` : ""}
                 </span>
               </div>
               <span
@@ -248,22 +371,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {propertyMenuOpen && (
               <div className="absolute left-gutter-md right-gutter-md top-[calc(100%-8px)] z-40 rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-md py-1">
-                {PROPERTIES.map((prop) => {
-                  const isSelected = prop.id === selectedProperty.id;
+                {properties.map((prop: LiveProperty) => {
+                  const isSelected = prop.uuid === selectedProperty.uuid;
                   return (
                     <button
-                      key={prop.id}
+                      key={prop.uuid}
                       type="button"
                       onClick={() => {
-                        setSelectedProperty(prop);
+                        selectProperty(prop);
                         setPropertyMenuOpen(false);
                       }}
-                      className={`w-full px-3 py-2.5 text-left flex items-center justify-between hover:bg-light-surface-container-low transition-colors duration-state-change ${
+                      className={`w-full px-3 py-2.5 text-left flex items-center justify-between hover:bg-light-surface-container-low transition-colors ${
                         isSelected ? "bg-light-primary-container/60" : ""
                       }`}
                     >
-                      <div className="flex flex-col">
-                        <span className="font-label text-label-md text-light-on-surface">
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-label text-label-md text-light-on-surface truncate">
                           {prop.name}
                         </span>
                         <span className="font-body text-body-sm text-light-on-surface-variant">
@@ -271,29 +394,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </span>
                       </div>
                       {isSelected && (
-                        <span
-                          className="material-symbols-outlined text-[16px] text-light-primary"
-                          aria-hidden="true"
-                        >
+                        <span className="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">
                           check
                         </span>
                       )}
                     </button>
                   );
                 })}
+                {hasPermission("property:manage") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPropertyMenuOpen(false);
+                      setAddPropOpen(true);
+                    }}
+                    className="w-full px-3 py-2 text-left border-t border-light-outline-variant flex items-center gap-2 font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      add_business
+                    </span>
+                    Add Another Property
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {/* Mobile Search Bar (shown inside drawer on small screens where header search is hidden) */}
+        {/* Mobile Search Bar */}
         {isMobile && (
           <div className="md:hidden px-gutter-md pt-3 pb-2 border-b border-light-outline-variant">
             <label className="relative flex items-center w-full">
-              <span
-                className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none"
-                aria-hidden="true"
-              >
+              <span className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none" aria-hidden="true">
                 search
               </span>
               <input
@@ -301,19 +433,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder={activeNav.searchPlaceholder}
-                className="w-full rounded bg-light-surface-container-low border border-light-outline-variant pl-9 pr-3 py-2 font-body text-body-sm text-light-on-surface placeholder:text-light-outline focus:border-accent focus:ring-1 focus:ring-accent"
+                className="w-full rounded bg-light-surface-container-low border border-light-outline-variant pl-9 pr-3 py-2 font-body text-body-sm text-light-on-surface"
               />
             </label>
           </div>
         )}
       </div>
 
-      {/* Scrollable Middle Section: Main Navigation */}
+      {/* Role-Scoped Navigation */}
       <nav
         aria-label={isMobile ? "Mobile main navigation" : "Main navigation"}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-gutter-sm flex flex-col gap-0.5"
       >
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = pathname.startsWith(item.href);
           return (
             <Link
@@ -341,50 +473,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* Pinned Bottom Section: Staff Quick Account (Mobile) + API Sync Footer */}
+      {/* Bottom Status */}
       <div className="shrink-0 border-t border-light-outline-variant">
         {isMobile && (
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              setAuthModalOpen(true);
+              setAccountModalOpen(true);
             }}
-            className="w-full px-gutter-md py-3 border-b border-light-outline-variant flex items-center gap-gutter-sm text-left hover:bg-light-surface-container-low transition-colors duration-state-change"
+            className="w-full px-gutter-md py-3 border-b border-light-outline-variant flex items-center gap-gutter-sm text-left hover:bg-light-surface-container-low"
           >
             <span className="w-8 h-8 shrink-0 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center font-label text-label-sm">
               {displayInitials}
             </span>
             <div className="flex flex-col min-w-0">
-              <span className="font-label text-label-sm text-light-on-surface truncate">
-                {displayName}
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant truncate">
-                {user ? `${displayRole} · Live` : "General Manager · Sign In"}
-              </span>
+              <span className="font-label text-label-sm text-light-on-surface truncate">{displayName}</span>
+              <span className="font-body text-body-sm text-light-on-surface-variant truncate">{displayRole}</span>
             </div>
           </button>
         )}
-        <div
-          className={`p-gutter-md flex items-center ${
-            collapsed ? "justify-center" : "justify-between"
-          }`}
-        >
+        <div className={`p-gutter-md flex items-center ${collapsed ? "justify-center" : "justify-between"}`}>
           {!collapsed && (
-            <span className="font-label text-label-sm text-light-on-surface-variant">API Sync</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              {user.is_demo_sandbox ? "Sandbox" : "Cloud DB"}
+            </span>
           )}
-          <span
-            className={`inline-flex items-center gap-1.5 font-mono text-mono-sm ${
-              syncStatus === "live" ? "text-success" : "text-warning"
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                syncStatus === "live" ? "bg-success" : "bg-warning"
-              }`}
-              aria-hidden="true"
-            />
-            {!collapsed && (syncStatus === "live" ? "LIVE" : syncStatus === "connecting" ? "..." : "DEMO")}
+          <span className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-success">
+            <span className="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true" />
+            {!collapsed && (user.is_demo_sandbox ? "DEMO" : "LIVE")}
           </span>
         </div>
       </div>
@@ -396,7 +513,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       value={{ selectedProperty, setSelectedProperty, globalSearch, setGlobalSearch }}
     >
       <div className="min-h-screen bg-light-surface text-light-on-surface">
-        {/* Desktop Fixed Full-Viewport-Height Collapsible Sidebar */}
+        {/* Desktop Sidebar */}
         <aside
           className={`hidden lg:flex fixed inset-y-0 left-0 z-40 h-screen supports-[height:100dvh]:h-[100dvh] ${
             sidebarCollapsed ? "w-16" : "w-64"
@@ -405,7 +522,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {renderSidebarContent(sidebarCollapsed, false)}
         </aside>
 
-        {/* Mobile Slide-Over Drawer (Full-Height + Smooth Transition + Backdrop Blur) */}
+        {/* Mobile Drawer */}
         <div
           aria-hidden={!mobileMenuOpen}
           className={`fixed inset-0 z-50 lg:hidden transition-[opacity,visibility] duration-200 ${
@@ -414,12 +531,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : "opacity-0 invisible pointer-events-none"
           }`}
         >
-          {/* Backdrop */}
           <div
             className="absolute inset-0 bg-light-inverse-surface/40 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          {/* Drawer Panel */}
           <aside
             role="dialog"
             aria-modal="true"
@@ -433,12 +548,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </aside>
         </div>
 
-        {/* Main Content Shell (offset by fixed desktop sidebar width) */}
+        {/* Main Content */}
         <div
           className={`min-h-screen flex flex-col min-w-0 transition-[padding] duration-surface-enter ${
             sidebarCollapsed ? "lg:pl-16" : "lg:pl-64"
           }`}
         >
+          {/* Optional Sandbox or Onboarding Banner */}
+          {user.is_demo_sandbox && (
+            <div className="bg-light-secondary-container/70 border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm">
+              <span className="text-light-on-secondary-container">
+                <strong>Interactive Sandbox Mode</strong> ({selectedProperty.name}) — exploring sample hotel data.
+              </span>
+              <Link
+                href="/signup"
+                onClick={async () => {
+                  await logout();
+                }}
+                className="font-label text-label-sm text-light-primary hover:underline"
+              >
+                Create Your Real Hotel Account →
+              </Link>
+            </div>
+          )}
+
+          {!user.is_demo_sandbox && activeProperty && !activeProperty.onboardingCompleted && hasPermission("property:manage") && (
+            <div className="bg-light-primary-container/60 border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm">
+              <span className="text-light-on-primary-container">
+                Finish setting up <strong>{activeProperty.name}</strong> (room types, bulk room generator & staff invites).
+              </span>
+              <Link
+                href="/onboarding"
+                className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm"
+              >
+                Resume Setup Wizard →
+              </Link>
+            </div>
+          )}
+
           {/* Sticky Top Bar */}
           <header className="h-16 sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 lg:px-gutter-lg flex items-center justify-between gap-gutter-md">
             <div className="flex items-center gap-gutter-sm min-w-0">
@@ -453,27 +600,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   menu
                 </span>
               </button>
-              <nav
-                aria-label="Breadcrumb"
-                className="flex items-center gap-gutter-xs font-label text-label-md truncate"
-              >
-                <span className="text-light-on-surface-variant truncate">
-                  {selectedProperty.name}
-                </span>
-                <span className="text-light-outline" aria-hidden="true">
-                  /
-                </span>
+              <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-xs font-label text-label-md truncate">
+                <span className="text-light-on-surface-variant truncate">{selectedProperty.name}</span>
+                <span className="text-light-outline" aria-hidden="true">/</span>
                 <span className="text-light-on-surface truncate">{activeNav.label}</span>
               </nav>
             </div>
 
             <div className="flex items-center gap-gutter-sm">
-              {/* Global Search */}
               <label className="relative hidden md:flex items-center w-72">
-                <span
-                  className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none"
-                  aria-hidden="true"
-                >
+                <span className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none" aria-hidden="true">
                   search
                 </span>
                 <input
@@ -485,109 +621,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </label>
 
-              {/* Notifications */}
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Notifications"
-                  onClick={() => {
-                    setNotificationsOpen((o) => !o);
-                    setHelpOpen(false);
-                  }}
-                  className="relative inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant hover:bg-light-surface-container-low"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    notifications
-                  </span>
-                  <span
-                    className="w-2 h-2 rounded-full bg-accent absolute top-1.5 right-1.5"
-                    aria-hidden="true"
-                  />
-                </button>
-                {notificationsOpen && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-lg p-gutter-md flex flex-col gap-gutter-sm z-40">
-                    <div className="flex items-center justify-between border-b border-light-outline-variant pb-2">
-                      <span className="font-label text-label-md text-light-on-surface">
-                        Operational Alerts
-                      </span>
-                      <span className="font-mono text-mono-sm text-accent">3 unread</span>
-                    </div>
-                    <div className="flex flex-col gap-2 text-body-sm">
-                      <div className="rounded bg-light-surface-container-low p-2">
-                        <p className="font-label text-label-sm text-light-on-surface">
-                          RM 215 — HVAC Maintenance
-                        </p>
-                        <p className="text-light-on-surface-variant">
-                          Ticket #MT-109 assigned to Marco T.
-                        </p>
-                      </div>
-                      <div className="rounded bg-light-surface-container-low p-2">
-                        <p className="font-label text-label-sm text-light-on-surface">
-                          2 Unassigned Arrivals
-                        </p>
-                        <p className="text-light-on-surface-variant">
-                          Amina Okafor (VRV-8845) ETA 15:30.
-                        </p>
-                      </div>
-                      <div className="rounded bg-light-surface-container-low p-2">
-                        <p className="font-label text-label-sm text-light-on-surface">
-                          Folio FOL-4012 Balance Due
-                        </p>
-                        <p className="text-light-on-surface-variant">
-                          Henrik Lindqvist due out today ($364.50).
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Help */}
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Help documentation"
-                  onClick={() => {
-                    setHelpOpen((o) => !o);
-                    setNotificationsOpen(false);
-                  }}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant hover:bg-light-surface-container-low"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    help
-                  </span>
-                </button>
-                {helpOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-lg p-gutter-md flex flex-col gap-2 z-40">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      VORVIK Microservices Stack
-                    </span>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      FastAPI microservices + PostgreSQL 16 + Redis + Redpanda behind API Gateway.
-                    </p>
-                    <span className="font-mono text-mono-sm text-light-primary">
-                      Support Desk · +41 44 580 12 00
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Profile / Auth trigger */}
               <button
                 type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant text-left hover:opacity-85 transition-opacity duration-state-change"
+                onClick={() => setAccountModalOpen(true)}
+                className="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant text-left hover:opacity-85 transition-opacity"
               >
                 <span className="w-8 h-8 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center font-label text-label-sm">
                   {displayInitials}
                 </span>
                 <div className="hidden lg:flex flex-col">
-                  <span className="font-label text-label-sm text-light-on-surface">
-                    {displayName}
-                  </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">
-                    {user ? `${displayRole} · Live` : "General Manager · Sign In"}
-                  </span>
+                  <span className="font-label text-label-sm text-light-on-surface">{displayName}</span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant">{displayRole}</span>
                 </div>
               </button>
             </div>
@@ -600,99 +644,127 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* First-Party JWT + Rotating Refresh Cookie Auth Modal */}
+      {/* Active Account Modal */}
       <Modal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        title={user ? "Active Staff Session" : "Sign In to VORVIK PMS"}
-        subtitle={
-          user
-            ? `Authenticated via identity-service (${user.role})`
-            : "First-party JWT + HttpOnly rotating refresh cookies (Argon2id)"
-        }
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        title="Active Staff Session"
+        subtitle={`Authenticated via identity-service (${user.role})`}
       >
-        {user ? (
-          <div className="flex flex-col gap-gutter-md">
-            <div className="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-1">
-              <span className="font-label text-label-md text-light-on-surface">
-                {user.full_name}
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant">
-                {user.email} · Role: {user.role}
-              </span>
-              <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                Tenant: {user.organization_id}
-              </span>
-            </div>
-            <div className="flex justify-end gap-gutter-sm">
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(false)}
-                className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await logout();
-                  setAuthModalOpen(false);
-                }}
-                className="rounded bg-light-error text-light-on-error px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-              >
-                Sign Out
-              </button>
-            </div>
+        <div className="flex flex-col gap-gutter-md">
+          <div className="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-1">
+            <span className="font-label text-label-md text-light-on-surface">{user.full_name}</span>
+            <span className="font-body text-body-sm text-light-on-surface-variant">
+              {user.email} · Role: {user.role}
+            </span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+              Organization: {user.organization_id}
+            </span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+              Active Property: {selectedProperty.name} ({selectedProperty.currencyCode})
+            </span>
           </div>
-        ) : (
-          <form onSubmit={handleLoginSubmit} className="flex flex-col gap-gutter-md">
+          <div className="flex justify-end gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => setAccountModalOpen(false)}
+              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                setAccountModalOpen(false);
+                router.replace("/login");
+              }}
+              className="rounded bg-light-error text-light-on-error px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Add Another Property Modal */}
+      <Modal
+        open={addPropOpen}
+        onClose={() => setAddPropOpen(false)}
+        title="Add New Property"
+        subtitle="Expand your organization with another hotel or resort"
+      >
+        <form onSubmit={handleCreateProperty} className="space-y-4">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Property Name</span>
+            <input
+              required
+              value={newPropName}
+              onChange={(e) => setNewPropName(e.target.value)}
+              placeholder="e.g. Ocean Breeze Villas"
+              className="rounded border border-light-outline-variant px-3 py-2 font-body text-body-sm"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Staff Email
-              </span>
+              <span className="font-label text-label-sm">City</span>
               <input
-                type="email"
                 required
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+                value={newPropCity}
+                onChange={(e) => setNewPropCity(e.target.value)}
+                placeholder="Galle"
+                className="rounded border border-light-outline-variant px-3 py-2 font-body text-body-sm"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Password
-              </span>
+              <span className="font-label text-label-sm">Country</span>
               <input
-                type="password"
                 required
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+                value={newPropCountry}
+                onChange={(e) => setNewPropCountry(e.target.value)}
+                placeholder="Sri Lanka"
+                className="rounded border border-light-outline-variant px-3 py-2 font-body text-body-sm"
               />
             </label>
-            {authError && (
-              <div className="rounded bg-light-error-container text-light-on-error-container px-3 py-2 font-body text-body-sm">
-                {authError}
-              </div>
-            )}
-            <div className="flex justify-end gap-gutter-sm pt-2">
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(false)}
-                className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-50"
-              >
-                {authLoading ? "Signing in..." : "Sign In"}
-              </button>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Currency Code</span>
+            <select
+              value={newPropCurrency}
+              onChange={(e) => setNewPropCurrency(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 font-body text-body-sm"
+            >
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="LKR">LKR (Rs)</option>
+              <option value="INR">INR (₹)</option>
+              <option value="CHF">CHF (Fr)</option>
+              <option value="AED">AED</option>
+            </select>
+          </label>
+          {newPropError && (
+            <div className="rounded bg-light-error-container text-light-on-error-container px-3 py-2 text-body-sm">
+              {newPropError}
             </div>
-          </form>
-        )}
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddPropOpen(false)}
+              className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-md"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={newPropSaving}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60"
+            >
+              {newPropSaving ? "Creating..." : "Create & Configure"}
+            </button>
+          </div>
+        </form>
       </Modal>
     </AppContext.Provider>
   );

@@ -114,23 +114,18 @@ export function Site({ children }: { children: ReactNode }) {
                   <ArrowUpRight className="h-3 w-3" />
                 </Link>
               ) : (
-                <MarketingButton
-                  variant="ghost"
-                  className="sign-in text-xs"
-                  onClick={() => setSignin(true)}
-                >
+                <Link href="/login" className="mk-btn mk-btn-ghost sign-in text-xs">
                   Sign In
                   <ArrowUpRight className="h-3 w-3" />
-                </MarketingButton>
+                </Link>
               )}
-              <MarketingButton
-                variant="marketing"
-                className="desktop-demo h-10 px-4 text-[11px]"
-                onClick={() => openDemo()}
+              <Link
+                href="/signup"
+                className="mk-btn mk-btn-marketing desktop-demo h-10 px-4 text-[11px]"
               >
-                Request Pilot Demo
+                Launch Your Hotel
                 <ArrowUpRight className="h-3 w-3" />
-              </MarketingButton>
+              </Link>
               <MarketingButton
                 variant="ghost"
                 size="icon"
@@ -151,19 +146,21 @@ export function Site({ children }: { children: ReactNode }) {
                   {item.label}
                 </Link>
               ))}
-              <MarketingButton variant="marketing" onClick={() => openDemo()}>
-                Request Pilot Demo
+              <Link
+                href="/signup"
+                onClick={() => setMenu(false)}
+                className="mk-btn mk-btn-marketing"
+              >
+                Launch Your Hotel
                 <ArrowRight />
-              </MarketingButton>
-              <MarketingButton
-                variant="ghost"
-                onClick={() => {
-                  setSignin(true);
-                  setMenu(false);
-                }}
+              </Link>
+              <Link
+                href="/login"
+                onClick={() => setMenu(false)}
+                className="mk-btn mk-btn-ghost"
               >
                 Sign In to Workspace
-              </MarketingButton>
+              </Link>
             </nav>
           )}
         </header>
