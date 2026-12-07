@@ -1,40 +1,87 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { INITIAL_FOLIOS, type Folio } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
-type BillingTab = "folios" | "invoices" | "refunds";
+interface LiveChargeItem {
+  id: string;
+  label: string;
+  amount: number;
+  isCredit: boolean;
+  windowNo: number;
+  category: string;
+  chargeDate: string;
+  taxAmount: number;
+  isVoided: boolean;
+  voidReason: string;
+  postedBy: string;
+}
 
-function folioBadge(status: Folio["status"]) {
-  switch (status) {
-    case "Open":
-      return "bg-warning-container text-on-warning-container";
-    case "Settled":
-      return "bg-success-container text-on-success-container";
-    case "Deposit":
-      return "bg-light-secondary-container text-light-on-secondary-container";
-  }
+interface LiveFolio {
+  id: string;
+  reservationId: string;
+  guestName: string;
+  roomLabel: string;
+  stayDates: string;
+  currencyCode: string;
+  total: number;
+  balance: number;
+  status: string;
+  window1Total: number;
+  window1Balance: number;
+  window2Total: number;
+  window2Balance: number;
+  charges: LiveChargeItem[];
+}
+
+function folioBadge(status: string) {
+  if (status === "Settled") return "bg-success-container text-on-success-container";
+  if (status === "Partial") return "bg-light-secondary-container text-light-on-secondary-container";
+  return "bg-warning-container text-on-warning-container";
 }
 
 export default function BillingPage() {
-  const { globalSearch } = useAppContext();
-  const {
-    data: folios,
-    setData: setFolios,
-    isLive,
-    reload,
-  } = useServiceData<Folio[]>("/folios", INITIAL_FOLIOS);
+  const { globalSearch, selectedProperty } = useAppContext();
+  const { hasPermission } = useBackend();
+  const canWrite = hasPermission("billing:write");
+  const canRefund = hasPermission("billing:refund");
+  const currency = selectedProperty.currencyCode || "USD";
+
+  const { data: folios, loading, reload } = useServiceData<LiveFolio[]>("/folios", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<BillingTab>("folios");
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  const [paymentAmount, setPaymentAmount] = useState("250.00");
-  const [paymentMethod, setPaymentMethod] = useState("Visa ••4812");
-  const [invoiceNotice, setInvoiceNotice] = useState(false);
+  const [activeWindow, setActiveWindow] = useState<"all" | "1" | "2">("all");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Post Charge Modal
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [chCategory, setChCategory] = useState("fnb");
+  const [chDesc, setChDesc] = useState("");
+  const [chQty, setChQty] = useState("1");
+  const [chPrice, setChPrice] = useState("");
+  const [chWindow, setChWindow] = useState<1 | 2>(1);
+  const [chApplyTax, setChApplyTax] = useState(true);
+
+  // Record Payment Modal
+  const [payOpen, setPayOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("Cash");
+  const [payRef, setPayRef] = useState("");
+  const [payWindow, setPayWindow] = useState<1 | 2>(1);
+
+  // Void Charge Modal
+  const [voidTarget, setVoidTarget] = useState<LiveChargeItem | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+
+  // Refund Modal
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -49,478 +96,686 @@ export default function BillingPage() {
   }, [folios, globalSearch]);
 
   const selected = folios.find((f) => f.id === selectedId) ?? filtered[0] ?? folios[0] ?? null;
-
   const outstandingTotal = folios.reduce((acc, f) => acc + Math.max(0, f.balance), 0);
-  const collectedToday = folios.reduce((acc, f) => acc + Math.max(0, f.total - f.balance), 0);
+  const collectedTotal = folios.reduce((acc, f) => acc + Math.max(0, f.total - f.balance), 0);
 
-  const handleCollectFull = async () => {
-    if (!selected || selected.balance <= 0) return;
-    const paid = selected.balance;
-    if (isLive) {
-      await apiFetch(`/folios/${selected.id}/payments`, {
+  const visibleCharges = useMemo(() => {
+    if (!selected) return [];
+    if (activeWindow === "all") return selected.charges;
+    return selected.charges.filter((c) => String(c.windowNo || 1) === activeWindow);
+  }, [selected, activeWindow]);
+
+  const handlePostCharge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/folios/${selected.id}/charges`, {
         method: "POST",
-        idempotent: true,
-        body: JSON.stringify({ amount: paid.toFixed(2), method: "Card Settlement (POS)" }),
+        body: JSON.stringify({
+          category: chCategory,
+          description: chDesc.trim(),
+          quantity: Number(chQty) || 1,
+          unitPrice: Number(chPrice),
+          windowNo: chWindow,
+          applyTax: chApplyTax,
+        }),
+      });
+      setChargeOpen(false);
+      setChDesc("");
+      setChPrice("");
+      setChQty("1");
+      await reload();
+      setNotice(`Posted charge to ${selected.id} (Window ${chWindow}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to post charge");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVoidCharge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !voidTarget) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/folios/${selected.id}/charges/${voidTarget.id}/void`, {
+        method: "POST",
+        body: JSON.stringify({ reason: voidReason.trim() }),
+      });
+      setVoidTarget(null);
+      setVoidReason("");
+      await reload();
+      setNotice(`Voided charge "${voidTarget.label}" with audit trail.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Void failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTransferWindow = async (item: LiveChargeItem) => {
+    if (!selected) return;
+    const nextWin = item.windowNo === 2 ? 1 : 2;
+    setError(null);
+    try {
+      await apiFetch(`/folios/${selected.id}/charges/${item.id}/transfer`, {
+        method: "POST",
+        body: JSON.stringify({ windowNo: nextWin }),
       });
       await reload();
-    } else {
-      setFolios((prev) =>
-        prev.map((f) =>
-          f.id === selected.id
-            ? {
-                ...f,
-                balance: 0,
-                status: "Settled",
-                charges: [
-                  ...f.charges,
-                  { label: "Card Settlement (POS)", amount: -paid, isCredit: true },
-                ],
-              }
-            : f
-        )
-      );
+      setNotice(`Moved "${item.label}" to Window ${nextWin} (${nextWin === 2 ? "Company/Corporate" : "Guest"}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Transfer failed");
     }
   };
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) return;
-    const amt = Math.max(0, parseFloat(paymentAmount) || 0);
-    if (amt <= 0) return;
-    if (isLive) {
+    setBusy(true);
+    setError(null);
+    try {
       await apiFetch(`/folios/${selected.id}/payments`, {
         method: "POST",
         idempotent: true,
-        body: JSON.stringify({ amount: amt.toFixed(2), method: paymentMethod }),
+        body: JSON.stringify({
+          amount: Number(payAmount),
+          method: payMethod,
+          referenceNo: payRef.trim(),
+          windowNo: payWindow,
+        }),
       });
+      setPayOpen(false);
+      setPayRef("");
       await reload();
-    } else {
-      const applied = Math.min(amt, selected.balance || amt);
-      setFolios((prev) =>
-        prev.map((f) => {
-          if (f.id !== selected.id) return f;
-          const nextBal = Math.max(0, Number((f.balance - applied).toFixed(2)));
-          return {
-            ...f,
-            balance: nextBal,
-            status: nextBal === 0 ? "Settled" : f.status,
-            charges: [
-              ...f.charges,
-              { label: `Payment (${paymentMethod})`, amount: -applied, isCredit: true },
-            ],
-          };
-        })
-      );
+      setNotice(`Recorded ${payMethod} payment on ${selected.id} (Window ${payWindow}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Payment failed");
+    } finally {
+      setBusy(false);
     }
-    setPaymentModalOpen(false);
   };
 
-  const handleDownloadInvoice = async () => {
+  const handleRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!selected) return;
-    if (isLive) {
-      try {
-        await apiFetch(`/folios/${selected.id}/invoice`, { method: "POST" });
-        const token = getAccessToken();
-        const res = await fetch(`${API_BASE_URL}/folios/${selected.id}/invoice/download`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-          credentials: "include",
-        });
-        if (res.ok) {
-          const pdfBlob = await res.blob();
-          const url = URL.createObjectURL(pdfBlob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `${selected.id}-invoice.pdf`;
-          a.click();
-          URL.revokeObjectURL(url);
-          setInvoiceNotice(true);
-          setTimeout(() => setInvoiceNotice(false), 2500);
-          return;
-        }
-      } catch {
-        // Fallback to demo text export if gateway unavailable
-      }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/folios/${selected.id}/refunds`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount: Number(refundAmount),
+          reason: refundReason.trim(),
+          windowNo: activeWindow === "2" ? 2 : 1,
+        }),
+      });
+      setRefundOpen(false);
+      setRefundAmount("");
+      setRefundReason("");
+      await reload();
+      setNotice(`Issued audited refund on ${selected.id}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Refund failed");
+    } finally {
+      setBusy(false);
     }
+  };
 
-    const lines = [
-      `VORVIK PMS — GUEST INVOICE`,
-      `Folio: ${selected.id} | Reservation: ${selected.reservationId}`,
-      `Guest: ${selected.guestName}`,
-      `Stay: ${selected.roomLabel} · ${selected.stayDates}`,
-      `----------------------------------------`,
-      ...selected.charges.map(
-        (c) => `${c.label}: ${c.amount < 0 ? "-" : ""}$${Math.abs(c.amount).toFixed(2)}`
-      ),
-      `----------------------------------------`,
-      `Balance Due: $${selected.balance.toFixed(2)}`,
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${selected.id}-invoice.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setInvoiceNotice(true);
-    setTimeout(() => setInvoiceNotice(false), 2000);
+  const handleDownloadTaxPdf = async (win: "all" | "1" | "2") => {
+    if (!selected) return;
+    setError(null);
+    try {
+      const token = getAccessToken();
+      const res = await fetch(
+        `${API_BASE_URL}/folios/${selected.id}/invoice/download?window=${win}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "include",
+        }
+      );
+      if (!res.ok) throw new Error(`Invoice download failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${selected.id}${win !== "all" ? `-W${win}` : ""}-tax-invoice.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice(`Downloaded Legal Tax Invoice PDF (${win === "all" ? "Full Folio" : `Window ${win}`}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download PDF");
+    }
   };
 
   return (
-    <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Billing, Folios &amp; Payments
+            Commercial Billing, Split Folios &amp; Tax Invoices
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Guest folios, room &amp; F&amp;B charges, deposits, invoices, and refunds
+            Append-only guest &amp; corporate folios, incidental charges, audited voids, Cash/POS/Bank Transfer receipts, and multi-currency Legal Tax PDFs.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={!selected}
-          onClick={() => {
-            if (!selected) return;
-            setPaymentAmount(selected.balance > 0 ? selected.balance.toFixed(2) : "100.00");
-            setPaymentModalOpen(true);
-          }}
-          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-50"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            payments
-          </span>
-          <span>Record Payment</span>
-        </button>
-      </div>
 
-      {/* Financial Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Outstanding Balances
-          </span>
-          <p className="font-headline text-headline-lg text-warning tabular-nums">
-            ${outstandingTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-          </p>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Deposits Held
-          </span>
-          <p className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-            $12,400.00
-          </p>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Collected Today
-          </span>
-          <p className="font-headline text-headline-lg text-success tabular-nums">
-            ${collectedToday.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-          </p>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Pending Refunds
-          </span>
-          <p className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-            $320.00
-          </p>
-        </div>
-      </div>
-
-      {/* Folios Table + Folio Detail */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-md items-start">
-        <div className="xl:col-span-7 flex flex-col gap-gutter-md">
-          <div
-            role="tablist"
-            aria-label="Billing views"
-            className="inline-flex items-center gap-1 rounded bg-light-surface-container-low border border-light-outline-variant p-1 self-start"
-          >
-            {(
-              [
-                { key: "folios", label: "Guest Folios" },
-                { key: "invoices", label: "Invoices" },
-                { key: "refunds", label: "Refunds" },
-              ] as { key: BillingTab; label: string }[]
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                role="tab"
-                type="button"
-                aria-selected={activeTab === tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change ${
-                  activeTab === tab.key
-                    ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
-                    : "text-light-on-surface-variant hover:text-light-on-surface"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        {selected && canWrite && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setChWindow(activeWindow === "2" ? 2 : 1);
+                setChargeOpen(true);
+              }}
+              className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low"
+            >
+              + Post Charge
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const targetWin: 1 | 2 = activeWindow === "2" ? 2 : 1;
+                const bal =
+                  activeWindow === "2"
+                    ? selected.window2Balance
+                    : activeWindow === "1"
+                    ? selected.window1Balance
+                    : selected.balance;
+                setPayWindow(targetWin);
+                setPayAmount(bal > 0 ? bal.toFixed(2) : "100.00");
+                setPayOpen(true);
+              }}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+            >
+              Record Payment
+            </button>
           </div>
+        )}
+      </div>
 
-          <div className="w-full overflow-x-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
-            {activeTab === "refunds" ? (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
-                    <th className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Refund ID
-                    </th>
-                    <th className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Guest / Res
-                    </th>
-                    <th className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Amount
-                    </th>
-                    <th className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Status
-                    </th>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Total Collected</div>
+          <div className="font-display text-display-lg text-success mt-1 tabular-nums">
+            {currency} {collectedTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+          </div>
+        </div>
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Outstanding Receivable</div>
+          <div className="font-display text-display-lg text-warning mt-1 tabular-nums">
+            {currency} {outstandingTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+          </div>
+        </div>
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Active Folios</div>
+          <div className="font-display text-display-lg text-light-on-surface mt-1 tabular-nums">
+            {folios.length}
+          </div>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="rounded-md border border-success/40 bg-success-container/40 px-4 py-2.5 text-body-sm text-on-success-container">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Folio List */}
+        <div className="xl:col-span-5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+          {loading ? (
+            <div className="p-8 text-center text-light-on-surface-variant">Loading live folios...</div>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
+                  <th className="py-3 px-3">Folio</th>
+                  <th className="py-3 px-3">Guest / Room</th>
+                  <th className="py-3 px-3 text-right">Balance</th>
+                  <th className="py-3 px-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant text-body-sm">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-light-on-surface-variant">
+                      No folios yet. Folios open automatically when reservations are booked.
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant">
-                  <tr className="hover:bg-light-surface-container-low/60">
-                    <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface">
-                      REF-1042
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
-                      Soren Kierk
-                      <br />
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                        VRV-8831 · RM 104
-                      </span>
-                    </td>
-                    <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-error tabular-nums">
-                      $320.00
-                    </td>
-                    <td className="px-gutter-md py-3">
-                      <span className="inline-flex rounded-full bg-warning-container text-on-warning-container px-2 py-0.5 font-label text-label-sm">
-                        Processing
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
-                    <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      {activeTab === "invoices" ? "Invoice" : "Folio"}
-                    </th>
-                    <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Guest / Res
-                    </th>
-                    <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Total
-                    </th>
-                    <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Balance
-                    </th>
-                    <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant">
-                  {filtered.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-gutter-md py-8 text-center font-body text-body-sm text-light-on-surface-variant">
-                        No folios yet. Folios are created when reservations are booked.
-                      </td>
-                    </tr>
-                  ) : (
-                    filtered.map((folio) => {
-                      const isSelected = folio.id === selected?.id;
-                      return (
-                        <tr
-                          key={folio.id}
-                          onClick={() => setSelectedId(folio.id)}
-                          className={`cursor-pointer transition-colors duration-state-change ${
-                            isSelected
-                              ? "bg-light-primary-container/40"
-                              : "hover:bg-light-surface-container-low/60"
+                ) : (
+                  filtered.map((f) => {
+                    const isSel = f.id === selected?.id;
+                    return (
+                      <tr
+                        key={f.id}
+                        onClick={() => setSelectedId(f.id)}
+                        className={`cursor-pointer ${
+                          isSel ? "bg-light-primary-container/50" : "hover:bg-light-surface-container-low/60"
+                        }`}
+                      >
+                        <td className="py-3 px-3 font-mono text-mono-sm font-semibold">{f.id}</td>
+                        <td className="py-3 px-3">
+                          <div className="font-label text-label-md">{f.guestName}</div>
+                          <div className="text-[12px] text-light-on-surface-variant">
+                            {f.reservationId} · {f.roomLabel}
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3 px-3 text-right font-mono text-mono-sm ${
+                            f.balance > 0 ? "text-warning" : "text-success"
                           }`}
                         >
-                          <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                            {activeTab === "invoices" ? folio.id.replace("FOL", "INV") : folio.id}
-                          </td>
-                          <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
-                            {folio.guestName}
-                            <br />
-                            <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                              {folio.reservationId} · {folio.roomLabel}
-                            </span>
-                          </td>
-                          <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                            ${folio.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                          </td>
-                          <td
-                            className={`px-gutter-md py-3 font-mono text-mono-sm tabular-nums ${
-                              folio.balance === 0 ? "text-success" : "text-warning"
-                            }`}
-                          >
-                            ${folio.balance.toFixed(2)}
-                          </td>
-                          <td className="px-gutter-md py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 font-label text-label-sm ${folioBadge(
-                                folio.status
-                              )}`}
-                            >
-                              {folio.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            )}
-          </div>
+                          {f.currencyCode || currency} {f.balance.toFixed(2)}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className={`rounded-full px-2 py-0.5 font-label text-[11px] ${folioBadge(f.status)}`}>
+                            {f.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
-        {/* Active Folio Breakdown */}
-        <aside className="xl:col-span-5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+        {/* Active Folio & Split Window Detail */}
+        <div className="xl:col-span-7 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4">
           {!selected ? (
-            <div className="py-10 text-center space-y-2">
-              <p className="font-headline text-title-md text-light-on-surface">No active folio selected</p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Guest folios and tax invoices will appear here once stays are booked.
-              </p>
+            <div className="py-12 text-center text-body-sm text-light-on-surface-variant">
+              Select a folio to post incidental charges, split Guest/Corporate windows, or download Legal Tax Invoices.
             </div>
           ) : (
             <>
-              <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-light-outline-variant pb-4">
                 <div>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                    {selected.id} · {selected.reservationId}
-                  </span>
+                  <div className="font-mono text-mono-sm text-light-on-surface-variant">
+                    {selected.id} · {selected.reservationId} · {selected.roomLabel}
+                  </div>
                   <h2 className="font-headline text-headline-md text-light-on-surface">
                     {selected.guestName}
                   </h2>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    {selected.roomLabel} · {selected.stayDates}
-                  </p>
+                  <div className="text-body-sm text-light-on-surface-variant">{selected.stayDates}</div>
                 </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${
-                    selected.balance > 0
-                      ? "bg-warning-container text-on-warning-container"
-                      : "bg-success-container text-on-success-container"
+                <span className={`rounded-full px-3 py-1 font-label text-label-sm ${folioBadge(selected.status)}`}>
+                  {selected.status}
+                </span>
+              </div>
+
+              {/* Split Folio Window Switcher */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveWindow("all")}
+                  className={`px-3 py-1.5 rounded font-label text-label-sm border ${
+                    activeWindow === "all"
+                      ? "bg-light-primary text-light-on-primary border-light-primary"
+                      : "border-light-outline-variant hover:bg-light-surface-container-low"
                   }`}
                 >
-                  {selected.balance > 0 ? "Balance Due" : "Settled"}
-                </span>
-              </header>
+                  Full Folio ({currency} {selected.balance.toFixed(2)} due)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWindow("1")}
+                  className={`px-3 py-1.5 rounded font-label text-label-sm border ${
+                    activeWindow === "1"
+                      ? "bg-light-primary text-light-on-primary border-light-primary"
+                      : "border-light-outline-variant hover:bg-light-surface-container-low"
+                  }`}
+                >
+                  Window 1 · Guest ({currency} {selected.window1Balance.toFixed(2)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWindow("2")}
+                  className={`px-3 py-1.5 rounded font-label text-label-sm border ${
+                    activeWindow === "2"
+                      ? "bg-light-primary text-light-on-primary border-light-primary"
+                      : "border-light-outline-variant hover:bg-light-surface-container-low"
+                  }`}
+                >
+                  Window 2 · Corporate ({currency} {selected.window2Balance.toFixed(2)})
+                </button>
+              </div>
 
-              <div className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Itemized Charges
-                </span>
-                {selected.charges.map((charge, idx) => (
-                  <div
-                    key={`${charge.label}-${idx}`}
-                    className={`flex justify-between font-body text-body-sm py-1 ${
-                      charge.isCredit ? "border-t border-light-outline-variant pt-2 text-success" : ""
-                    }`}
-                  >
-                    <span>{charge.label}</span>
-                    <span className="font-mono tabular-nums">
-                      {charge.amount < 0 ? "-" : ""}${Math.abs(charge.amount).toFixed(2)}
-                    </span>
+              {/* Append-Only Ledger Table */}
+              <div className="border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant">
+                {visibleCharges.length === 0 ? (
+                  <div className="p-6 text-center text-body-sm text-light-on-surface-variant">
+                    No line items in this folio window yet.
                   </div>
-                ))}
-                <div className="flex justify-between font-label text-label-md py-1 border-t border-light-outline-variant pt-2">
-                  <span>Balance Due</span>
-                  <span
-                    className={`font-mono tabular-nums ${
-                      selected.balance > 0 ? "text-warning" : "text-success"
-                    }`}
+                ) : (
+                  visibleCharges.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-body-sm ${
+                        item.isVoided ? "opacity-50 line-through bg-light-surface-container-low" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-light-secondary-container text-light-on-secondary-container px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                            W{item.windowNo || 1} · {item.category}
+                          </span>
+                          <span className={item.isCredit ? "text-success font-label" : "text-light-on-surface"}>
+                            {item.label}
+                          </span>
+                        </div>
+                        {item.isVoided && (
+                          <div className="text-[11px] text-light-error no-underline">
+                            VOIDED: {item.voidReason}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`font-mono text-mono-sm ${item.isCredit ? "text-success" : ""}`}>
+                          {item.amount < 0 ? "-" : ""}
+                          {currency} {Math.abs(item.amount).toFixed(2)}
+                        </span>
+                        {!item.isVoided && canWrite && (
+                          <>
+                            <button
+                              type="button"
+                              title={`Transfer to Window ${item.windowNo === 2 ? 1 : 2}`}
+                              onClick={() => handleTransferWindow(item)}
+                              className="rounded border border-light-outline-variant px-2 py-0.5 font-mono text-[11px] hover:bg-light-surface-container-low"
+                            >
+                              → W{item.windowNo === 2 ? 1 : 2}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoidTarget(item);
+                                setVoidReason("");
+                              }}
+                              className="rounded border border-light-error/40 text-light-error px-2 py-0.5 font-label text-[11px] hover:bg-light-error-container/40"
+                            >
+                              Void
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Actions Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTaxPdf(activeWindow)}
+                    className="rounded bg-light-secondary text-light-on-secondary px-3.5 py-2 font-label text-label-sm"
                   >
-                    ${selected.balance.toFixed(2)}
+                    Download Legal Tax PDF ({activeWindow === "all" ? "Full" : `Window ${activeWindow}`})
+                  </button>
+                  {canRefund && (
+                    <button
+                      type="button"
+                      onClick={() => setRefundOpen(true)}
+                      className="rounded border border-light-error/50 text-light-error px-3 py-2 font-label text-label-sm"
+                    >
+                      Issue Refund
+                    </button>
+                  )}
+                </div>
+                <div className="font-headline text-title-md tabular-nums">
+                  Balance Due:{" "}
+                  <span className={selected.balance > 0 ? "text-warning" : "text-success"}>
+                    {currency} {selected.balance.toFixed(2)}
                   </span>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-sm">
-                <button
-                  type="button"
-                  disabled={selected.balance <= 0}
-                  onClick={handleCollectFull}
-                  className="rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90 disabled:opacity-50"
-                >
-                  {selected.balance > 0 ? `Collect $${selected.balance.toFixed(2)}` : "Folio Settled"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadInvoice}
-                  className="rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low"
-                >
-                  {invoiceNotice ? "Downloaded" : "Download Invoice"}
-                </button>
-              </div>
             </>
           )}
-        </aside>
+        </div>
       </div>
 
-      {selected && (
-        <Modal
-          open={paymentModalOpen}
-          onClose={() => setPaymentModalOpen(false)}
-          title={`Record Payment — ${selected.id}`}
-          subtitle={`Idempotent ledger posting via billing-service · Balance $${selected.balance.toFixed(2)}`}
-        >
-          <form onSubmit={handleRecordPayment} className="flex flex-col gap-gutter-md">
-            <div className="grid grid-cols-2 gap-gutter-sm">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Amount
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Method</span>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
-                >
-                  <option>Card POS Terminal</option>
-                  <option>Cash</option>
-                  <option>Bank Transfer</option>
-                </select>
-              </label>
-            </div>
-            <div className="flex justify-end gap-gutter-sm pt-2">
-              <button
-                type="button"
-                onClick={() => setPaymentModalOpen(false)}
-                className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+      {/* Modal: Post Incidental Charge */}
+      <Modal
+        open={chargeOpen}
+        onClose={() => setChargeOpen(false)}
+        title={`Post Folio Charge · ${selected?.id ?? ""}`}
+        subtitle="Restaurant, Minibar, Spa, Laundry, Late Checkout, or Discount"
+      >
+        <form onSubmit={handlePostCharge} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Category</span>
+              <select
+                value={chCategory}
+                onChange={(e) => setChCategory(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
               >
+                <option value="fnb">Restaurant / F&amp;B</option>
+                <option value="minibar">Minibar</option>
+                <option value="spa">Spa &amp; Wellness</option>
+                <option value="laundry">Laundry</option>
+                <option value="transport">Airport Transfer</option>
+                <option value="fee">Late Checkout / Fee</option>
+                <option value="room">Room Adjustment</option>
+                <option value="discount">Guest Discount (Credit)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Split Folio Window</span>
+              <select
+                value={chWindow}
+                onChange={(e) => setChWindow(Number(e.target.value) as 1 | 2)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value={1}>Window 1 — Guest Account</option>
+                <option value={2}>Window 2 — Corporate / Company</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Description</span>
+            <input
+              required
+              placeholder="e.g. Room Service Dinner + Sparkling Water"
+              value={chDesc}
+              onChange={(e) => setChDesc(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Quantity</span>
+              <input
+                type="number"
+                min="1"
+                required
+                value={chQty}
+                onChange={(e) => setChQty(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Unit Price ({currency})</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={chPrice}
+                onChange={(e) => setChPrice(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+          </div>
+          {chCategory !== "discount" && (
+            <label className="flex items-center gap-2 text-body-sm">
+              <input
+                type="checkbox"
+                checked={chApplyTax}
+                onChange={(e) => setChApplyTax(e.target.checked)}
+              />
+              <span>Apply property tax ({selectedProperty.taxRatePct}% {selectedProperty.taxMode})</span>
+            </label>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setChargeOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
+              Post Charge
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Record Payment with Receipt Ref # */}
+      <Modal
+        open={payOpen}
+        onClose={() => setPayOpen(false)}
+        title={`Record Payment · ${selected?.id ?? ""}`}
+        subtitle="Automatically tracks against your active Front-Desk Cash Shift"
+      >
+        <form onSubmit={handleRecordPayment} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Amount ({currency})</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Payment Method</span>
+              <select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Card POS Terminal">Card POS Terminal</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="City Ledger">City Ledger (Corporate)</option>
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Receipt / POS Slip / Bank Ref #</span>
+              <input
+                placeholder="e.g. POS-98412 / TXN-771"
+                value={payRef}
+                onChange={(e) => setPayRef(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Apply to Window</span>
+              <select
+                value={payWindow}
+                onChange={(e) => setPayWindow(Number(e.target.value) as 1 | 2)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value={1}>Window 1 — Guest</option>
+                <option value={2}>Window 2 — Corporate</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setPayOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
+              Apply Payment
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Void Charge */}
+      {voidTarget && (
+        <Modal
+          open={!!voidTarget}
+          onClose={() => setVoidTarget(null)}
+          title="Void Folio Charge (Audited)"
+          subtitle={`${voidTarget.label} (${currency} ${Math.abs(voidTarget.amount).toFixed(2)})`}
+        >
+          <form onSubmit={handleVoidCharge} className="space-y-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Mandatory Audit Reason</span>
+              <input
+                required
+                minLength={3}
+                placeholder="e.g. Guest disputed minibar item — verified unopened"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setVoidTarget(null)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-              >
-                Apply Payment
+              <button type="submit" disabled={busy} className="rounded bg-light-error text-light-on-error px-4 py-2 font-label text-label-md">
+                Confirm Audited Void
               </button>
             </div>
           </form>
         </Modal>
       )}
-    </>
+
+      {/* Modal: Issue Refund */}
+      <Modal open={refundOpen} onClose={() => setRefundOpen(false)} title={`Issue Refund · ${selected?.id ?? ""}`}>
+        <form onSubmit={handleRefund} className="space-y-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Refund Amount ({currency})</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              value={refundAmount}
+              onChange={(e) => setRefundAmount(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Reason (logged to Audit Trail)</span>
+            <input
+              required
+              minLength={3}
+              placeholder="e.g. Early departure refund"
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRefundOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="rounded bg-light-error text-light-on-error px-4 py-2 font-label text-label-md">
+              Confirm Refund
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
   );
 }

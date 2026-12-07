@@ -100,6 +100,13 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermission: "billing:read",
   },
   {
+    label: "Night Audit & Shifts",
+    href: "/night-audit",
+    icon: "nights_stay",
+    searchPlaceholder: "Search audit history or shifts...",
+    requiredPermission: "operations:front_desk",
+  },
+  {
     label: "Reports & Analytics",
     href: "/analytics",
     icon: "bar_chart",
