@@ -1,0 +1,805 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useAppContext } from "@/components/AppShell";
+import { useBackend } from "@/components/BackendProvider";
+import { Modal } from "@/components/Modal";
+import { apiFetch } from "@/lib/api";
+
+interface TapeRoom {
+  uuid: string;
+  id: string;
+  number: string;
+  type: string;
+  roomTypeId: string | null;
+  floor: number;
+  occupancy: string;
+  housekeeping: string;
+  baseRate: number;
+}
+
+interface TapeReservation {
+  id: string;
+  guestName: string;
+  email: string;
+  phone: string;
+  roomNumber: string;
+  roomType: string;
+  checkInDate: string;
+  checkOutDate: string;
+  nights: number;
+  nightlyRate: number;
+  taxAmount: number;
+  paidAmount: number;
+  totalAmount: number;
+  channel: string;
+  paymentStatus: string;
+  bookingStatus: string;
+  specialRequests: string;
+  hasGuestId: boolean;
+}
+
+interface TapeBlock {
+  id: string;
+  roomNumber: string;
+  blockType: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  maintenanceTicketId: string | null;
+}
+
+interface TapeChartPayload {
+  property: {
+    uuid: string;
+    slug: string;
+    name: string;
+    currencyCode: string;
+    businessDate: string;
+  };
+  startDate: string;
+  endDate: string;
+  days: number;
+  dates: string[];
+  rooms: TapeRoom[];
+  reservations: TapeReservation[];
+  blocks: TapeBlock[];
+}
+
+interface AvailabilityQuote {
+  currencyCode: string;
+  nights: number;
+  availableRooms: { number: string; type: string; roomTypeId: string | null; housekeeping: string }[];
+  roomTypes: {
+    id: string;
+    name: string;
+    availableCount: number;
+    quote: {
+      roomSubtotal: number;
+      discountAmount: number;
+      serviceChargeAmount: number;
+      taxAmount: number;
+      totalAmount: number;
+      taxMode: string;
+      promoApplied: string | null;
+    };
+  }[];
+}
+
+function addDaysIso(iso: string, delta: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
+function diffDays(a: string, b: string): number {
+  const da = new Date(`${a}T00:00:00Z`).getTime();
+  const db = new Date(`${b}T00:00:00Z`).getTime();
+  return Math.round((db - da) / 86400000);
+}
+
+function formatColHeader(iso: string) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const dow = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const day = d.toLocaleDateString("en-US", { day: "2-digit", timeZone: "UTC" });
+  const mon = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+  const isWeekend = d.getUTCDay() === 5 || d.getUTCDay() === 6;
+  return { dow, day, mon, isWeekend };
+}
+
+function hkDot(hk: string) {
+  if (hk === "Inspected" || hk === "Clean") return "bg-success";
+  if (hk === "Maintenance") return "bg-light-error";
+  return "bg-warning";
+}
+
+function barColor(status: string) {
+  if (status === "Checked In") return "bg-accent text-light-on-primary border-light-secondary";
+  if (status === "Checked Out") return "bg-light-surface-container-highest text-light-on-surface-variant border-light-outline-variant";
+  return "bg-light-primary text-light-on-primary border-light-tertiary";
+}
+
+export default function TapeChartPage() {
+  const { globalSearch, selectedProperty } = useAppContext();
+  const { status: authStatus, activeProperty } = useBackend();
+
+  const [startDate, setStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [days, setDays] = useState<number>(14);
+  const [chart, setChart] = useState<TapeChartPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Quick Booking Modal (clicking any empty cell)
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [bkRoom, setBkRoom] = useState("");
+  const [bkRoomTypeId, setBkRoomTypeId] = useState<string | null>(null);
+  const [bkCheckIn, setBkCheckIn] = useState(startDate);
+  const [bkCheckOut, setBkCheckOut] = useState(addDaysIso(startDate, 2));
+  const [bkGuest, setBkGuest] = useState("");
+  const [bkEmail, setBkEmail] = useState("");
+  const [bkPhone, setBkPhone] = useState("");
+  const [bkChannel, setBkChannel] = useState("Direct");
+  const [bkPromo, setBkPromo] = useState("");
+  const [bkSpecial, setBkSpecial] = useState("");
+  const [bkQuote, setBkQuote] = useState<AvailabilityQuote | null>(null);
+  const [bkSubmitting, setBkSubmitting] = useState(false);
+
+  // Stay Detail & Room Move Modal (clicking any booking bar)
+  const [selectedStay, setSelectedStay] = useState<TapeReservation | null>(null);
+  const [moveRoomTarget, setMoveRoomTarget] = useState("");
+  const [moveReason, setMoveReason] = useState("Guest upgrade / operational move");
+  const [cancelReason, setCancelReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const propUuid = activeProperty?.uuid;
+
+  const loadChart = useCallback(async () => {
+    if (authStatus !== "live" || !propUuid) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiFetch<TapeChartPayload>(
+        `/tape-chart?start=${startDate}&days=${days}`,
+        { propertyId: propUuid }
+      );
+      setChart(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load Tape Chart");
+    } finally {
+      setLoading(false);
+    }
+  }, [authStatus, propUuid, startDate, days]);
+
+  useEffect(() => {
+    loadChart();
+  }, [loadChart]);
+
+  // Live dynamic rate quote whenever dates/promo change inside the Quick Book modal
+  useEffect(() => {
+    if (!bookModalOpen || !propUuid || !bkCheckIn || !bkCheckOut || bkCheckOut <= bkCheckIn) {
+      return;
+    }
+    const q = new URLSearchParams({
+      check_in: bkCheckIn,
+      check_out: bkCheckOut,
+      ...(bkPromo.trim() ? { promo_code: bkPromo.trim().toUpperCase() } : {}),
+    });
+    apiFetch<AvailabilityQuote>(`/availability/quote?${q.toString()}`, { propertyId: propUuid })
+      .then(setBkQuote)
+      .catch(() => setBkQuote(null));
+  }, [bookModalOpen, propUuid, bkCheckIn, bkCheckOut, bkPromo]);
+
+  const currency = chart?.property.currencyCode || selectedProperty.currencyCode || "USD";
+
+  const visibleRooms = useMemo(() => {
+    if (!chart) return [];
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return chart.rooms;
+    return chart.rooms.filter(
+      (r) => r.number.toLowerCase().includes(q) || r.type.toLowerCase().includes(q)
+    );
+  }, [chart, globalSearch]);
+
+  const openQuickBook = (room: TapeRoom, clickedDate: string) => {
+    setError(null);
+    setBkRoom(room.number);
+    setBkRoomTypeId(room.roomTypeId);
+    setBkCheckIn(clickedDate);
+    setBkCheckOut(addDaysIso(clickedDate, 2));
+    setBkGuest("");
+    setBkEmail("");
+    setBkPhone("");
+    setBkPromo("");
+    setBkSpecial("");
+    setBkQuote(null);
+    setBookModalOpen(true);
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bkGuest.trim() || !bkRoom) return;
+    setBkSubmitting(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ id: string; totalAmount: number; dnrWarning?: string | null }>(
+        "/reservations",
+        {
+          method: "POST",
+          idempotent: true,
+          body: JSON.stringify({
+            guestName: bkGuest.trim(),
+            email: bkEmail.trim() || "guest@hotel.local",
+            phone: bkPhone.trim(),
+            roomNumber: bkRoom,
+            roomTypeId: bkRoomTypeId,
+            checkInDate: bkCheckIn,
+            checkOutDate: bkCheckOut,
+            channel: bkChannel,
+            promoCode: bkPromo.trim() || null,
+            specialRequests: bkSpecial.trim(),
+          }),
+        }
+      );
+      setBookModalOpen(false);
+      await loadChart();
+      setNotice(
+        `Confirmed ${res.id} for ${bkGuest.trim()} in ${bkRoom} (${currency} ${res.totalAmount.toFixed(2)}).` +
+          (res.dnrWarning ? ` ⚠️ DNR Alert: ${res.dnrWarning}` : "")
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Booking failed");
+    } finally {
+      setBkSubmitting(false);
+    }
+  };
+
+  const handleMoveRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStay || !moveRoomTarget) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ oldRoom: string; newRoom: string }>(
+        `/reservations/${selectedStay.id}/move-room`,
+        {
+          method: "POST",
+          body: JSON.stringify({ newRoomNumber: moveRoomTarget, reason: moveReason.trim() }),
+        }
+      );
+      setSelectedStay(null);
+      await loadChart();
+      setNotice(`Moved ${selectedStay.id} from ${res.oldRoom} → ${res.newRoom}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not move room");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCancelStay = async () => {
+    if (!selectedStay || cancelReason.trim().length < 2) {
+      setError("Enter a cancellation reason (min 2 chars).");
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/reservations/${selectedStay.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: cancelReason.trim() }),
+      });
+      setSelectedStay(null);
+      setCancelReason("");
+      await loadChart();
+      setNotice(`Cancelled reservation ${selectedStay.id}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel stay");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const matchedQuote = bkQuote?.roomTypes.find((rt) => rt.id === bkRoomTypeId)?.quote ?? null;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">
+            Visual Room Tape Chart
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Click any open date cell to book with live dynamic pricing, or click a stay bar to move rooms &amp; manage dates.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStartDate(addDaysIso(startDate, -7))}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+          >
+            ← Prev Week
+          </button>
+          <button
+            type="button"
+            onClick={() => setStartDate(new Date().toISOString().slice(0, 10))}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={() => setStartDate(addDaysIso(startDate, 7))}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+          >
+            Next Week →
+          </button>
+          <select
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm"
+          >
+            <option value={7}>7 Days</option>
+            <option value={14}>14 Days</option>
+            <option value={21}>21 Days</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded bg-light-primary" /> Confirmed
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded bg-accent" /> Checked In (In-House)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded bg-light-error-container border border-light-error" /> OOO / Maintenance Block
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-success" /> Inspected
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-warning" /> Dirty / Cleaning
+        </span>
+      </div>
+
+      {notice && (
+        <div className="rounded-md border border-success/40 bg-success-container/40 px-4 py-2.5 text-body-sm text-on-success-container">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {error}
+        </div>
+      )}
+
+      {loading && !chart ? (
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-10 text-center text-light-on-surface-variant">
+          Loading live Tape Chart from PostgreSQL...
+        </div>
+      ) : !chart || visibleRooms.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest p-10 text-center space-y-3">
+          <h2 className="font-headline text-title-md">No physical rooms on the Tape Chart yet</h2>
+          <p className="text-body-sm text-light-on-surface-variant">
+            Add rooms in the Rooms module (or Onboarding Wizard) to start managing bookings visually.
+          </p>
+          <Link
+            href="/rooms"
+            className="inline-block rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+          >
+            Go to Rooms &amp; Categories →
+          </Link>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto shadow-sm">
+          <div style={{ minWidth: `${210 + chart.dates.length * 76}px` }}>
+            {/* Header Row */}
+            <div
+              className="grid border-b border-light-outline-variant bg-light-surface-container-low sticky top-0 z-10"
+              style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(72px, 1fr))` }}
+            >
+              <div className="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant border-r border-light-outline-variant">
+                Room · Status ({visibleRooms.length})
+              </div>
+              {chart.dates.map((iso) => {
+                const { dow, day, mon, isWeekend } = formatColHeader(iso);
+                const isToday = iso === new Date().toISOString().slice(0, 10);
+                return (
+                  <div
+                    key={iso}
+                    className={`px-1 py-2 text-center border-r border-light-outline-variant last:border-r-0 ${
+                      isToday
+                        ? "bg-light-primary-container text-light-on-primary-container"
+                        : isWeekend
+                        ? "bg-light-surface-container/60"
+                        : ""
+                    }`}
+                  >
+                    <div className="font-mono text-[10px] uppercase opacity-75">
+                      {dow} · {mon}
+                    </div>
+                    <div className="font-mono text-mono-sm font-semibold">{day}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Room Rows */}
+            {visibleRooms.map((room) => {
+              const roomStays = chart.reservations.filter((s) => s.roomNumber === room.number);
+              const roomBlocks = chart.blocks.filter((b) => b.roomNumber === room.number);
+
+              return (
+                <div
+                  key={room.uuid}
+                  className="grid border-b border-light-outline-variant last:border-b-0 relative"
+                  style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(72px, 1fr))` }}
+                >
+                  {/* Sticky Room Label */}
+                  <div className="px-3 py-2.5 border-r border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          title={`Housekeeping: ${room.housekeeping}`}
+                          className={`w-2 h-2 rounded-full shrink-0 ${hkDot(room.housekeeping)}`}
+                        />
+                        <span className="font-mono text-mono-sm font-semibold text-light-on-surface truncate">
+                          {room.number}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant truncate">
+                        {room.type} · {currency} {room.baseRate}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clickable Date Cells */}
+                  {chart.dates.map((iso) => (
+                    <button
+                      key={iso}
+                      type="button"
+                      title={`Book ${room.number} starting ${iso}`}
+                      onClick={() => openQuickBook(room, iso)}
+                      className="h-14 border-r border-light-outline-variant/70 last:border-r-0 hover:bg-light-primary-container/35 transition-colors"
+                    />
+                  ))}
+
+                  {/* Overlay Layer for Reservations & OOO Blocks */}
+                  <div
+                    className="pointer-events-none absolute inset-y-0 right-0 grid items-center"
+                    style={{
+                      left: "210px",
+                      gridTemplateColumns: `repeat(${chart.dates.length}, minmax(72px, 1fr))`,
+                    }}
+                  >
+                    {roomBlocks.map((blk) => {
+                      const rawStart = diffDays(chart.startDate, blk.startDate);
+                      const rawEnd = diffDays(chart.startDate, blk.endDate);
+                      const colStart = Math.max(0, rawStart) + 1;
+                      const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
+                      if (colEnd <= colStart) return null;
+                      return (
+                        <Link
+                          key={blk.id}
+                          href="/maintenance"
+                          style={{ gridColumn: `${colStart} / ${colEnd}` }}
+                          title={`${blk.blockType}: ${blk.reason}`}
+                          className="pointer-events-auto mx-0.5 h-10 rounded border border-light-error bg-light-error-container text-light-on-error-container px-2 flex items-center gap-1 overflow-hidden text-[11px] font-label shadow-sm"
+                        >
+                          <span className="material-symbols-outlined text-[14px] shrink-0">build</span>
+                          <span className="truncate">
+                            {blk.blockType} · {blk.reason}
+                          </span>
+                        </Link>
+                      );
+                    })}
+
+                    {roomStays.map((stay) => {
+                      const rawStart = diffDays(chart.startDate, stay.checkInDate);
+                      const rawEnd = diffDays(chart.startDate, stay.checkOutDate);
+                      const colStart = Math.max(0, rawStart) + 1;
+                      const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
+                      if (colEnd <= colStart) return null;
+                      return (
+                        <button
+                          key={stay.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedStay(stay);
+                            setMoveRoomTarget("");
+                            setCancelReason("");
+                          }}
+                          style={{ gridColumn: `${colStart} / ${colEnd}` }}
+                          title={`${stay.guestName} (${stay.id}) · ${stay.checkInDate} → ${stay.checkOutDate}`}
+                          className={`pointer-events-auto mx-0.5 h-10 rounded border px-2 text-left flex flex-col justify-center overflow-hidden shadow-sm hover:opacity-95 ${barColor(
+                            stay.bookingStatus
+                          )}`}
+                        >
+                          <span className="font-label text-[12px] leading-tight truncate">
+                            {stay.guestName}
+                          </span>
+                          <span className="font-mono text-[10px] opacity-85 truncate">
+                            {stay.id} · {stay.bookingStatus}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Smart Quick Book with Live Dynamic Pricing */}
+      <Modal
+        open={bookModalOpen}
+        onClose={() => setBookModalOpen(false)}
+        title={`New Reservation · ${bkRoom}`}
+        subtitle="Backed by btree_gist double-booking lock & live dynamic Decimal pricing"
+      >
+        <form onSubmit={handleCreateBooking} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Check-In</span>
+              <input
+                type="date"
+                required
+                value={bkCheckIn}
+                onChange={(e) => setBkCheckIn(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Check-Out</span>
+              <input
+                type="date"
+                required
+                value={bkCheckOut}
+                onChange={(e) => setBkCheckOut(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Guest Full Name</span>
+              <input
+                required
+                placeholder="e.g. Amaya Fernando"
+                value={bkGuest}
+                onChange={(e) => setBkGuest(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Email</span>
+              <input
+                type="email"
+                placeholder="guest@email.com"
+                value={bkEmail}
+                onChange={(e) => setBkEmail(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Phone</span>
+              <input
+                placeholder="+94 77 000 0000"
+                value={bkPhone}
+                onChange={(e) => setBkPhone(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Channel</span>
+              <select
+                value={bkChannel}
+                onChange={(e) => setBkChannel(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value="Direct">Direct</option>
+                <option value="Walk-In">Walk-In</option>
+                <option value="Booking.com">Booking.com</option>
+                <option value="Airbnb">Airbnb</option>
+                <option value="Corporate">Corporate</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Promo Code</span>
+              <input
+                placeholder="Optional"
+                value={bkPromo}
+                onChange={(e) => setBkPromo(e.target.value.toUpperCase())}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Special Requests</span>
+            <input
+              placeholder="Late arrival, airport pickup, extra crib..."
+              value={bkSpecial}
+              onChange={(e) => setBkSpecial(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+
+          {matchedQuote && (
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 text-body-sm space-y-1">
+              <div className="flex justify-between">
+                <span>Room Subtotal ({bkQuote?.nights} nights)</span>
+                <span className="font-mono">
+                  {currency} {matchedQuote.roomSubtotal.toFixed(2)}
+                </span>
+              </div>
+              {matchedQuote.discountAmount > 0 && (
+                <div className="flex justify-between text-success">
+                  <span>Promo ({matchedQuote.promoApplied})</span>
+                  <span className="font-mono">
+                    -{currency} {matchedQuote.discountAmount.toFixed(2)}
+                  </span>
+                </div>
+              )}
+              {matchedQuote.serviceChargeAmount > 0 && (
+                <div className="flex justify-between">
+                  <span>Service Charge</span>
+                  <span className="font-mono">
+                    {currency} {matchedQuote.serviceChargeAmount.toFixed(2)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span>Tax ({matchedQuote.taxMode})</span>
+                <span className="font-mono">
+                  {currency} {matchedQuote.taxAmount.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between font-label text-label-md pt-1 border-t border-light-outline-variant">
+                <span>Total Quote</span>
+                <span className="font-mono">
+                  {currency} {matchedQuote.totalAmount.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setBookModalOpen(false)}
+              className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-md"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={bkSubmitting}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60"
+            >
+              {bkSubmitting ? "Booking..." : "Confirm Reservation"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Stay Actions & Atomic Room Move */}
+      {selectedStay && (
+        <Modal
+          open={!!selectedStay}
+          onClose={() => setSelectedStay(null)}
+          title={`${selectedStay.guestName} · ${selectedStay.id}`}
+          subtitle={`${selectedStay.roomNumber} (${selectedStay.roomType}) · ${selectedStay.checkInDate} → ${selectedStay.checkOutDate}`}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-3 gap-2 rounded bg-light-surface-container-low p-3 text-body-sm">
+              <div>
+                <div className="text-light-on-surface-variant text-[11px]">Status</div>
+                <div className="font-label">{selectedStay.bookingStatus}</div>
+              </div>
+              <div>
+                <div className="text-light-on-surface-variant text-[11px]">Total</div>
+                <div className="font-mono">
+                  {currency} {selectedStay.totalAmount.toFixed(2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-light-on-surface-variant text-[11px]">Guest ID</div>
+                <div className="font-label">
+                  {selectedStay.hasGuestId ? "Captured" : "Pending Check-In"}
+                </div>
+              </div>
+            </div>
+
+            {selectedStay.bookingStatus !== "Checked Out" && (
+              <form onSubmit={handleMoveRoom} className="space-y-2 border-t border-light-outline-variant pt-3">
+                <div className="font-label text-label-md">Atomic Room Move</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    required
+                    value={moveRoomTarget}
+                    onChange={(e) => setMoveRoomTarget(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    <option value="">Select new room...</option>
+                    {(chart?.rooms ?? [])
+                      .filter((r) => r.number !== selectedStay.roomNumber && r.occupancy !== "Out of Order")
+                      .map((r) => (
+                        <option key={r.uuid} value={r.number}>
+                          {r.number} ({r.type} · {r.housekeeping})
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    required
+                    value={moveReason}
+                    onChange={(e) => setMoveReason(e.target.value)}
+                    placeholder="Reason for room move"
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={actionBusy || !moveRoomTarget}
+                  className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                >
+                  Move Guest to {moveRoomTarget || "New Room"}
+                </button>
+              </form>
+            )}
+
+            {selectedStay.bookingStatus === "Confirmed" && (
+              <div className="space-y-2 border-t border-light-outline-variant pt-3">
+                <div className="font-label text-label-md text-light-error">Cancel Reservation</div>
+                <div className="flex gap-2">
+                  <input
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Cancellation reason..."
+                    className="flex-1 rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handleCancelStay}
+                    className="rounded bg-light-error text-light-on-error px-3.5 py-2 font-label text-label-sm"
+                  >
+                    Cancel Stay
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-between pt-2 border-t border-light-outline-variant">
+              <Link
+                href="/front-desk"
+                className="font-label text-label-md text-light-primary hover:underline"
+              >
+                Go to Front Desk Check-In →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSelectedStay(null)}
+                className="rounded border border-light-outline-variant px-4 py-1.5 font-label text-label-sm"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

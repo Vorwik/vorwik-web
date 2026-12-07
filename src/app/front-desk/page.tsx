@@ -1,27 +1,83 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { INITIAL_FRONT_DESK, type FrontDeskItem } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
 
 type QueueTab = "arrivals" | "departures" | "in-house";
 
+interface LiveFrontDeskItem {
+  id: string;
+  guestName: string;
+  meta: string;
+  room: string | null;
+  roomType: string;
+  readiness: string;
+  etaOrTime: string;
+  balance: number;
+  queue: QueueTab;
+  email?: string;
+  phone?: string;
+  checkInDate?: string | null;
+  checkOutDate?: string | null;
+  guestIdType?: string;
+  guestIdNumber?: string;
+  guestNationality?: string;
+  guestAddress?: string;
+  vipFlag?: boolean;
+  doNotRent?: boolean;
+  dnrReason?: string;
+}
+
+interface RoomOption {
+  id: string;
+  number: string;
+  type: string;
+  housekeeping: string;
+  occupancy: string;
+}
+
+function readinessBadge(readiness: string) {
+  if (readiness === "Inspected" || readiness === "Clean" || readiness === "Occupied") {
+    return "bg-success-container text-on-success-container";
+  }
+  if (readiness === "Out of Order" || readiness === "Maintenance") {
+    return "bg-light-error-container text-light-on-error-container";
+  }
+  return "bg-warning-container text-on-warning-container";
+}
+
 export default function FrontDeskPage() {
-  const { globalSearch } = useAppContext();
-  const {
-    data: items,
-    setData: setItems,
-    isLive,
-    reload,
-  } = useServiceData<FrontDeskItem[]>("/front-desk", INITIAL_FRONT_DESK);
+  const { globalSearch, selectedProperty } = useAppContext();
+  const { hasPermission } = useBackend();
+  const canOverrideDirty = hasPermission("frontdesk:override_dirty");
+  const currency = selectedProperty.currencyCode || "USD";
+
+  const { data: items, loading, reload } = useServiceData<LiveFrontDeskItem[]>("/front-desk", []);
+  const { data: rooms } = useServiceData<RoomOption[]>("/rooms", []);
 
   const [activeTab, setActiveTab] = useState<QueueTab>("arrivals");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Legal Check-In Modal
+  const [checkInTarget, setCheckInTarget] = useState<LiveFrontDeskItem | null>(null);
+  const [idType, setIdType] = useState("passport");
+  const [idNumber, setIdNumber] = useState("");
+  const [nationality, setNationality] = useState("");
+  const [address, setAddress] = useState("");
+  const [overrideDirty, setOverrideDirty] = useState(false);
+  const [overrideDnr, setOverrideDnr] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
+
+  // Walk-In Modal
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInGuest, setWalkInGuest] = useState("");
-  const [walkInRoom, setWalkInRoom] = useState("RM 304");
+  const [walkInRoom, setWalkInRoom] = useState("");
+  const [walkInNights, setWalkInNights] = useState("1");
 
   const arrivalsCount = items.filter((i) => i.queue === "arrivals").length;
   const departuresCount = items.filter((i) => i.queue === "departures").length;
@@ -41,413 +97,555 @@ export default function FrontDeskPage() {
     });
   }, [items, activeTab, globalSearch]);
 
-  const handleCheckIn = async (id: string) => {
-    if (isLive) {
-      await apiFetch(`/front-desk/${id}/check-in`, { method: "POST" });
-      await reload();
-    } else {
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === id ? { ...item, queue: "in-house", readiness: "Occupied" } : item
-        )
-      );
-    }
+  const openCheckInModal = (item: LiveFrontDeskItem) => {
+    setError(null);
+    setCheckInTarget(item);
+    setIdType(item.guestIdType || "passport");
+    setIdNumber(item.guestIdNumber || "");
+    setNationality(item.guestNationality || "");
+    setAddress(item.guestAddress || "");
+    setOverrideDirty(false);
+    setOverrideDnr(false);
+    setOverrideReason("");
   };
 
-  const handleCheckOut = async (id: string) => {
-    if (isLive) {
-      await apiFetch(`/front-desk/${id}/check-out`, { method: "POST" });
-      await reload();
-    } else {
-      setItems((prev) => prev.filter((item) => item.id !== id));
-    }
-  };
-
-  const handleAssignRoom = async (id: string, room = "RM 308") => {
-    if (isLive) {
-      await apiFetch(`/front-desk/${id}/assign-room`, {
+  const handleConfirmCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkInTarget) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/front-desk/${checkInTarget.id}/check-in`, {
         method: "POST",
-        body: JSON.stringify({ room }),
+        body: JSON.stringify({
+          guestIdType: idType,
+          guestIdNumber: idNumber.trim(),
+          guestNationality: nationality.trim(),
+          guestAddress: address.trim(),
+          overrideDirtyRoom: overrideDirty,
+          overrideDnr: overrideDnr,
+          overrideReason: overrideReason.trim(),
+        }),
+      });
+      const guestName = checkInTarget.guestName;
+      const room = checkInTarget.room;
+      setCheckInTarget(null);
+      await reload();
+      setNotice(`Checked in ${guestName} into ${room} (ID/Registration saved).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Check-in blocked");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrintRegCard = (item: LiveFrontDeskItem) => {
+    const win = window.open("", "_blank", "width=760,height=860");
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>Guest Registration Card — ${item.id}</title>
+          <style>
+            body { font-family: Inter, Arial, sans-serif; color: #212224; padding: 36px; line-height: 1.5; }
+            .hdr { border-bottom: 2px solid #066839; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; }
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+            .box { border: 1px solid #d8e3dd; border-radius: 6px; padding: 10px 12px; }
+            .lbl { font-size: 11px; text-transform: uppercase; color: #4c5852; }
+            .val { font-size: 14px; font-weight: 600; margin-top: 2px; }
+            .sig { margin-top: 48px; display: flex; justify-content: space-between; gap: 40px; }
+            .line { flex: 1; border-top: 1px solid #212224; padding-top: 6px; font-size: 12px; }
+          </style>
+        </head>
+        <body>
+          <div class="hdr">
+            <div>
+              <h2 style="margin:0;color:#066839">${selectedProperty.name}</h2>
+              <div style="font-size:12px;color:#4c5852">Guest Registration & Legal Check-In Card</div>
+            </div>
+            <div style="text-align:right;font-family:monospace">
+              <strong>${item.id}</strong><br/>Room: ${item.room || "TBD"}
+            </div>
+          </div>
+          <div class="grid">
+            <div class="box"><div class="lbl">Guest Name</div><div class="val">${item.guestName}</div></div>
+            <div class="box"><div class="lbl">Email / Phone</div><div class="val">${item.email || "-"} · ${item.phone || "-"}</div></div>
+            <div class="box"><div class="lbl">Stay Dates</div><div class="val">${item.checkInDate || "-"} → ${item.checkOutDate || "-"}</div></div>
+            <div class="box"><div class="lbl">Room Category</div><div class="val">${item.roomType}</div></div>
+            <div class="box"><div class="lbl">ID / Passport Type</div><div class="val">${idType || item.guestIdType || "-"}</div></div>
+            <div class="box"><div class="lbl">ID / Passport Number</div><div class="val">${idNumber || item.guestIdNumber || "-"}</div></div>
+            <div class="box"><div class="lbl">Nationality</div><div class="val">${nationality || item.guestNationality || "-"}</div></div>
+            <div class="box"><div class="lbl">Home Address</div><div class="val">${address || item.guestAddress || "-"}</div></div>
+          </div>
+          <p style="font-size:12px;color:#4c5852">
+            I confirm that the identification details above are accurate and agree to the property's terms, check-out policies, and settlement of room and incidental charges.
+          </p>
+          <div class="sig">
+            <div class="line">Guest Signature &amp; Date</div>
+            <div class="line">Front Desk Agent</div>
+          </div>
+          <script>window.print();</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const handleCheckOut = async (item: LiveFrontDeskItem, allowUnsettled = false) => {
+    setError(null);
+    try {
+      const res = await apiFetch<{ housekeepingTask?: string }>(
+        `/front-desk/${item.id}/check-out`,
+        {
+          method: "POST",
+          body: JSON.stringify({ allowUnsettled, reason: allowUnsettled ? "City Ledger / Post-Checkout Settlement" : "" }),
+        }
+      );
+      await reload();
+      setNotice(
+        `Checked out ${item.guestName} from ${item.room}.` +
+          (res.housekeepingTask ? ` Auto-created Housekeeping Turnover task ${res.housekeepingTask}.` : "")
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Check-out blocked");
+    }
+  };
+
+  const handleSettleDeskPayment = async (item: LiveFrontDeskItem) => {
+    setError(null);
+    try {
+      await apiFetch(`/front-desk/${item.id}/payment`, { method: "POST" });
+      await reload();
+      setNotice(`Settled balance for ${item.guestName} (${item.id}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Payment settlement failed");
+    }
+  };
+
+  const handleAssignFirstAvailable = async (item: LiveFrontDeskItem) => {
+    const cleanRoom = rooms.find((r) => r.occupancy === "Available" && r.housekeeping === "Inspected");
+    const targetRoom = cleanRoom?.number || rooms[0]?.number;
+    if (!targetRoom) {
+      setError("No rooms available to assign.");
+      return;
+    }
+    try {
+      await apiFetch(`/front-desk/${item.id}/assign-room`, {
+        method: "POST",
+        body: JSON.stringify({ room: targetRoom }),
       });
       await reload();
-    } else {
-      setItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, room, readiness: "Inspected" } : item))
-      );
-    }
-  };
-
-  const handleRecordPayment = async (id: string) => {
-    if (isLive) {
-      await apiFetch(`/front-desk/${id}/payment`, { method: "POST" });
-      await reload();
-    } else {
-      setItems((prev) => prev.map((item) => (item.id === id ? { ...item, balance: 0 } : item)));
+      setNotice(`Assigned ${targetRoom} to ${item.guestName}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not assign room");
     }
   };
 
   const handleWalkInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!walkInGuest.trim()) return;
-    if (isLive) {
+    const targetRoom = walkInRoom || rooms.find((r) => r.occupancy === "Available")?.number;
+    if (!walkInGuest.trim() || !targetRoom) return;
+    setBusy(true);
+    setError(null);
+    try {
       await apiFetch("/front-desk/walk-in", {
         method: "POST",
-        body: JSON.stringify({ guestName: walkInGuest.trim(), room: walkInRoom }),
+        body: JSON.stringify({
+          guestName: walkInGuest.trim(),
+          room: targetRoom,
+          nights: Number(walkInNights) || 1,
+        }),
       });
+      setWalkInGuest("");
+      setWalkInOpen(false);
+      setActiveTab("in-house");
       await reload();
-    } else {
-      const created: FrontDeskItem = {
-        id: `VRV-${8855 + items.length}`,
-        guestName: walkInGuest.trim(),
-        meta: "Walk-In · 1 Night",
-        room: walkInRoom,
-        roomType: "Deluxe King",
-        readiness: "Occupied",
-        etaOrTime: "Dec 02",
-        balance: 0,
-        queue: "in-house",
-      };
-      setItems([created, ...items]);
+      setNotice(`Walk-in checked into ${targetRoom}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Walk-in failed");
+    } finally {
+      setBusy(false);
     }
-    setWalkInGuest("");
-    setWalkInOpen(false);
-    setActiveTab("in-house");
   };
 
+  const isTargetDirty =
+    checkInTarget && checkInTarget.readiness !== "Inspected" && checkInTarget.readiness !== "Clean";
+
   return (
-    <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Front Desk Operations
           </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-            Tuesday, Dec 01, 2026 · Shift: Morning Desk
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Legal ID/Passport check-in, dirty-room readiness gate, DNR alerts, and auto-housekeeping check-outs.
           </p>
         </div>
-        <div className="flex items-center gap-gutter-sm">
-          <button
-            type="button"
-            onClick={() => setWalkInOpen(true)}
-            className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              person_add
-            </span>
-            <span>Walk-In Check-In</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Shift Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex items-center justify-between">
-          <div>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Pending Check-Ins
-            </span>
-            <p className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-              {arrivalsCount}
-            </p>
-          </div>
-          <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            18 total
-          </span>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex items-center justify-between">
-          <div>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Pending Check-Outs
-            </span>
-            <p className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-              {departuresCount}
-            </p>
-          </div>
-          <span className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            14 total
-          </span>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex items-center justify-between">
-          <div>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              In-House Guests
-            </span>
-            <p className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-              {inHouseCount}
-            </p>
-          </div>
-          <span className="rounded-full bg-success-container text-on-success-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            84.6% occ
-          </span>
-        </div>
-        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex items-center justify-between">
-          <div>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Unassigned Arrivals
-            </span>
-            <p className="font-headline text-headline-lg text-light-error tabular-nums">
-              {unassignedCount}
-            </p>
-          </div>
-          <span className="rounded-full bg-light-error-container text-light-on-error-container px-2.5 py-0.5 font-label text-label-sm">
-            Action req.
-          </span>
-        </div>
-      </div>
-
-      {/* Tabs & Table */}
-      <div className="flex flex-col gap-gutter-md">
-        <div
-          role="tablist"
-          aria-label="Front desk queues"
-          className="inline-flex items-center gap-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant p-1 self-start"
+        <button
+          type="button"
+          onClick={() => {
+            setWalkInRoom(rooms.find((r) => r.occupancy === "Available")?.number ?? rooms[0]?.number ?? "");
+            setWalkInOpen(true);
+          }}
+          className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md self-start"
         >
-          <button
-            role="tab"
-            type="button"
-            aria-selected={activeTab === "arrivals"}
-            onClick={() => setActiveTab("arrivals")}
-            className={`rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change ${
-              activeTab === "arrivals"
-                ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
-                : "text-light-on-surface-variant hover:text-light-on-surface"
-            }`}
-          >
-            Today&apos;s Arrivals ({arrivalsCount})
-          </button>
-          <button
-            role="tab"
-            type="button"
-            aria-selected={activeTab === "departures"}
-            onClick={() => setActiveTab("departures")}
-            className={`rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change ${
-              activeTab === "departures"
-                ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
-                : "text-light-on-surface-variant hover:text-light-on-surface"
-            }`}
-          >
-            Departures ({departuresCount})
-          </button>
-          <button
-            role="tab"
-            type="button"
-            aria-selected={activeTab === "in-house"}
-            onClick={() => setActiveTab("in-house")}
-            className={`rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change ${
-              activeTab === "in-house"
-                ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
-                : "text-light-on-surface-variant hover:text-light-on-surface"
-            }`}
-          >
-            In-House ({inHouseCount})
-          </button>
-        </div>
+          + Walk-In Check-In
+        </button>
+      </div>
 
-        <div className="w-full overflow-x-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Reservation
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Guest
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Room &amp; Readiness
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  {activeTab === "arrivals" ? "ETA" : activeTab === "departures" ? "Check-Out" : "Departing"}
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Balance
-                </th>
-                <th scope="col" className="px-gutter-md py-3 text-right font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Desk Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant">
-              {visibleItems.map((item) => (
-                <tr key={item.id} className="hover:bg-light-surface-container-low/60">
-                  <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                    {item.id}
-                  </td>
-                  <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
-                    {item.guestName}
-                    <br />
-                    <span className="text-body-sm text-light-on-surface-variant">{item.meta}</span>
-                  </td>
-                  <td className="px-gutter-md py-3">
-                    {item.room ? (
-                      <>
-                        <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                          {item.room}
-                        </span>
-                        <span
-                          className={`ml-1.5 inline-flex rounded-full px-2 py-0.5 font-label text-label-sm ${
-                            item.readiness === "Inspected" || item.readiness === "Occupied"
-                              ? "bg-success-container text-on-success-container"
-                              : "bg-warning-container text-on-warning-container"
-                          }`}
-                        >
-                          {item.readiness}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-body text-body-sm text-light-error">Unassigned</span>
-                        <span className="ml-1.5 inline-flex rounded-full bg-light-secondary-container text-light-on-secondary-container px-2 py-0.5 font-label text-label-sm">
-                          {item.roomType}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                  <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                    {item.etaOrTime}
-                  </td>
-                  <td
-                    className={`px-gutter-md py-3 font-mono text-mono-sm tabular-nums ${
-                      item.balance === 0 ? "text-success" : "text-warning"
-                    }`}
-                  >
-                    ${item.balance.toFixed(2)}
-                  </td>
-                  <td className="px-gutter-md py-3 text-right">
-                    <div className="inline-flex items-center gap-gutter-xs">
-                      {activeTab === "arrivals" && item.readiness === "Inspected" && (
-                        <>
-                          {item.balance > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRecordPayment(item.id)}
-                              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
-                            >
-                              Record Payment
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleCheckIn(item.id)}
-                            className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm hover:opacity-90"
-                          >
-                            Check In
-                          </button>
-                        </>
-                      )}
-                      {activeTab === "arrivals" && !item.room && (
-                        <button
-                          type="button"
-                          onClick={() => handleAssignRoom(item.id, "RM 308")}
-                          className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
-                        >
-                          Assign Room
-                        </button>
-                      )}
-                      {activeTab === "arrivals" && item.readiness === "Cleaning" && (
-                        <button
-                          type="button"
-                          onClick={() => handleAssignRoom(item.id, "RM 118")}
-                          className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
-                        >
-                          Swap Room
-                        </button>
-                      )}
-                      {activeTab === "departures" && (
-                        <>
-                          {item.balance > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRecordPayment(item.id)}
-                              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
-                            >
-                              Settle Balance
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleCheckOut(item.id)}
-                            className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm hover:opacity-90"
-                          >
-                            Check Out
-                          </button>
-                        </>
-                      )}
-                      {activeTab === "in-house" && (
-                        <button
-                          type="button"
-                          onClick={() => handleCheckOut(item.id)}
-                          className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
-                        >
-                          Early Check-Out
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {visibleItems.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-gutter-md py-8 text-center font-body text-body-md text-light-on-surface-variant">
-                    No guests in this queue.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Expected Arrivals</div>
+          <div className="font-display text-display-lg mt-1">{arrivalsCount}</div>
+        </div>
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">In-House Guests</div>
+          <div className="font-display text-display-lg text-light-primary mt-1">{inHouseCount}</div>
+        </div>
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Due Departures</div>
+          <div className="font-display text-display-lg mt-1">{departuresCount}</div>
+        </div>
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <div className="font-label text-label-sm text-light-on-surface-variant">Unassigned Rooms</div>
+          <div className="font-display text-display-lg text-warning mt-1">{unassignedCount}</div>
         </div>
       </div>
 
-      <Modal
-        open={walkInOpen}
-        onClose={() => setWalkInOpen(false)}
-        title="Walk-In Check-In"
-        subtitle="Immediate room assignment via operations-service"
-      >
-        <form onSubmit={handleWalkInSubmit} className="flex flex-col gap-gutter-md">
+      {notice && (
+        <div className="rounded-md border border-success/40 bg-success-container/40 px-4 py-2.5 text-body-sm text-on-success-container">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+          {error}
+        </div>
+      )}
+
+      {/* Queue Tabs */}
+      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
+        {(
+          [
+            ["arrivals", `Arrivals (${arrivalsCount})`],
+            ["in-house", `In-House (${inHouseCount})`],
+            ["departures", `Departures (${departuresCount})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActiveTab(key)}
+            className={`px-4 py-2 rounded font-label text-label-md ${
+              activeTab === key
+                ? "bg-light-primary-container text-light-on-primary-container"
+                : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Queue List */}
+      <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest divide-y divide-light-outline-variant">
+        {loading ? (
+          <div className="p-8 text-center text-light-on-surface-variant">Loading live front desk queues...</div>
+        ) : visibleItems.length === 0 ? (
+          <div className="p-10 text-center text-body-sm text-light-on-surface-variant">
+            No guests in the {activeTab} queue right now.
+          </div>
+        ) : (
+          visibleItems.map((item) => (
+            <div
+              key={item.id}
+              className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-light-surface-container-low/50"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant">{item.id}</span>
+                  <span className="font-headline text-title-md text-light-on-surface">
+                    {item.guestName}
+                  </span>
+                  {item.vipFlag && (
+                    <span className="rounded-full bg-light-primary-container text-light-on-primary-container px-2 py-0.5 font-label text-[11px]">
+                      VIP
+                    </span>
+                  )}
+                  {item.doNotRent && (
+                    <span className="rounded-full bg-light-error-container text-light-on-error-container px-2 py-0.5 font-label text-[11px]">
+                      DNR ALERT
+                    </span>
+                  )}
+                  <span className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${readinessBadge(item.readiness)}`}>
+                    {item.readiness}
+                  </span>
+                </div>
+                <div className="font-body text-body-sm text-light-on-surface-variant">
+                  {item.meta} · Room: <strong>{item.room || "Unassigned"}</strong> ({item.roomType}) ·{" "}
+                  Balance:{" "}
+                  <strong className={item.balance > 0 ? "text-warning" : "text-success"}>
+                    {currency} {item.balance.toFixed(2)}
+                  </strong>
+                  {item.guestIdNumber && ` · ID: ${item.guestIdNumber}`}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {item.queue === "arrivals" && !item.room && (
+                  <button
+                    type="button"
+                    onClick={() => handleAssignFirstAvailable(item)}
+                    className="rounded border border-light-outline-variant px-3 py-1.5 font-label text-label-sm"
+                  >
+                    Assign Clean Room
+                  </button>
+                )}
+                {item.queue === "arrivals" && (
+                  <button
+                    type="button"
+                    onClick={() => openCheckInModal(item)}
+                    className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
+                  >
+                    Check In &amp; Capture ID
+                  </button>
+                )}
+                {(item.queue === "in-house" || item.queue === "departures") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintRegCard(item)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-label text-label-sm"
+                    >
+                      Reg Card
+                    </button>
+                    {item.balance > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleSettleDeskPayment(item)}
+                        className="rounded border border-light-primary text-light-primary px-3 py-1.5 font-label text-label-sm"
+                      >
+                        Settle {currency} {item.balance.toFixed(2)}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleCheckOut(item, false)}
+                      className="rounded bg-light-secondary text-light-on-secondary px-4 py-1.5 font-label text-label-sm"
+                    >
+                      Check Out
+                    </button>
+                    {item.balance > 0 && canOverrideDirty && (
+                      <button
+                        type="button"
+                        onClick={() => handleCheckOut(item, true)}
+                        className="rounded border border-warning text-warning px-3 py-1.5 font-label text-label-sm"
+                      >
+                        City Ledger Out
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Commercial Legal Check-In Modal */}
+      {checkInTarget && (
+        <Modal
+          open={!!checkInTarget}
+          onClose={() => setCheckInTarget(null)}
+          title={`Guest Check-In · ${checkInTarget.guestName}`}
+          subtitle={`${checkInTarget.id} · ${checkInTarget.room || "Unassigned"} (${checkInTarget.readiness})`}
+        >
+          <form onSubmit={handleConfirmCheckIn} className="space-y-4">
+            {checkInTarget.doNotRent && (
+              <div className="rounded-lg border border-light-error bg-light-error-container/70 p-3 text-body-sm text-light-on-error-container space-y-2">
+                <div className="font-label text-label-md">⚠️ DO-NOT-RENT (DNR) RESTRICTED GUEST</div>
+                <div>Reason: {checkInTarget.dnrReason || "Flagged by hotel management"}</div>
+                {canOverrideDirty && (
+                  <label className="flex items-center gap-2 pt-1">
+                    <input
+                      type="checkbox"
+                      checked={overrideDnr}
+                      onChange={(e) => setOverrideDnr(e.target.checked)}
+                    />
+                    <span className="font-label text-label-sm">Manager Override DNR (logged to Audit Trail)</span>
+                  </label>
+                )}
+              </div>
+            )}
+
+            {isTargetDirty && (
+              <div className="rounded-lg border border-warning bg-warning-container/70 p-3 text-body-sm text-on-warning-container space-y-2">
+                <div className="font-label text-label-md">
+                  Dirty-Room Gate Active ({checkInTarget.room} is {checkInTarget.readiness})
+                </div>
+                <div>
+                  Housekeeping has not marked this room Inspected yet.
+                  {canOverrideDirty
+                    ? " As Management, you may authorize an audited override below."
+                    : " Ask Housekeeping to mark it Inspected or request Manager override."}
+                </div>
+                {canOverrideDirty && (
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={overrideDirty}
+                        onChange={(e) => setOverrideDirty(e.target.checked)}
+                      />
+                      <span className="font-label text-label-sm">Authorize Dirty-Room Check-In Override</span>
+                    </label>
+                    {overrideDirty && (
+                      <input
+                        required
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        placeholder="Mandatory audit reason (e.g. Early VIP arrival verified by supervisor)"
+                        className="w-full rounded border border-warning bg-light-surface-container-lowest px-3 py-1.5 text-body-sm text-light-on-surface"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">ID Document Type</span>
+                <select
+                  value={idType}
+                  onChange={(e) => setIdType(e.target.value)}
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                >
+                  <option value="passport">Passport</option>
+                  <option value="national_id">National ID / NIC</option>
+                  <option value="drivers_license">Driver&apos;s License</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">ID / Passport Number</span>
+                <input
+                  required
+                  value={idNumber}
+                  onChange={(e) => setIdNumber(e.target.value)}
+                  placeholder="e.g. N8492014"
+                  className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Nationality</span>
+                <input
+                  required
+                  value={nationality}
+                  onChange={(e) => setNationality(e.target.value)}
+                  placeholder="e.g. Sri Lankan / Swiss"
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Residential Address</span>
+                <input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="City, Country"
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+              </label>
+            </div>
+
+            {error && (
+              <div className="rounded bg-light-error-container text-light-on-error-container px-3 py-2 text-body-sm">
+                {error}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant">
+              <button
+                type="button"
+                onClick={() => handlePrintRegCard(checkInTarget)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-label text-label-sm"
+              >
+                Print Registration Card
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCheckInTarget(null)}
+                  className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-md"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60"
+                >
+                  {busy ? "Checking In..." : "Complete Check-In"}
+                </button>
+              </div>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Walk-In Modal */}
+      <Modal open={walkInOpen} onClose={() => setWalkInOpen(false)} title="Express Walk-In Check-In">
+        <form onSubmit={handleWalkInSubmit} className="space-y-3">
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Guest Full Name
-            </span>
+            <span className="font-label text-label-sm">Guest Full Name</span>
             <input
               required
               value={walkInGuest}
               onChange={(e) => setWalkInGuest(e.target.value)}
-              placeholder="e.g. Martin Keller"
-              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              placeholder="e.g. Kavindu Jayasinghe"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
             />
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Assign Ready Room
-            </span>
-            <select
-              value={walkInRoom}
-              onChange={(e) => setWalkInRoom(e.target.value)}
-              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
-            >
-              <option value="RM 304">RM 304 — Deluxe King (Fl 3)</option>
-              <option value="RM 118">RM 118 — Standard Queen (Fl 1)</option>
-              <option value="RM 406">RM 406 — Junior Suite (Fl 4)</option>
-            </select>
-          </label>
-          <div className="flex justify-end gap-gutter-sm pt-2">
-            <button
-              type="button"
-              onClick={() => setWalkInOpen(false)}
-              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
-            >
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Room</span>
+              <select
+                value={walkInRoom}
+                onChange={(e) => setWalkInRoom(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                {rooms
+                  .filter((r) => r.occupancy !== "Out of Order")
+                  .map((r) => (
+                    <option key={r.id} value={r.number}>
+                      {r.number} ({r.type} · {r.housekeeping})
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Nights</span>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                value={walkInNights}
+                onChange={(e) => setWalkInNights(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setWalkInOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
               Cancel
             </button>
-            <button
-              type="submit"
-              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-            >
-              Complete Check-In
+            <button type="submit" disabled={busy} className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
+              Check In Walk-In
             </button>
           </div>
         </form>
       </Modal>
-    </>
+    </div>
   );
 }

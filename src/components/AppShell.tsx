@@ -37,6 +37,13 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermission: "reservations:read",
   },
   {
+    label: "Tape Chart",
+    href: "/tape-chart",
+    icon: "view_timeline",
+    searchPlaceholder: "Search room or guest on calendar...",
+    requiredPermission: "reservations:read",
+  },
+  {
     label: "Reservations",
     href: "/reservations",
     icon: "calendar_month",
@@ -70,6 +77,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: "cleaning_services",
     searchPlaceholder: "Search room or attendant...",
     requiredPermission: "operations:housekeeping",
+  },
+  {
+    label: "Maintenance & OOO",
+    href: "/maintenance",
+    icon: "build",
+    searchPlaceholder: "Search work orders or rooms...",
+    requiredPermission: "rooms:read",
   },
   {
     label: "Guests",
