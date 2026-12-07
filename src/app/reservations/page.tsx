@@ -41,7 +41,7 @@ export default function ReservationsPage() {
     reload,
   } = useServiceData<Reservation[]>("/reservations", INITIAL_RESERVATIONS);
 
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_RESERVATIONS[0].id);
+  const [selectedId, setSelectedId] = useState<string>("");
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Statuses");
   const [channelFilter, setChannelFilter] = useState("All Channels");
@@ -78,7 +78,7 @@ export default function ReservationsPage() {
   }, [reservations, localSearch, globalSearch, statusFilter, channelFilter, paymentFilter]);
 
   const selected =
-    reservations.find((r) => r.id === selectedId) ?? filtered[0] ?? reservations[0];
+    reservations.find((r) => r.id === selectedId) ?? filtered[0] ?? reservations[0] ?? null;
 
   const handleExportCsv = () => {
     const header = ["ID", "Guest", "Room", "Type", "Dates", "Channel", "Payment", "Booking"];
@@ -150,6 +150,7 @@ export default function ReservationsPage() {
   };
 
   const handleExtendStay = async (delta: number) => {
+    if (!selected) return;
     if (isLive) {
       await apiFetch(`/reservations/${selected.id}/nights`, {
         method: "PATCH",
@@ -165,8 +166,10 @@ export default function ReservationsPage() {
     }
   };
 
-  const roomCharges = selected.nights * selected.nightlyRate;
-  const balanceDue = Math.max(0, roomCharges + selected.taxAmount - selected.paidAmount);
+  const roomCharges = selected ? selected.nights * selected.nightlyRate : 0;
+  const balanceDue = selected
+    ? Math.max(0, roomCharges + selected.taxAmount - selected.paidAmount)
+    : 0;
 
   return (
     <>
@@ -174,7 +177,7 @@ export default function ReservationsPage() {
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">Reservations</h1>
           <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-            {137 + reservations.length} active bookings across all channels
+            {reservations.length} active bookings across all channels
           </p>
         </div>
         <div className="flex items-center gap-gutter-sm">
@@ -291,7 +294,7 @@ export default function ReservationsPage() {
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
               {filtered.map((res) => {
-                const isSelected = res.id === selected.id;
+                const isSelected = res.id === selected?.id;
                 return (
                   <tr
                     key={res.id}
@@ -355,84 +358,95 @@ export default function ReservationsPage() {
 
         {/* Contextual Reservation Detail Panel */}
         <aside className="xl:col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
-          <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
-            <div>
-              <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                {selected.id}
-              </span>
-              <h2 className="font-headline text-headline-md text-light-on-surface">
-                {selected.guestName}
-              </h2>
+          {!selected ? (
+            <div className="py-10 text-center space-y-2">
+              <p className="font-headline text-title-md text-light-on-surface">No reservations yet</p>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                {selected.email} · {selected.phone}
+                Click &ldquo;New Reservation&rdquo; to book your first guest stay.
               </p>
             </div>
-            <span
-              className={`inline-flex rounded-full px-2.5 py-0.5 font-label text-label-sm ${bookingBadge(
-                selected.bookingStatus
-              )}`}
-            >
-              {selected.bookingStatus}
-            </span>
-          </header>
+          ) : (
+            <>
+              <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
+                <div>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                    {selected.id}
+                  </span>
+                  <h2 className="font-headline text-headline-md text-light-on-surface">
+                    {selected.guestName}
+                  </h2>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {selected.email} · {selected.phone}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-0.5 font-label text-label-sm ${bookingBadge(
+                    selected.bookingStatus
+                  )}`}
+                >
+                  {selected.bookingStatus}
+                </span>
+              </header>
 
-          <div className="grid grid-cols-2 gap-gutter-sm text-left">
-            <div className="rounded bg-light-surface-container-low p-gutter-sm">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
-              <p className="font-title text-title-md text-light-on-surface tabular-nums">
-                {selected.roomNumber}
-              </p>
-            </div>
-            <div className="rounded bg-light-surface-container-low p-gutter-sm">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Stay</span>
-              <p className="font-title text-title-md text-light-on-surface tabular-nums">
-                {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
-              </p>
-            </div>
-          </div>
+              <div className="grid grid-cols-2 gap-gutter-sm text-left">
+                <div className="rounded bg-light-surface-container-low p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
+                  <p className="font-title text-title-md text-light-on-surface tabular-nums">
+                    {selected.roomNumber}
+                  </p>
+                </div>
+                <div className="rounded bg-light-surface-container-low p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">Stay</span>
+                  <p className="font-title text-title-md text-light-on-surface tabular-nums">
+                    {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
+                  </p>
+                </div>
+              </div>
 
-          <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
-            <div className="flex justify-between font-body text-body-sm">
-              <span className="text-light-on-surface-variant">
-                Room Charges ({selected.nights} × ${selected.nightlyRate})
-              </span>
-              <span className="font-mono text-light-on-surface tabular-nums">
-                ${roomCharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            <div className="flex justify-between font-body text-body-sm">
-              <span className="text-light-on-surface-variant">City Tax &amp; VAT</span>
-              <span className="font-mono text-light-on-surface tabular-nums">
-                ${selected.taxAmount.toFixed(2)}
-              </span>
-            </div>
-            <div className="flex justify-between font-label text-label-md pt-gutter-xs border-t border-light-outline-variant">
-              <span>Balance Due</span>
-              <span
-                className={`font-mono tabular-nums ${
-                  balanceDue === 0 ? "text-success" : "text-warning"
-                }`}
-              >
-                ${balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-          </div>
+              <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
+                <div className="flex justify-between font-body text-body-sm">
+                  <span className="text-light-on-surface-variant">
+                    Room Charges ({selected.nights} × ${selected.nightlyRate})
+                  </span>
+                  <span className="font-mono text-light-on-surface tabular-nums">
+                    ${roomCharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between font-body text-body-sm">
+                  <span className="text-light-on-surface-variant">City Tax &amp; VAT</span>
+                  <span className="font-mono text-light-on-surface tabular-nums">
+                    ${selected.taxAmount.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex justify-between font-label text-label-md pt-gutter-xs border-t border-light-outline-variant">
+                  <span>Balance Due</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      balanceDue === 0 ? "text-success" : "text-warning"
+                    }`}
+                  >
+                    ${balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
 
-          <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
-            <Link
-              href="/billing"
-              className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
-            >
-              Open Guest Folio
-            </Link>
-            <button
-              type="button"
-              onClick={() => setModifyModalOpen(true)}
-              className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low"
-            >
-              Modify Stay Dates
-            </button>
-          </div>
+              <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+                <Link
+                  href="/billing"
+                  className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
+                >
+                  Open Guest Folio
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setModifyModalOpen(true)}
+                  className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                >
+                  Modify Stay Dates
+                </button>
+              </div>
+            </>
+          )}
         </aside>
       </div>
 
@@ -537,50 +551,52 @@ export default function ReservationsPage() {
       </Modal>
 
       {/* Modify Stay Modal */}
-      <Modal
-        open={modifyModalOpen}
-        onClose={() => setModifyModalOpen(false)}
-        title={`Modify Stay — ${selected.id}`}
-        subtitle={`${selected.guestName} · ${selected.roomNumber}`}
-      >
-        <div className="flex flex-col gap-gutter-md">
-          <div className="rounded bg-light-surface-container-low p-gutter-md flex items-center justify-between">
-            <div>
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Length of Stay
-              </span>
-              <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
-                {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
-              </p>
+      {selected && (
+        <Modal
+          open={modifyModalOpen}
+          onClose={() => setModifyModalOpen(false)}
+          title={`Modify Stay — ${selected.id}`}
+          subtitle={`${selected.guestName} · ${selected.roomNumber}`}
+        >
+          <div className="flex flex-col gap-gutter-md">
+            <div className="rounded bg-light-surface-container-low p-gutter-md flex items-center justify-between">
+              <div>
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Length of Stay
+                </span>
+                <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                  {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
+                </p>
+              </div>
+              <div className="flex items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  onClick={() => handleExtendStay(-1)}
+                  className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExtendStay(1)}
+                  className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+                >
+                  +
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-gutter-sm">
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => handleExtendStay(-1)}
-                className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
+                onClick={() => setModifyModalOpen(false)}
+                className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
               >
-                -
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExtendStay(1)}
-                className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
-              >
-                +
+                Done
               </button>
             </div>
           </div>
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setModifyModalOpen(false)}
-              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
     </>
   );
 }

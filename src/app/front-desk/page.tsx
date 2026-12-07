@@ -23,10 +23,10 @@ export default function FrontDeskPage() {
   const [walkInGuest, setWalkInGuest] = useState("");
   const [walkInRoom, setWalkInRoom] = useState("RM 304");
 
-  const arrivalsCount = items.filter((i) => i.queue === "arrivals").length + 3;
-  const departuresCount = items.filter((i) => i.queue === "departures").length + 2;
-  const inHouseCount = 109 + items.filter((i) => i.queue === "in-house").length;
-  const unassignedCount = items.filter((i) => i.queue === "arrivals" && !i.room).length + 1;
+  const arrivalsCount = items.filter((i) => i.queue === "arrivals").length;
+  const departuresCount = items.filter((i) => i.queue === "departures").length;
+  const inHouseCount = items.filter((i) => i.queue === "in-house").length;
+  const unassignedCount = items.filter((i) => i.queue === "arrivals" && !i.room).length;
 
   const visibleItems = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();

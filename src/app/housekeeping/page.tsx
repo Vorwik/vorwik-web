@@ -40,11 +40,11 @@ export default function HousekeepingPage() {
     });
   }, [tasks, activeTab, globalSearch]);
 
-  const dirtyCount = 11 + tasks.filter((t) => t.status === "Dirty").length;
-  const inProgressCount = 4 + tasks.filter((t) => t.status === "Cleaning").length;
-  const awaitingCount = 7 + tasks.filter((t) => t.status === "Awaiting Inspection").length;
-  const inspectedCount = 82 + tasks.filter((t) => t.status === "Inspected").length;
-  const maintCount = 2 + tasks.filter((t) => t.status === "Maintenance").length;
+  const dirtyCount = tasks.filter((t) => t.status === "Dirty").length;
+  const inProgressCount = tasks.filter((t) => t.status === "Cleaning").length;
+  const awaitingCount = tasks.filter((t) => t.status === "Awaiting Inspection").length;
+  const inspectedCount = tasks.filter((t) => t.status === "Inspected").length;
+  const maintCount = tasks.filter((t) => t.status === "Maintenance").length;
 
   const handleMarkComplete = async (id: string) => {
     if (isLive) {

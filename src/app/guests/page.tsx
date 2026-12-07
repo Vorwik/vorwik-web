@@ -17,7 +17,7 @@ export default function GuestsPage() {
     reload,
   } = useServiceData<Guest[]>("/guests", INITIAL_GUESTS);
 
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_GUESTS[0].id);
+  const [selectedId, setSelectedId] = useState<string>("");
   const [localSearch, setLocalSearch] = useState("");
   const [segment, setSegment] = useState("All Segments");
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -46,7 +46,7 @@ export default function GuestsPage() {
     });
   }, [guests, localSearch, globalSearch, segment]);
 
-  const selected = guests.find((g) => g.id === selectedId) ?? filtered[0] ?? guests[0];
+  const selected = guests.find((g) => g.id === selectedId) ?? filtered[0] ?? guests[0] ?? null;
 
   const handleAddGuest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +103,7 @@ export default function GuestsPage() {
             Guest Directory &amp; CRM
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-            {(1838 + guests.length).toLocaleString("en-US")} guest profiles · Preferences, stay
+            {guests.length.toLocaleString("en-US")} guest profiles · Preferences, stay
             history, and billing records
           </p>
         </div>
@@ -150,7 +150,7 @@ export default function GuestsPage() {
           </select>
         </div>
         <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-          Showing 1–{filtered.length} of {(1838 + guests.length).toLocaleString("en-US")}
+          Showing {filtered.length} of {guests.length.toLocaleString("en-US")}
         </span>
       </div>
 
@@ -178,129 +178,148 @@ export default function GuestsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {filtered.map((guest) => {
-                const isSelected = guest.id === selected.id;
-                return (
-                  <tr
-                    key={guest.id}
-                    onClick={() => setSelectedId(guest.id)}
-                    className={`cursor-pointer transition-colors duration-state-change ${
-                      isSelected ? "bg-light-primary-container/40" : "hover:bg-light-surface-container-low/60"
-                    }`}
-                  >
-                    <td className="px-gutter-md py-3">
-                      <span className="font-body text-body-md text-light-on-surface">
-                        {guest.name}
-                      </span>
-                      {guest.tier === "VIP" && (
-                        <span className="ml-1.5 inline-flex rounded-full bg-light-secondary-container text-light-on-secondary-container px-2 py-0.5 font-label text-label-sm">
-                          VIP
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-gutter-md py-8 text-center font-body text-body-sm text-light-on-surface-variant">
+                    No guest profiles found yet. Click &ldquo;Add Guest Profile&rdquo; to create one.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((guest) => {
+                  const isSelected = guest.id === selected?.id;
+                  return (
+                    <tr
+                      key={guest.id}
+                      onClick={() => setSelectedId(guest.id)}
+                      className={`cursor-pointer transition-colors duration-state-change ${
+                        isSelected ? "bg-light-primary-container/40" : "hover:bg-light-surface-container-low/60"
+                      }`}
+                    >
+                      <td className="px-gutter-md py-3">
+                        <span className="font-body text-body-md text-light-on-surface">
+                          {guest.name}
                         </span>
-                      )}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
-                      {guest.email}
-                      <br />
-                      {guest.phone}
-                    </td>
-                    <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {guest.stays}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {guest.lastVisit}
-                    </td>
-                    <td className="px-gutter-md py-3 text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      ${guest.lifetimeSpend.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                );
-              })}
+                        {guest.tier === "VIP" && (
+                          <span className="ml-1.5 inline-flex rounded-full bg-light-secondary-container text-light-on-secondary-container px-2 py-0.5 font-label text-label-sm">
+                            VIP
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
+                        {guest.email}
+                        <br />
+                        {guest.phone}
+                      </td>
+                      <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
+                        {guest.stays}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                        {guest.lastVisit}
+                      </td>
+                      <td className="px-gutter-md py-3 text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
+                        ${guest.lifetimeSpend.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
 
         {/* Contextual Guest Profile Panel */}
         <aside className="xl:col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
-          <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
-            <div className="flex items-center gap-gutter-sm">
-              <span className="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-label text-label-md">
-                {selected.initials}
-              </span>
-              <div>
-                <h2 className="font-headline text-headline-md text-light-on-surface">
-                  {selected.name}
-                </h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  {selected.location}
-                </p>
-              </div>
-            </div>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${
-                selected.status === "In-House"
-                  ? "bg-success-container text-on-success-container"
-                  : "bg-light-secondary-container text-light-on-secondary-container"
-              }`}
-            >
-              {selected.status}
-            </span>
-          </header>
-
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Preferences
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {selected.preferences.map((pref) => (
-                <span
-                  key={pref}
-                  className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 py-0.5 font-label text-label-sm"
-                >
-                  {pref}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded bg-light-surface-container-low p-gutter-sm flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Staff Note
-            </span>
-            <p className="font-body text-body-sm text-light-on-surface">{selected.staffNote}</p>
-          </div>
-
-          <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Recent Stays &amp; Payments
-            </span>
-            {selected.recentStays.length > 0 ? (
-              selected.recentStays.map((stay) => (
-                <div key={stay.ref} className="flex justify-between font-body text-body-sm py-1">
-                  <span className="font-mono text-mono-sm text-light-on-surface">
-                    {stay.ref} · {stay.date}
-                  </span>
-                  <span
-                    className={`font-mono text-mono-sm tabular-nums ${
-                      stay.paid ? "text-success" : "text-warning"
-                    }`}
-                  >
-                    {stay.amount}
-                  </span>
-                </div>
-              ))
-            ) : (
+          {!selected ? (
+            <div className="py-10 text-center space-y-2">
+              <p className="font-headline text-title-md text-light-on-surface">No guest selected</p>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                No previous stays recorded.
+                Add a guest profile or create a reservation to build your hotel CRM.
               </p>
-            )}
-          </div>
+            </div>
+          ) : (
+            <>
+              <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">
+                <div className="flex items-center gap-gutter-sm">
+                  <span className="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-label text-label-md">
+                    {selected.initials}
+                  </span>
+                  <div>
+                    <h2 className="font-headline text-headline-md text-light-on-surface">
+                      {selected.name}
+                    </h2>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {selected.location}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${
+                    selected.status === "In-House"
+                      ? "bg-success-container text-on-success-container"
+                      : "bg-light-secondary-container text-light-on-secondary-container"
+                  }`}
+                >
+                  {selected.status}
+                </span>
+              </header>
 
-          <Link
-            href="/reservations"
-            className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
-          >
-            New Reservation for Guest
-          </Link>
+              <div className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Preferences
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {selected.preferences.map((pref) => (
+                    <span
+                      key={pref}
+                      className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 py-0.5 font-label text-label-sm"
+                    >
+                      {pref}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded bg-light-surface-container-low p-gutter-sm flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Staff Note
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface">{selected.staffNote}</p>
+              </div>
+
+              <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Recent Stays &amp; Payments
+                </span>
+                {selected.recentStays.length > 0 ? (
+                  selected.recentStays.map((stay) => (
+                    <div key={stay.ref} className="flex justify-between font-body text-body-sm py-1">
+                      <span className="font-mono text-mono-sm text-light-on-surface">
+                        {stay.ref} · {stay.date}
+                      </span>
+                      <span
+                        className={`font-mono text-mono-sm tabular-nums ${
+                          stay.paid ? "text-success" : "text-warning"
+                        }`}
+                      >
+                        {stay.amount}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    No previous stays recorded.
+                  </p>
+                )}
+              </div>
+
+              <Link
+                href="/reservations"
+                className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
+              >
+                New Reservation for Guest
+              </Link>
+            </>
+          )}
         </aside>
       </div>
 
