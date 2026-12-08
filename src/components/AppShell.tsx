@@ -222,6 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isStandalone =
     STANDALONE_ROUTES.has(pathname) ||
     pathname.startsWith("/book/") ||
+    pathname.startsWith("/hotel/") ||
     pathname.startsWith("/checkin/") ||
     pathname.startsWith("/stay/") ||
     pathname.startsWith("/room/");

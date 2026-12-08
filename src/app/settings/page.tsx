@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { ChannelManagerPanel } from "@/components/ChannelManagerPanel";
+import { HotelWebsiteBuilder } from "@/components/HotelWebsiteBuilder";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -30,6 +31,7 @@ export default function SettingsPage() {
   const [mapUrl, setMapUrl] = useState("");
   const [returningPromoCode, setReturningPromoCode] = useState("");
 
+  const [activeTab, setActiveTab] = useState<"general" | "website">("general");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -126,18 +128,51 @@ export default function SettingsPage() {
             {selectedProperty.name}
           </p>
         </div>
+        {activeTab === "general" && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-60"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              {saved ? "check" : "save"}
+            </span>
+            <span>{saving ? "Saving..." : saved ? "Settings Saved" : "Save Configuration"}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Settings Sub-Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-2">
         <button
           type="button"
-          disabled={saving}
-          onClick={handleSave}
-          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-60"
+          onClick={() => setActiveTab("general")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            activeTab === "general"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
         >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            {saved ? "check" : "save"}
-          </span>
-          <span>{saving ? "Saving..." : saved ? "Settings Saved" : "Save Configuration"}</span>
+          Property, Tax &amp; OTA Channels
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("website")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            activeTab === "website"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Hotel Website, Photos &amp; Reviews
         </button>
       </div>
+
+      {activeTab === "website" ? (
+        <HotelWebsiteBuilder />
+      ) : (
+        <>
 
       {error && (
         <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
@@ -473,6 +508,8 @@ export default function SettingsPage() {
 
       {/* Phase 5: Free Two-Way OTA iCal Channel Manager */}
       <ChannelManagerPanel />
+        </>
+      )}
     </div>
   );
 }

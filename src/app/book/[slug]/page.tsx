@@ -4,6 +4,23 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
+
+interface WebsitePhoto {
+  id: string;
+  url: string;
+  caption: string;
+}
+
+interface WebsiteReview {
+  id: string;
+  guestName: string;
+  country: string;
+  rating: number;
+  quote: string;
+  source: string;
+  date: string;
+}
 
 interface PublicHotelProfile {
   slug: string;
@@ -20,7 +37,28 @@ interface PublicHotelProfile {
   serviceChargePct: number;
   bookingEnabled: boolean;
   roomsCount: number;
+  tagline?: string;
+  about?: string;
+  theme?: string;
+  amenities?: string[];
+  instagram?: string;
+  contactEmail?: string;
+  whatsappPhone?: string;
+  mapUrl?: string;
+  googleReviewUrl?: string;
+  heroImage?: string;
+  gallery?: WebsitePhoto[];
+  reviews?: WebsiteReview[];
+  reviewCount?: number;
+  avgRating?: number | null;
 }
+
+const THEME_PALETTES: Record<string, { primary: string; dark: string; gradient: string }> = {
+  emerald: { primary: "#066839", dark: "#0f5132", gradient: "linear-gradient(135deg, #066839 0%, #0f5132 55%, #18392b 100%)" },
+  coastal: { primary: "#134074", dark: "#0b2545", gradient: "linear-gradient(135deg, #134074 0%, #0b2545 60%, #1d3557 100%)" },
+  terracotta: { primary: "#9A3B1E", dark: "#6B2714", gradient: "linear-gradient(135deg, #9A3B1E 0%, #6B2714 60%, #3E1C14 100%)" },
+  charcoal: { primary: "#1F2421", dark: "#111412", gradient: "linear-gradient(135deg, #2B302D 0%, #1F2421 60%, #111412 100%)" },
+};
 
 interface NightlyLine {
   date: string;
@@ -38,6 +76,7 @@ interface AvailableRoomType {
   maxChildren: number;
   sizeSqm: number;
   amenities: string[];
+  imageUrl?: string;
   baseRate: number;
   availableCount: number;
   fitsParty: boolean;
@@ -125,6 +164,7 @@ export default function PublicDirectBookingPage() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [expandedRateId, setExpandedRateId] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   // Checkout state
   const [selectedRoom, setSelectedRoom] = useState<AvailableRoomType | null>(null);
@@ -291,23 +331,76 @@ export default function PublicDirectBookingPage() {
 
   const currency = hotel.currencyCode || "USD";
   const locationLine = [hotel.address, hotel.city, hotel.country].filter(Boolean).join(" · ");
+  const palette = THEME_PALETTES[hotel.theme || "emerald"] || THEME_PALETTES.emerald;
+  const gallery = hotel.gallery || [];
+  const reviews = hotel.reviews || [];
+  const amenities = hotel.amenities || [];
+  const hasGallery = gallery.length > 0;
+  const hasReviews = reviews.length > 0;
 
   return (
     <div className="min-h-screen bg-[#f4f7f5] text-[#18392b]">
-      {/* Branded Hotel Hero */}
-      <header className="bg-gradient-to-br from-[#066839] via-[#0f5132] to-[#18392b] text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      {/* Boutique Hotel Hero Banner (Cover Photo or Brand Gradient) */}
+      <header
+        className="relative overflow-hidden text-white"
+        style={{ background: palette.gradient }}
+      >
+        {hotel.heroImage && (
+          <>
+            <img
+              src={hotel.heroImage}
+              alt={hotel.name}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-black/30" />
+          </>
+        )}
+        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium tracking-wide">
-              <span className="h-2 w-2 rounded-full bg-[#4ade80]" />
-              Official Direct Booking · Best Rate Guaranteed
-            </span>
-            <span className="text-xs text-white/75 font-mono">
-              Check-In {hotel.checkInTime} · Check-Out {hotel.checkOutTime}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm px-3 py-1 text-xs font-medium tracking-wide">
+                <span className="h-2 w-2 rounded-full bg-[#4ade80]" />
+                Official Direct Website · Best Rate Guaranteed
+              </span>
+              {hotel.avgRating && (
+                <a
+                  href="#reviews"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-400/95 text-black px-3 py-1 text-xs font-bold"
+                >
+                  <span>★ {hotel.avgRating.toFixed(1)}</span>
+                  <span className="font-normal">({hotel.reviewCount} review{hotel.reviewCount === 1 ? "" : "s"})</span>
+                </a>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-white/90">
+              {hasGallery && <a href="#gallery" className="hover:underline">Photos</a>}
+              <a href="#rooms" className="hover:underline">Rooms</a>
+              {hasReviews && <a href="#reviews" className="hover:underline">Reviews</a>}
+              <a href="#contact" className="hover:underline">Contact</a>
+              <span className="hidden sm:inline font-mono opacity-80">
+                In {hotel.checkInTime} · Out {hotel.checkOutTime}
+              </span>
+            </div>
           </div>
-          <h1 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">{hotel.name}</h1>
-          {locationLine && <p className="mt-1.5 text-sm sm:text-base text-white/85">{locationLine}</p>}
+
+          <h1 className="mt-6 text-3xl sm:text-5xl font-bold tracking-tight drop-shadow-sm">
+            {hotel.name}
+          </h1>
+          {hotel.tagline && (
+            <p className="mt-2 text-base sm:text-xl text-white/95 font-light max-w-2xl">
+              {hotel.tagline}
+            </p>
+          )}
+          {locationLine && (
+            <p className="mt-2 text-sm text-white/85 flex items-center gap-1.5">
+              <span>📍 {locationLine}</span>
+              {hotel.mapUrl && (
+                <a href={hotel.mapUrl} target="_blank" rel="noreferrer" className="underline text-white ml-1">
+                  Map ↗
+                </a>
+              )}
+            </p>
+          )}
         </div>
       </header>
 
@@ -667,6 +760,13 @@ export default function PublicDirectBookingPage() {
                         }`}
                       >
                         <div className="flex flex-col md:flex-row justify-between gap-5">
+                          {rt.imageUrl && (
+                            <img
+                              src={rt.imageUrl}
+                              alt={rt.name}
+                              className="w-full md:w-56 h-44 md:h-auto object-cover rounded-lg border border-[#dce7e1] shrink-0"
+                            />
+                          )}
                           <div className="space-y-2.5 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="text-lg font-bold text-[#18392b]">{rt.name}</h3>
@@ -773,9 +873,222 @@ export default function PublicDirectBookingPage() {
                 </div>
               )}
             </section>
+
+            {/* Boutique Hotel Photo Gallery */}
+            {hasGallery && (
+              <section id="gallery" className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold text-[#18392b]">Photo Gallery</h2>
+                    <p className="text-xs text-[#18392b]/65">Click any photo to view full screen</p>
+                  </div>
+                  <span className="text-xs font-mono text-[#18392b]/60">{gallery.length} photos</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {gallery.map((ph, idx) => (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="group relative rounded-lg overflow-hidden border border-[#dce7e1] text-left focus:outline-none"
+                    >
+                      <img
+                        src={ph.url}
+                        alt={ph.caption || hotel.name}
+                        className="w-full h-36 sm:h-40 object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {ph.caption && (
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2.5 py-1.5 text-[11px] text-white truncate">
+                          {ph.caption}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* About the Property & Amenities */}
+            {(hotel.about || amenities.length > 0) && (
+              <section className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
+                <h2 className="text-xl font-bold text-[#18392b]">About {hotel.name}</h2>
+                {hotel.about && (
+                  <p className="text-sm sm:text-base text-[#18392b]/80 leading-relaxed whitespace-pre-line">
+                    {hotel.about}
+                  </p>
+                )}
+                {amenities.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {amenities.map((am) => (
+                      <span
+                        key={am}
+                        className="rounded-full border border-[#c9ddd2] bg-[#f3f9f5] px-3 py-1 text-xs font-medium text-[#18392b]"
+                      >
+                        ✓ {am}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Guest Reviews Showcase */}
+            {hasReviews && (
+              <section id="reviews" className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xl font-bold text-[#18392b]">Guest Reviews</h2>
+                      {hotel.avgRating && (
+                        <span className="rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-xs font-bold">
+                          ★ {hotel.avgRating.toFixed(1)} / 5.0
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#18392b]/65">Verified guest feedback from recent stays</p>
+                  </div>
+                  {hotel.googleReviewUrl && (
+                    <a
+                      href={hotel.googleReviewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-[#c7d7ce] px-3.5 py-1.5 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
+                    >
+                      Read More on Google ↗
+                    </a>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {reviews.map((rev) => (
+                    <article
+                      key={rev.id}
+                      className="rounded-lg border border-[#e3ece7] bg-[#f8fbf9] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-amber-500 text-sm tracking-tight">
+                            {"★".repeat(rev.rating)}
+                            {"☆".repeat(Math.max(0, 5 - rev.rating))}
+                          </span>
+                          <span className="text-[11px] font-medium text-[#18392b]/55">{rev.source}</span>
+                        </div>
+                        <p className="text-sm text-[#18392b]/85 leading-relaxed">
+                          &ldquo;{rev.quote}&rdquo;
+                        </p>
+                      </div>
+                      <div className="text-xs text-[#18392b]/70 border-t border-[#e3ece7] pt-2">
+                        <strong className="text-[#18392b]">{rev.guestName}</strong>
+                        {rev.country ? ` · ${rev.country}` : ""}
+                        {rev.date ? ` · ${rev.date}` : ""}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Direct Contact, Map & 1-Tap WhatsApp Concierge */}
+            {(hotel.whatsappPhone || hotel.contactEmail || hotel.mapUrl || hotel.instagram) && (
+              <section
+                id="contact"
+                className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <h2 className="text-lg font-bold text-[#18392b]">Questions Before You Book?</h2>
+                  <p className="text-sm text-[#18392b]/75">
+                    Message {hotel.name} directly for airport pickups, honeymoon setups, or group stays.
+                  </p>
+                  {hotel.contactEmail && (
+                    <p className="text-xs font-mono text-[#18392b]/70">{hotel.contactEmail}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {hotel.whatsappPhone && (
+                    <a
+                      href={buildWhatsAppUrl(
+                        hotel.whatsappPhone,
+                        `Hello ${hotel.name}, I saw your direct booking website and would like to ask about availability.`
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg text-white px-4 py-2 text-xs font-semibold hover:opacity-95"
+                      style={{ backgroundColor: palette.primary }}
+                    >
+                      Chat on WhatsApp ↗
+                    </a>
+                  )}
+                  {hotel.mapUrl && (
+                    <a
+                      href={hotel.mapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-[#c7d7ce] px-4 py-2 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
+                    >
+                      Directions ↗
+                    </a>
+                  )}
+                  {hotel.instagram && (
+                    <a
+                      href={hotel.instagram}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-[#c7d7ce] px-4 py-2 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
+                    >
+                      Instagram ↗
+                    </a>
+                  )}
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
+
+      {/* Full-Screen Photo Lightbox */}
+      {lightboxIndex !== null && gallery[lightboxIndex] && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="max-w-4xl w-full space-y-3 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={gallery[lightboxIndex].url}
+              alt={gallery[lightboxIndex].caption}
+              className="w-full max-h-[78vh] object-contain rounded-lg mx-auto"
+            />
+            <div className="flex items-center justify-between text-white text-sm px-2">
+              <button
+                type="button"
+                onClick={() => setLightboxIndex((lightboxIndex - 1 + gallery.length) % gallery.length)}
+                className="rounded bg-white/15 px-3 py-1.5 hover:bg-white/25"
+              >
+                ← Prev
+              </button>
+              <span className="truncate px-3">{gallery[lightboxIndex].caption}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex((lightboxIndex + 1) % gallery.length)}
+                  className="rounded bg-white/15 px-3 py-1.5 hover:bg-white/25"
+                >
+                  Next →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(null)}
+                  className="rounded bg-white/20 px-3 py-1.5 hover:bg-white/30"
+                >
+                  Close ×
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="border-t border-[#dce7e1] bg-white py-5 text-center text-xs text-[#18392b]/60 print:hidden">
         Direct booking engine powered by{" "}
