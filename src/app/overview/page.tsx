@@ -64,6 +64,20 @@ interface LiveAnalyticsOverview {
     bookings: number;
     isCurrent: boolean;
   }>;
+  otaSavings?: {
+    year: number;
+    otaCommissionPct: number;
+    ytdDirectBookings: number;
+    ytdDirectRevenue: number;
+    ytdCommissionSaved: number;
+    ytdOtaRevenue: number;
+    ytdOtaCommissionPaidEst: number;
+    ytdDirectSharePct: number;
+    periodDirectBookings: number;
+    periodDirectRevenue: number;
+    periodCommissionSaved: number;
+    propertySlug: string;
+  };
 }
 
 function statusBadge(status: string) {
@@ -87,12 +101,17 @@ function fmtCompact(curr: string, val: number): string {
   return `${curr} ${val.toFixed(0)}`;
 }
 
+function fmtMoney(curr: string, val: number): string {
+  return `${curr} ${Math.round(val).toLocaleString()}`;
+}
+
 export default function OverviewPage() {
   const { selectedProperty, globalSearch } = useAppContext();
   const { status: authStatus, user, properties, activeProperty, selectProperty, hasPermission } = useBackend();
   const [chartRange, setChartRange] = useState<ChartRange>("7d");
   const [summary, setSummary] = useState<LiveAnalyticsOverview | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
+  const [copiedBookingLink, setCopiedBookingLink] = useState(false);
 
   const { data: allReservations, reload: reloadRes } = useServiceData<LiveReservationRow[]>("/reservations", []);
   const { data: allRooms, reload: reloadRooms } = useServiceData<LiveRoomRow[]>("/rooms", []);
@@ -193,6 +212,59 @@ export default function OverviewPage() {
     return Math.round((direct / activeReservations.length) * 1000) / 10;
   }, [summary, activeReservations]);
 
+  const otaSavings = useMemo(() => {
+    if (summary?.otaSavings) return summary.otaSavings;
+    const otaPct = activeProperty?.otaCommissionPct ?? 18;
+    const isOta = (ch: string) => {
+      const lower = (ch || "direct").toLowerCase();
+      return (
+        lower.includes("booking.com") ||
+        lower.includes("airbnb") ||
+        lower.includes("expedia") ||
+        lower.includes("agoda") ||
+        lower.includes("vrbo") ||
+        lower.includes("trip.com") ||
+        lower.includes("hotels.com") ||
+        lower.includes("ota")
+      );
+    };
+    const directRows = activeReservations.filter((r) => !isOta(r.channel));
+    const otaRows = activeReservations.filter((r) => isOta(r.channel));
+    const rowAmt = (r: LiveReservationRow) =>
+      Number(r.totalAmount || 0) > 0
+        ? Number(r.totalAmount)
+        : Number(r.nightlyRate || 0) * Number(r.nights || 1) + Number(r.taxAmount || 0);
+    const directRev = directRows.reduce((acc, r) => acc + rowAmt(r), 0);
+    const otaRev = otaRows.reduce((acc, r) => acc + rowAmt(r), 0);
+    const totalRev = directRev + otaRev;
+    return {
+      year: new Date().getFullYear(),
+      otaCommissionPct: otaPct,
+      ytdDirectBookings: directRows.length,
+      ytdDirectRevenue: Math.round(directRev * 100) / 100,
+      ytdCommissionSaved: Math.round(directRev * (otaPct / 100) * 100) / 100,
+      ytdOtaRevenue: Math.round(otaRev * 100) / 100,
+      ytdOtaCommissionPaidEst: Math.round(otaRev * (otaPct / 100) * 100) / 100,
+      ytdDirectSharePct: totalRev > 0 ? Math.round((directRev / totalRev) * 1000) / 10 : 0,
+      periodDirectBookings: directRows.length,
+      periodDirectRevenue: Math.round(directRev * 100) / 100,
+      periodCommissionSaved: Math.round(directRev * (otaPct / 100) * 100) / 100,
+      propertySlug: activeProperty?.slug || selectedProperty.slug || selectedProperty.id,
+    };
+  }, [summary, activeReservations, activeProperty, selectedProperty]);
+
+  const handleCopyBookingUrl = async () => {
+    const slug = otaSavings.propertySlug;
+    if (!slug || typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/book/${slug}`);
+      setCopiedBookingLink(true);
+      setTimeout(() => setCopiedBookingLink(false), 2200);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
   const arrivalsToday = summary?.operations.arrivalsToday ?? 0;
   const departuresToday = summary?.operations.departuresToday ?? 0;
   const pendingCheckIns =
@@ -261,6 +333,103 @@ export default function OverviewPage() {
           </Link>
         </div>
       </div>
+
+      {/* Direct Booking OTA Commission Savings Counter — Live ROI Hero */}
+      <section
+        aria-label="Direct booking OTA commission savings"
+        className="rounded-lg bg-gradient-to-r from-[#0F5132] via-[#066839] to-[#1B7D4F] text-white p-5 sm:p-6 shadow-sm border border-[#1B7D4F]/40"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 font-label text-[11px] tracking-wide uppercase">
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  savings
+                </span>
+                <span>0% Direct Booking ROI · {otaSavings.year}</span>
+              </span>
+              <span className="rounded-full bg-black/20 px-2.5 py-0.5 font-mono text-[11px] text-white/90">
+                {otaSavings.ytdDirectBookings} direct booking{otaSavings.ytdDirectBookings === 1 ? "" : "s"} ·{" "}
+                {otaSavings.ytdDirectSharePct.toFixed(0)}% direct share
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="font-display text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">
+                {fmtMoney(currency, otaSavings.ytdCommissionSaved)}
+              </p>
+              <p className="font-body text-sm sm:text-base text-white/90">
+                saved in OTA commission this year
+              </p>
+            </div>
+
+            <p className="font-body text-xs sm:text-sm text-white/80">
+              {otaSavings.ytdCommissionSaved > 0 ? (
+                <>
+                  Calculated from{" "}
+                  <strong className="text-white font-semibold tabular-nums">
+                    {fmtMoney(currency, otaSavings.ytdDirectRevenue)}
+                  </strong>{" "}
+                  in commission-free direct stays at your{" "}
+                  <Link href="/settings" className="underline underline-offset-2 text-white hover:text-white/90">
+                    {otaSavings.otaCommissionPct}% avg OTA fee
+                  </Link>
+                  {otaSavings.periodCommissionSaved > 0 && (
+                    <>
+                      {" "}
+                      · Last {chartRange}:{" "}
+                      <strong className="text-white font-semibold tabular-nums">
+                        {fmtMoney(currency, otaSavings.periodCommissionSaved)}
+                      </strong>{" "}
+                      saved
+                    </>
+                  )}
+                  {otaSavings.ytdOtaCommissionPaidEst > 0 && (
+                    <>
+                      {" "}
+                      · Est. OTA fees paid:{" "}
+                      <span className="tabular-nums text-white/90">
+                        {fmtMoney(currency, otaSavings.ytdOtaCommissionPaidEst)}
+                      </span>
+                    </>
+                  )}
+                  .
+                </>
+              ) : (
+                <>
+                  Share your 0% commission booking link on WhatsApp, Instagram &amp; Google to keep{" "}
+                  <Link href="/settings" className="underline underline-offset-2 text-white font-semibold">
+                    {otaSavings.otaCommissionPct}%
+                  </Link>{" "}
+                  more revenue on every direct stay.
+                </>
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyBookingUrl}
+              className="inline-flex items-center gap-1.5 rounded bg-white text-[#066839] px-3.5 py-2 font-label text-label-sm font-semibold hover:bg-white/95 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {copiedBookingLink ? "check" : "content_copy"}
+              </span>
+              <span>{copiedBookingLink ? "Link Copied ✓" : "Copy 0% Booking Link"}</span>
+            </button>
+            {otaSavings.propertySlug && (
+              <Link
+                href={`/book/${otaSavings.propertySlug}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 rounded border border-white/35 bg-white/10 text-white px-3.5 py-2 font-label text-label-sm hover:bg-white/20 transition-colors"
+              >
+                <span>Open Storefront ↗</span>
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Primary KPI Grid — 100% Live PostgreSQL Data */}
       <section aria-label="Key property metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">

@@ -70,6 +70,7 @@ export interface LiveProperty {
   autoAssignHk: boolean;
   bookingEnabled: boolean;
   onboardingCompleted: boolean;
+  otaCommissionPct?: number;
 }
 
 let inMemoryAccessToken: string | null = null;

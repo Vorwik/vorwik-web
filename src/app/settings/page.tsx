@@ -24,6 +24,7 @@ export default function SettingsPage() {
   const [autoAssignHk, setAutoAssignHk] = useState(true);
   const [channelSync, setChannelSync] = useState(true);
   const [bookingEnabled, setBookingEnabled] = useState(true);
+  const [otaCommissionPct, setOtaCommissionPct] = useState("18");
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -45,6 +46,7 @@ export default function SettingsPage() {
     setAutoAssignHk(Boolean(activeProperty.autoAssignHk));
     setChannelSync(Boolean(activeProperty.channelSync));
     setBookingEnabled(activeProperty.bookingEnabled !== false);
+    setOtaCommissionPct(String(activeProperty.otaCommissionPct ?? 18));
   }, [activeProperty]);
 
   const slug = activeProperty?.slug || activeProperty?.id || selectedProperty.id;
@@ -87,6 +89,7 @@ export default function SettingsPage() {
           channelSync,
           autoAssignHk,
           bookingEnabled,
+          otaCommissionPct: Math.min(45, Math.max(0, Number(otaCommissionPct) || 18)),
         }),
       });
       await reloadProperties();
@@ -278,6 +281,28 @@ export default function SettingsPage() {
                 value={serviceChargePct}
                 onChange={(e) => setServiceChargePct(e.target.value)}
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+              />
+            </label>
+          </div>
+
+          <div className="pt-2 border-t border-light-outline-variant">
+            <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="font-label text-label-sm text-light-on-surface">
+                  Average OTA Commission Rate (%)
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Used to calculate your live Direct Booking OTA Savings counter on Overview (Booking.com / Agoda avg: 15–20%).
+                </p>
+              </div>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="45"
+                value={otaCommissionPct}
+                onChange={(e) => setOtaCommissionPct(e.target.value)}
+                className="w-28 shrink-0 rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               />
             </label>
           </div>
