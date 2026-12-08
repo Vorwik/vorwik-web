@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import QRCode from "qrcode";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
@@ -280,6 +281,51 @@ export default function RoomsPage() {
     }
   };
 
+  const handlePrintRoomQrCards = async () => {
+    if (rooms.length === 0) return;
+    const slug = selectedProperty.slug || selectedProperty.id;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://vorwik.com";
+    const cardsHtml: string[] = [];
+    for (const rm of rooms) {
+      const url = `${origin}/room/${encodeURIComponent(slug)}/${encodeURIComponent(rm.number)}`;
+      const svg = await QRCode.toString(url, { type: "svg", margin: 1, width: 170 });
+      cardsHtml.push(`
+        <div class="card">
+          <div class="hotel">${selectedProperty.name}</div>
+          <div class="room">${rm.number} · ${rm.type}</div>
+          <div class="qr">${svg}</div>
+          <div class="cta">Scan for In-Room Digital Concierge</div>
+          <div class="sub">Late Checkout · Breakfast · Transfers · Extra Towels · Housekeeping</div>
+        </div>
+      `);
+    }
+    const win = window.open("", "_blank", "width=900,height=900");
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>Room QR Tent Cards — ${selectedProperty.name}</title>
+          <style>
+            body { font-family: Inter, Arial, sans-serif; margin: 24px; color: #18392B; }
+            .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+            .card { border: 2px solid #066839; border-radius: 12px; padding: 20px; text-align: center; page-break-inside: avoid; }
+            .hotel { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #066839; font-weight: 700; }
+            .room { font-size: 20px; font-weight: 800; margin: 4px 0 12px; }
+            .qr { display: inline-block; padding: 8px; background: #fff; border: 1px solid #d8e3dd; border-radius: 8px; }
+            .cta { font-size: 14px; font-weight: 700; margin-top: 10px; color: #0F5132; }
+            .sub { font-size: 11px; color: #4c5852; margin-top: 4px; }
+            @media print { body { margin: 8px; } }
+          </style>
+        </head>
+        <body>
+          <div class="grid">${cardsHtml.join("")}</div>
+          <script>window.onload = function(){ window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -293,6 +339,15 @@ export default function RoomsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {rooms.length > 0 && (
+            <button
+              type="button"
+              onClick={handlePrintRoomQrCards}
+              className="rounded border border-light-primary text-light-primary bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-primary-container/30"
+            >
+              Print Room QR Cards
+            </button>
+          )}
           {canManage && (
             <>
               <button

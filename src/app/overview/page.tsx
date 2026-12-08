@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { EmptyRoomRescuePanel, OwnerWatchdogPanel } from "@/components/OwnerWowPanels";
 import { apiFetch } from "@/lib/api";
+import { buildOwnerDailyBriefMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
 type ChartRange = "7d" | "30d" | "90d";
 
@@ -112,6 +114,7 @@ export default function OverviewPage() {
   const [summary, setSummary] = useState<LiveAnalyticsOverview | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [copiedBookingLink, setCopiedBookingLink] = useState(false);
+  const [watchdogAlerts, setWatchdogAlerts] = useState<number | undefined>(undefined);
 
   const { data: allReservations, reload: reloadRes } = useServiceData<LiveReservationRow[]>("/reservations", []);
   const { data: allRooms, reload: reloadRooms } = useServiceData<LiveRoomRow[]>("/rooms", []);
@@ -313,6 +316,31 @@ export default function OverviewPage() {
           )}
           <button
             type="button"
+            onClick={() =>
+              openWhatsAppLink(
+                activeProperty?.ownerPhone || "",
+                buildOwnerDailyBriefMessage({
+                  propertyName: selectedProperty.name,
+                  businessDate: selectedProperty.businessDate || new Date().toISOString().slice(0, 10),
+                  currencyCode: currency,
+                  occupiedRooms: liveRooms.occupied,
+                  totalRooms: liveRooms.total,
+                  occupancyPct: occPct,
+                  todayRevenue,
+                  arrivalsToday,
+                  departuresToday,
+                  oooRooms: liveRooms.ooo,
+                  ytdOtaSaved: otaSavings.ytdCommissionSaved,
+                  watchdogAlerts,
+                })
+              )
+            }
+            className="rounded border border-light-primary text-light-primary bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-primary-container/30"
+          >
+            WhatsApp Brief
+          </button>
+          <button
+            type="button"
             onClick={() => {
               loadSummary();
               reloadRes();
@@ -430,6 +458,10 @@ export default function OverviewPage() {
           </div>
         </div>
       </section>
+
+      {/* Owner Anti-Theft Watchdog & Empty-Room Rescue Engine */}
+      <OwnerWatchdogPanel onCountLoaded={setWatchdogAlerts} />
+      <EmptyRoomRescuePanel />
 
       {/* Primary KPI Grid — 100% Live PostgreSQL Data */}
       <section aria-label="Key property metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">

@@ -3,8 +3,14 @@
 import React, { useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { ConciergePanel } from "@/components/ConciergePanel";
 import { Modal } from "@/components/Modal";
-import { apiFetch } from "@/lib/api";
+import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
+import {
+  buildCheckoutReviewMessage,
+  buildPreCheckinMessage,
+  openWhatsAppLink,
+} from "@/lib/whatsapp";
 
 type QueueTab = "arrivals" | "departures" | "in-house";
 
@@ -26,6 +32,10 @@ interface LiveFrontDeskItem {
   guestIdNumber?: string;
   guestNationality?: string;
   guestAddress?: string;
+  checkinToken?: string;
+  preCheckinCompleted?: boolean;
+  guestEta?: string;
+  vehiclePlate?: string;
   vipFlag?: boolean;
   doNotRent?: boolean;
   dnrReason?: string;
@@ -51,7 +61,7 @@ function readinessBadge(readiness: string) {
 
 export default function FrontDeskPage() {
   const { globalSearch, selectedProperty } = useAppContext();
-  const { hasPermission } = useBackend();
+  const { hasPermission, activeProperty } = useBackend();
   const canOverrideDirty = hasPermission("frontdesk:override_dirty");
   const currency = selectedProperty.currencyCode || "USD";
 
@@ -268,6 +278,78 @@ export default function FrontDeskPage() {
     }
   };
 
+  const ensureTokenForItem = async (item: LiveFrontDeskItem): Promise<string> => {
+    if (item.checkinToken) return item.checkinToken;
+    const res = await apiFetch<{ checkinToken: string }>(`/reservations/${item.id}/checkin-link`, {
+      method: "POST",
+    });
+    return res.checkinToken;
+  };
+
+  const handleWhatsAppPreCheckin = async (item: LiveFrontDeskItem) => {
+    try {
+      const tok = await ensureTokenForItem(item);
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://vorwik.com";
+      openWhatsAppLink(
+        item.phone,
+        buildPreCheckinMessage({
+          propertyName: selectedProperty.name,
+          guestName: item.guestName,
+          checkInDate: item.checkInDate || selectedProperty.businessDate || "soon",
+          checkinUrl: `${origin}/checkin/${tok}`,
+          mapUrl: activeProperty?.mapUrl || "",
+        })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not generate check-in link");
+    }
+  };
+
+  const handleWhatsAppReview = async (item: LiveFrontDeskItem) => {
+    try {
+      const tok = await ensureTokenForItem(item);
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://vorwik.com";
+      openWhatsAppLink(
+        item.phone,
+        buildCheckoutReviewMessage({
+          propertyName: selectedProperty.name,
+          guestName: item.guestName,
+          stayUrl: `${origin}/stay/${tok}`,
+          googleReviewUrl: activeProperty?.googleReviewUrl || "",
+          returningPromoCode: activeProperty?.returningPromoCode || "",
+          propertySlug: activeProperty?.slug || selectedProperty.slug,
+        })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open review link");
+    }
+  };
+
+  const handleDownloadGuestRegister = async () => {
+    try {
+      const token = getAccessToken();
+      const qs = activeProperty?.uuid ? `?property_id=${encodeURIComponent(activeProperty.uuid)}` : "";
+      const res = await fetch(`${API_BASE_URL}/exports/guest-register.csv${qs}`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(activeProperty?.uuid ? { "X-Property-ID": activeProperty.uuid } : {}),
+        },
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to export legal guest register");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${selectedProperty.slug || "hotel"}-legal-guest-register.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice("Downloaded daily Legal Guest Register CSV (Tourist Police / SLTDA ready).");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    }
+  };
+
   const isTargetDirty =
     checkInTarget && checkInTarget.readiness !== "Inspected" && checkInTarget.readiness !== "Clean";
 
@@ -282,16 +364,25 @@ export default function FrontDeskPage() {
             Legal ID/Passport check-in, dirty-room readiness gate, DNR alerts, and auto-housekeeping check-outs.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setWalkInRoom(rooms.find((r) => r.occupancy === "Available")?.number ?? rooms[0]?.number ?? "");
-            setWalkInOpen(true);
-          }}
-          className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md self-start"
-        >
-          + Walk-In Check-In
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={handleDownloadGuestRegister}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+          >
+            Legal Guest Register (CSV)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setWalkInRoom(rooms.find((r) => r.occupancy === "Available")?.number ?? rooms[0]?.number ?? "");
+              setWalkInOpen(true);
+            }}
+            className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+          >
+            + Walk-In Check-In
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -374,6 +465,11 @@ export default function FrontDeskPage() {
                       VIP
                     </span>
                   )}
+                  {item.preCheckinCompleted && (
+                    <span className="rounded-full bg-success-container text-on-success-container px-2 py-0.5 font-label text-[11px]">
+                      Pre-Checked In ✓
+                    </span>
+                  )}
                   {item.doNotRent && (
                     <span className="rounded-full bg-light-error-container text-light-on-error-container px-2 py-0.5 font-label text-[11px]">
                       DNR ALERT
@@ -404,16 +500,32 @@ export default function FrontDeskPage() {
                   </button>
                 )}
                 {item.queue === "arrivals" && (
-                  <button
-                    type="button"
-                    onClick={() => openCheckInModal(item)}
-                    className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
-                  >
-                    Check In &amp; Capture ID
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleWhatsAppPreCheckin(item)}
+                      className="rounded border border-light-primary text-light-primary px-3 py-1.5 font-label text-label-sm hover:bg-light-primary-container/30"
+                    >
+                      WhatsApp Check-In Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCheckInModal(item)}
+                      className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
+                    >
+                      Check In &amp; Capture ID
+                    </button>
+                  </>
                 )}
                 {(item.queue === "in-house" || item.queue === "departures") && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => handleWhatsAppReview(item)}
+                      className="rounded border border-light-primary text-light-primary px-3 py-1.5 font-label text-label-sm hover:bg-light-primary-container/30"
+                    >
+                      WhatsApp Receipt &amp; Review
+                    </button>
                     <button
                       type="button"
                       onClick={() => handlePrintRegCard(item)}
@@ -453,6 +565,9 @@ export default function FrontDeskPage() {
           ))
         )}
       </div>
+
+      {/* Sprint D: Live In-Room QR Concierge & Upsell Queue */}
+      <ConciergePanel />
 
       {/* Commercial Legal Check-In Modal */}
       {checkInTarget && (

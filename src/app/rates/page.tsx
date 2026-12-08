@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { HolidayPricingRadarPanel } from "@/components/OwnerWowPanels";
 import { apiFetch } from "@/lib/api";
 
 interface RoomTypeItem {
@@ -192,6 +193,8 @@ export default function RatesAndPromosPage() {
           {error}
         </div>
       )}
+
+      <HolidayPricingRadarPanel onRateCreated={reloadPlans} />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Rate Plans */}

@@ -116,7 +116,10 @@ export default function PublicDirectBookingPage() {
   const [checkOut, setCheckOut] = useState(() => isoDateOffset(3));
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
-  const [promoCode, setPromoCode] = useState("");
+  const [promoCode, setPromoCode] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return (new URLSearchParams(window.location.search).get("promo") || "").trim().toUpperCase();
+  });
 
   const [avail, setAvail] = useState<AvailabilityResponse | null>(null);
   const [searching, setSearching] = useState(false);

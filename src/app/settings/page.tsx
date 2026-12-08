@@ -25,6 +25,10 @@ export default function SettingsPage() {
   const [channelSync, setChannelSync] = useState(true);
   const [bookingEnabled, setBookingEnabled] = useState(true);
   const [otaCommissionPct, setOtaCommissionPct] = useState("18");
+  const [ownerPhone, setOwnerPhone] = useState("");
+  const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [mapUrl, setMapUrl] = useState("");
+  const [returningPromoCode, setReturningPromoCode] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,6 +51,10 @@ export default function SettingsPage() {
     setChannelSync(Boolean(activeProperty.channelSync));
     setBookingEnabled(activeProperty.bookingEnabled !== false);
     setOtaCommissionPct(String(activeProperty.otaCommissionPct ?? 18));
+    setOwnerPhone(activeProperty.ownerPhone || "");
+    setGoogleReviewUrl(activeProperty.googleReviewUrl || "");
+    setMapUrl(activeProperty.mapUrl || "");
+    setReturningPromoCode(activeProperty.returningPromoCode || "");
   }, [activeProperty]);
 
   const slug = activeProperty?.slug || activeProperty?.id || selectedProperty.id;
@@ -90,6 +98,10 @@ export default function SettingsPage() {
           autoAssignHk,
           bookingEnabled,
           otaCommissionPct: Math.min(45, Math.max(0, Number(otaCommissionPct) || 18)),
+          ownerPhone: ownerPhone.trim(),
+          googleReviewUrl: googleReviewUrl.trim(),
+          mapUrl: mapUrl.trim(),
+          returningPromoCode: returningPromoCode.trim().toUpperCase(),
         }),
       });
       await reloadProperties();
@@ -305,6 +317,57 @@ export default function SettingsPage() {
                 className="w-28 shrink-0 rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               />
             </label>
+          </div>
+
+          <div className="pt-3 border-t border-light-outline-variant space-y-3">
+            <div>
+              <h3 className="font-label text-label-md text-light-on-surface">
+                Guest WhatsApp, Google Reviews &amp; Directions
+              </h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Powers 1-tap Owner Daily Briefs, Google Review Booster, and WhatsApp confirmations (zero API approvals required)
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Owner WhatsApp Number</span>
+                <input
+                  placeholder="e.g. +94771234567"
+                  value={ownerPhone}
+                  onChange={(e) => setOwnerPhone(e.target.value)}
+                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Returning Guest Promo Code</span>
+                <input
+                  placeholder="e.g. WELCOMEBACK10"
+                  value={returningPromoCode}
+                  onChange={(e) => setReturningPromoCode(e.target.value.toUpperCase())}
+                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+                />
+              </label>
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Google Review Link</span>
+                <input
+                  type="url"
+                  placeholder="https://g.page/r/.../review"
+                  value={googleReviewUrl}
+                  onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+                />
+              </label>
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Google Maps Directions Link</span>
+                <input
+                  type="url"
+                  placeholder="https://maps.google.com/?q=..."
+                  value={mapUrl}
+                  onChange={(e) => setMapUrl(e.target.value)}
+                  className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+                />
+              </label>
+            </div>
           </div>
         </section>
 

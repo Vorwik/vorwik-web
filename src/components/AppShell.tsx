@@ -219,7 +219,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [newPropError, setNewPropError] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState("");
 
-  const isStandalone = STANDALONE_ROUTES.has(pathname) || pathname.startsWith("/book/");
+  const isStandalone =
+    STANDALONE_ROUTES.has(pathname) ||
+    pathname.startsWith("/book/") ||
+    pathname.startsWith("/checkin/") ||
+    pathname.startsWith("/stay/") ||
+    pathname.startsWith("/room/");
 
   // Strict Production Auth Guard on all PMS routes
   useEffect(() => {

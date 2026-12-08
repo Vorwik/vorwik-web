@@ -71,6 +71,10 @@ export interface LiveProperty {
   bookingEnabled: boolean;
   onboardingCompleted: boolean;
   otaCommissionPct?: number;
+  ownerPhone?: string;
+  googleReviewUrl?: string;
+  mapUrl?: string;
+  returningPromoCode?: string;
 }
 
 let inMemoryAccessToken: string | null = null;

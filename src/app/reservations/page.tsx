@@ -4,9 +4,10 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
+import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
 function paymentBadge(status: Reservation["paymentStatus"]) {
   switch (status) {
@@ -33,7 +34,8 @@ function bookingBadge(status: Reservation["bookingStatus"]) {
 }
 
 export default function ReservationsPage() {
-  const { globalSearch } = useAppContext();
+  const { globalSearch, selectedProperty } = useAppContext();
+  const { activeProperty } = useBackend();
   const {
     data: reservations,
     setData: setReservations,
@@ -431,6 +433,41 @@ export default function ReservationsPage() {
               </div>
 
               <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    let checkinUrl: string | undefined;
+                    try {
+                      const res = await apiFetch<{ checkinUrl: string }>(
+                        `/reservations/${selected.id}/checkin-link`,
+                        { method: "POST" }
+                      );
+                      checkinUrl = res.checkinUrl;
+                    } catch {
+                      // optional
+                    }
+                    const total = selected.nightlyRate * selected.nights + selected.taxAmount;
+                    openWhatsAppLink(
+                      selected.phone,
+                      buildBookingConfirmationMessage({
+                        propertyName: selectedProperty.name,
+                        guestName: selected.guestName,
+                        reservationCode: selected.id,
+                        roomType: selected.roomType,
+                        roomNumber: selected.roomNumber,
+                        checkInDate: selected.datesFull.split("–")[0]?.trim() || selected.datesShort,
+                        checkOutDate: selected.datesFull.split("–")[1]?.trim() || selected.datesShort,
+                        currencyCode: selectedProperty.currencyCode || "USD",
+                        totalAmount: total,
+                        checkinUrl,
+                        mapUrl: activeProperty?.mapUrl || "",
+                      })
+                    );
+                  }}
+                  className="w-full rounded bg-[#066839] text-white py-2 font-label text-label-md hover:opacity-90"
+                >
+                  WhatsApp Confirmation &amp; Check-In Link
+                </button>
                 <Link
                   href="/billing"
                   className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"

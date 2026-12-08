@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
+import { getPeakHolidayForDate } from "@/lib/holidayCalendar";
 
 interface TapeRoom {
   uuid: string;
@@ -410,12 +411,16 @@ export default function TapeChartPage() {
               {chart.dates.map((iso) => {
                 const { dow, day, mon, isWeekend } = formatColHeader(iso);
                 const isToday = iso === new Date().toISOString().slice(0, 10);
+                const peak = getPeakHolidayForDate(iso, activeProperty?.country, activeProperty?.currencyCode);
                 return (
                   <div
                     key={iso}
+                    title={peak ? `${peak.name} (+${peak.suggestedUpliftPct}% suggested peak)` : iso}
                     className={`px-1 py-2 text-center border-r border-light-outline-variant last:border-r-0 ${
                       isToday
                         ? "bg-light-primary-container text-light-on-primary-container"
+                        : peak
+                        ? "bg-warning-container/45 text-on-warning-container"
                         : isWeekend
                         ? "bg-light-surface-container/60"
                         : ""
@@ -425,6 +430,11 @@ export default function TapeChartPage() {
                       {dow} · {mon}
                     </div>
                     <div className="font-mono text-mono-sm font-semibold">{day}</div>
+                    {peak && (
+                      <div className="mt-0.5 rounded bg-warning-container px-1 text-[9px] font-bold truncate">
+                        {peak.tag}
+                      </div>
+                    )}
                   </div>
                 );
               })}
