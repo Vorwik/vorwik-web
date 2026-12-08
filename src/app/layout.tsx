@@ -14,10 +14,11 @@ export const metadata: Metadata = {
     "Unify reservations, front desk, housekeeping, guest folios, and multi-property analytics in one considered hotel management workspace.",
   icons: {
     icon: [
+      { url: "/favicon.png", type: "image/png", sizes: "256x256" },
       { url: "/favicon.ico", sizes: "any" },
       { url: "/vorwik-logo.png", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: "/favicon.ico",
+    shortcut: "/favicon.png",
     apple: "/apple-icon.png",
   },
 };
