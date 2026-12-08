@@ -328,10 +328,16 @@ export function EmptyRoomRescuePanel() {
   );
 }
 
-export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: () => void }) {
+export function HolidayPricingRadarPanel({
+  existingPlans = [],
+  onRateCreated,
+}: {
+  existingPlans?: Array<{ id: string; name: string; startDate: string; endDate: string }>;
+  onRateCreated?: () => void;
+}) {
   const { activeProperty, hasPermission } = useBackend();
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [applied, setApplied] = useState<Record<string, boolean>>({});
+  const [createdIds, setCreatedIds] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
   const canManage = hasPermission("rooms:manage");
@@ -340,13 +346,21 @@ export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: ()
 
   if (events.length === 0) return null;
 
+  const findExistingPlanId = (ev: PeakHolidayEvent, key: string): string | null => {
+    if (createdIds[key]) return createdIds[key];
+    const match = existingPlans.find(
+      (p) => p.startDate === ev.date && p.name.toLowerCase().includes(ev.name.toLowerCase())
+    );
+    return match ? match.id : null;
+  };
+
   const handleApplyPeak = async (ev: PeakHolidayEvent) => {
     if (!activeProperty?.uuid) return;
     const key = `${ev.date}-${ev.name}`;
     setBusyKey(key);
     setNotice(null);
     try {
-      await apiFetch("/rate-plans", {
+      const created = await apiFetch<{ id?: string }>("/rate-plans", {
         method: "POST",
         propertyId: activeProperty.uuid,
         body: JSON.stringify({
@@ -361,11 +375,33 @@ export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: ()
           priority: 25,
         }),
       });
-      setApplied((prev) => ({ ...prev, [key]: true }));
-      setNotice(`Applied +${ev.suggestedUpliftPct}% peak pricing rule for ${ev.name} (${ev.date}).`);
+      if (created?.id) {
+        setCreatedIds((prev) => ({ ...prev, [key]: created.id as string }));
+      }
+      setNotice(`Applied +${ev.suggestedUpliftPct}% peak rate surge for ${ev.name} (${ev.date}). Click Cancel Surge anytime to undo.`);
       onRateCreated?.();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not apply peak rate plan");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCancelPeak = async (ev: PeakHolidayEvent, planId: string) => {
+    const key = `${ev.date}-${ev.name}`;
+    setBusyKey(key);
+    setNotice(null);
+    try {
+      await apiFetch(`/rate-plans/${planId}`, { method: "DELETE" });
+      setCreatedIds((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setNotice(`Cancelled peak rate surge for ${ev.name} (${ev.date}).`);
+      onRateCreated?.();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not cancel peak rate plan");
     } finally {
       setBusyKey(null);
     }
@@ -383,7 +419,7 @@ export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: ()
           </h2>
         </div>
         <p className="font-body text-body-sm text-light-on-surface-variant">
-          Never sell peak Poya long weekends or holiday seasons at weekday rates — apply a seasonal uplift in 1 click
+          Apply a seasonal rate surge (+%) for peak Poya &amp; holiday dates in 1 click — or cancel/remove it anytime
         </p>
       </div>
 
@@ -396,7 +432,7 @@ export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: ()
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-sm">
         {events.map((ev) => {
           const key = `${ev.date}-${ev.name}`;
-          const isDone = Boolean(applied[key]);
+          const activePlanId = findExistingPlanId(ev, key);
           return (
             <div
               key={key}
@@ -414,16 +450,26 @@ export function HolidayPricingRadarPanel({ onRateCreated }: { onRateCreated?: ()
                 </div>
                 <p className="font-label text-label-md text-light-on-surface truncate mt-1">{ev.name}</p>
               </div>
-              {canManage && (
-                <button
-                  type="button"
-                  disabled={busyKey === key || isDone}
-                  onClick={() => handleApplyPeak(ev)}
-                  className="shrink-0 rounded bg-light-primary text-light-on-primary px-2.5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-50"
-                >
-                  {isDone ? "Applied ✓" : busyKey === key ? "..." : `+${ev.suggestedUpliftPct}%`}
-                </button>
-              )}
+              {canManage &&
+                (activePlanId ? (
+                  <button
+                    type="button"
+                    disabled={busyKey === key}
+                    onClick={() => handleCancelPeak(ev, activePlanId)}
+                    className="shrink-0 rounded border border-light-error/50 bg-light-error-container/50 text-light-on-error-container px-2.5 py-1.5 font-label text-xs hover:opacity-90 disabled:opacity-50"
+                  >
+                    {busyKey === key ? "..." : "Cancel Surge"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyKey === key}
+                    onClick={() => handleApplyPeak(ev)}
+                    className="shrink-0 rounded bg-light-primary text-light-on-primary px-2.5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-50"
+                  >
+                    {busyKey === key ? "..." : `+${ev.suggestedUpliftPct}% Surge`}
+                  </button>
+                ))}
             </div>
           );
         })}

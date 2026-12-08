@@ -194,7 +194,7 @@ export default function RatesAndPromosPage() {
         </div>
       )}
 
-      <HolidayPricingRadarPanel onRateCreated={reloadPlans} />
+      <HolidayPricingRadarPanel existingPlans={ratePlans} onRateCreated={reloadPlans} />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Rate Plans */}
