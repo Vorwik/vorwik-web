@@ -95,6 +95,20 @@ export default function SignupHotelPage() {
             </p>
           </div>
 
+          <div className="rounded-lg border border-light-primary/30 bg-light-primary-container/30 px-4 py-3.5 flex items-start gap-3">
+            <span className="material-symbols-outlined text-[20px] text-light-primary shrink-0 mt-0.5" aria-hidden="true">
+              workspace_premium
+            </span>
+            <div className="space-y-0.5">
+              <p className="font-label text-label-md text-light-on-surface">
+                Includes a 14-Day Free Pro Trial — No Credit Card Required
+              </p>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Every new hotel starts with full Pro access for 14 days (Direct Booking Engine, Boutique Website Builder, OTA iCal Sync, Night Audit, Payroll &amp; P&amp;L, QR Concierge &amp; Watchdog). Your Pro trial automatically ends in 14 days and reverts to Starter limits unless you activate a plan — your hotel data is never deleted.
+              </p>
+            </div>
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="flex flex-col gap-1.5">
@@ -250,7 +264,7 @@ export default function SignupHotelPage() {
               disabled={loading}
               className="w-full rounded bg-light-primary text-light-on-primary py-3 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
             >
-              {loading ? "Creating Isolated Hotel Workspace..." : "Create Hotel & Continue to Room Setup →"}
+              {loading ? "Creating Isolated Hotel Workspace..." : "Start 14-Day Free Pro Trial & Room Setup →"}
             </button>
           </form>
         </div>

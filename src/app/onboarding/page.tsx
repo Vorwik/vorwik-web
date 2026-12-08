@@ -19,7 +19,7 @@ interface RoomTypeItem {
 
 export default function OnboardingWizardPage() {
   const router = useRouter();
-  const { status, user, activeProperty, reloadProperties } = useBackend();
+  const { status, user, activeProperty, entitlements, reloadProperties } = useBackend();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [busy, setBusy] = useState(false);
@@ -88,6 +88,18 @@ export default function OnboardingWizardPage() {
   }
 
   const currency = activeProperty.currencyCode || "USD";
+  const trialEndsDate = entitlements?.trialEndsAt
+    ? new Date(entitlements.trialEndsAt)
+    : new Date(Date.now() + 14 * 86400_000);
+  const trialDaysRemaining =
+    typeof entitlements?.trialDaysLeft === "number"
+      ? entitlements.trialDaysLeft
+      : Math.max(0, Math.ceil((trialEndsDate.getTime() - Date.now()) / 86400_000));
+  const trialEndLabel = trialEndsDate.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,6 +273,32 @@ export default function OnboardingWizardPage() {
             {generatedTotal} active rooms configured
           </span>
         </div>
+
+        {/* 14-Day Pro Trial Setup Notice */}
+        {(!entitlements || entitlements.status === "Trial") && (
+          <div className="rounded-xl border border-light-primary/35 bg-light-primary-container/30 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wide">
+                  14-Day Pro Trial Active
+                </span>
+                <span className="font-label text-label-md text-light-on-surface">
+                  {entitlements?.trialExpired
+                    ? "Your 14-day Pro trial has ended"
+                    : `Ends in ${trialDaysRemaining} day${trialDaysRemaining === 1 ? "" : "s"} (${trialEndLabel})`}
+                </span>
+              </div>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                {entitlements?.trialExpired
+                  ? "Your account is currently on Starter plan limits. Contact VORWIK Sales anytime to unlock Pro features."
+                  : "All Pro features (Boutique Hotel Website, Direct Booking, OTA Sync, Payroll & P&L, QR Concierge & Watchdog) are unlocked for 14 days. After that, your property reverts to Starter limits unless you activate a plan."}
+              </p>
+            </div>
+            <span className="font-mono text-mono-sm text-light-primary shrink-0 self-start sm:self-center">
+              {entitlements?.maxRooms ?? 50} rooms max
+            </span>
+          </div>
+        )}
 
         {/* Stepper */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

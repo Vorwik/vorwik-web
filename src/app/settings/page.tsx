@@ -9,8 +9,10 @@ import { HotelWebsiteBuilder } from "@/components/HotelWebsiteBuilder";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
-  const { selectedProperty } = useAppContext();
-  const { status: syncStatus, activeProperty, reloadProperties } = useBackend();
+  const { selectedProperty, openSalesModal } = useAppContext();
+  const { status: syncStatus, activeProperty, reloadProperties, hasFeature, entitlements } = useBackend();
+  const canHotelWebsite = hasFeature("hotel_website");
+  const canDirectBooking = hasFeature("direct_booking");
 
   const [legalName, setLegalName] = useState("");
   const [taxId, setTaxId] = useState("");
@@ -159,18 +161,44 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("website")}
-          className={`px-4 py-2 rounded font-label text-label-md ${
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded font-label text-label-md ${
             activeTab === "website"
               ? "bg-light-primary-container text-light-on-primary-container"
               : "text-light-on-surface-variant hover:bg-light-surface-container-low"
           }`}
         >
-          Hotel Website, Photos &amp; Reviews
+          <span>Hotel Website, Photos &amp; Reviews</span>
+          {!canHotelWebsite && (
+            <span className="material-symbols-outlined text-[15px] text-warning" aria-hidden="true">
+              lock
+            </span>
+          )}
         </button>
       </div>
 
       {activeTab === "website" ? (
-        <HotelWebsiteBuilder />
+        canHotelWebsite ? (
+          <HotelWebsiteBuilder />
+        ) : (
+          <section className="rounded-xl border border-light-primary/40 bg-light-surface-container-lowest p-8 text-center max-w-xl mx-auto my-6 space-y-4">
+            <span className="inline-block rounded-full bg-warning-container text-on-warning-container px-3 py-1 font-label text-xs">
+              Pro Feature · Current Plan: {entitlements?.packageName ?? "Starter"}
+            </span>
+            <h2 className="font-headline text-headline-md text-light-on-surface">
+              Unlock Your Boutique Hotel Website, Photo Gallery &amp; Reviews
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Publish a full editorial website for <strong>{selectedProperty.name}</strong> with custom themes, hero &amp; room photography, verified guest reviews, and a built-in 0% commission booking engine.
+            </p>
+            <button
+              type="button"
+              onClick={() => openSalesModal("Personal Boutique Hotel Website, Photo Gallery & Reviews")}
+              className="rounded bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95"
+            >
+              Talk to Sales to Upgrade →
+            </button>
+          </section>
+        )
       ) : (
         <>
 
@@ -189,37 +217,59 @@ export default function SettingsPage() {
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${
-                bookingEnabled
+                !canDirectBooking
+                  ? "bg-warning-container text-on-warning-container"
+                  : bookingEnabled
                   ? "bg-success-container text-on-success-container"
                   : "bg-warning-container text-on-warning-container"
               }`}
             >
-              {bookingEnabled ? "Live & Accepting Bookings" : "Paused"}
+              {!canDirectBooking
+                ? `Locked on ${entitlements?.packageName ?? "Starter"}`
+                : bookingEnabled
+                ? "Live & Accepting Bookings"
+                : "Paused"}
             </span>
           </div>
           <h2 className="font-headline text-title-md text-light-on-surface">
             Public Direct Booking Engine Link
           </h2>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Share this link on your hotel website, Instagram bio, WhatsApp, or Google Business Profile. Bookings appear instantly on your Tape Chart &amp; Front Desk.
+            {canDirectBooking
+              ? "Share this link on your hotel website, Instagram bio, WhatsApp, or Google Business Profile. Bookings appear instantly on your Tape Chart & Front Desk."
+              : "Accept commission-free direct bookings directly into your Tape Chart & Front Desk. Upgrade your plan to activate your live booking storefront."}
           </p>
-          <div className="pt-1 font-mono text-mono-sm text-light-primary break-all">{bookingUrl}</div>
+          {canDirectBooking && (
+            <div className="pt-1 font-mono text-mono-sm text-light-primary break-all">{bookingUrl}</div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleCopyBookingLink}
-            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
-          >
-            {copied ? "Copied Link ✓" : "Copy Booking Link"}
-          </button>
-          <Link
-            href={`/book/${slug}`}
-            target="_blank"
-            className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
-          >
-            Open Live Storefront ↗
-          </Link>
+          {canDirectBooking ? (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyBookingLink}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+              >
+                {copied ? "Copied Link ✓" : "Copy Booking Link"}
+              </button>
+              <Link
+                href={`/book/${slug}`}
+                target="_blank"
+                className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+              >
+                Open Live Storefront ↗
+              </Link>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openSalesModal("Commission-Free Direct Booking Engine")}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+            >
+              Upgrade to Enable →
+            </button>
+          )}
         </div>
       </section>
 

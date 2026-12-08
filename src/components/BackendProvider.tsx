@@ -176,12 +176,19 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   const signupHotel = useCallback(
     async (input: SignupHotelInput) => {
-      const data = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/signup-hotel", {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        entitlements?: OrgEntitlements;
+      }>("/auth/signup-hotel", {
         method: "POST",
         body: JSON.stringify(input),
       });
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
+      if (data.entitlements) {
+        setEntitlements(data.entitlements);
+      }
       setStatus("live");
       await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
 import { getUpcomingPeakHolidays, type PeakHolidayEvent } from "@/lib/holidayCalendar";
@@ -52,7 +53,8 @@ export function OwnerWatchdogPanel({
 }: {
   onCountLoaded?: (count: number) => void;
 }) {
-  const { status: authStatus, activeProperty, hasPermission, hasFeature } = useBackend();
+  const { openSalesModal } = useAppContext();
+  const { status: authStatus, activeProperty, hasPermission, hasFeature, entitlements } = useBackend();
   const [data, setData] = useState<WatchdogResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -81,7 +83,36 @@ export function OwnerWatchdogPanel({
     load();
   }, [load]);
 
-  if (!canAudit || !enabled) return null;
+  if (!canAudit) return null;
+  if (!enabled) {
+    return (
+      <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">
+              lock
+            </span>
+            <h2 className="font-headline text-title-md text-light-on-surface">
+              Owner Anti-Theft &amp; Cash Leakage Watchdog
+            </h2>
+            <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-[11px]">
+              Pro Feature · Current: {entitlements?.packageName ?? "Starter"}
+            </span>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Automatically detects cash drawer shortages, voided folio charges, dirty-room check-in overrides, and unpaid checkouts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openSalesModal("Owner Anti-Theft & Cash Leakage Watchdog")}
+          className="shrink-0 rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+        >
+          Upgrade to Unlock →
+        </button>
+      </section>
+    );
+  }
 
   const isClear = !data || data.status === "clear";
   const isHigh = data?.status === "alert";
@@ -172,7 +203,8 @@ export function OwnerWatchdogPanel({
 }
 
 export function EmptyRoomRescuePanel() {
-  const { status: authStatus, activeProperty, hasPermission } = useBackend();
+  const { openSalesModal } = useAppContext();
+  const { status: authStatus, activeProperty, hasPermission, hasFeature, entitlements } = useBackend();
   const [data, setData] = useState<RescueResponse | null>(null);
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [launched, setLaunched] = useState<Record<string, boolean>>({});
@@ -180,10 +212,11 @@ export function EmptyRoomRescuePanel() {
 
   const canAnalytics = hasPermission("analytics:read");
   const canManageRooms = hasPermission("rooms:manage");
+  const rescueEnabled = hasFeature("rate_plans_promos");
   const propUuid = activeProperty?.uuid;
 
   const load = useCallback(async () => {
-    if (authStatus !== "live" || !propUuid || !canAnalytics) {
+    if (authStatus !== "live" || !propUuid || !canAnalytics || !rescueEnabled) {
       setData(null);
       return;
     }
@@ -195,13 +228,43 @@ export function EmptyRoomRescuePanel() {
     } catch {
       setData(null);
     }
-  }, [authStatus, propUuid, canAnalytics]);
+  }, [authStatus, propUuid, canAnalytics, rescueEnabled]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (!canAnalytics || !data || data.opportunities.length === 0) return null;
+  if (!canAnalytics) return null;
+  if (!rescueEnabled) {
+    return (
+      <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">
+              lock
+            </span>
+            <h2 className="font-headline text-title-md text-light-on-surface">
+              Empty-Room Rescue Radar &amp; 1-Click Flash Promos
+            </h2>
+            <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-[11px]">
+              Pro Feature · Current: {entitlements?.packageName ?? "Starter"}
+            </span>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Scans the next 14 days for weak occupancy gaps and launches 1-click WhatsApp flash promo codes to fill unsold rooms.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openSalesModal("Seasonal Rate Plans & Empty-Room Rescue")}
+          className="shrink-0 rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+        >
+          Upgrade to Unlock →
+        </button>
+      </section>
+    );
+  }
+  if (!data || data.opportunities.length === 0) return null;
 
   const handleLaunchRescue = async (opp: RescueOpportunity) => {
     if (!propUuid) return;

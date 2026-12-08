@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
 
@@ -30,7 +31,8 @@ interface ConciergeRequestRow {
 }
 
 export function ConciergePanel() {
-  const { status: authStatus, activeProperty, hasPermission, hasFeature } = useBackend();
+  const { openSalesModal } = useAppContext();
+  const { status: authStatus, activeProperty, hasPermission, hasFeature, entitlements } = useBackend();
   const propUuid = activeProperty?.uuid;
   const currency = activeProperty?.currencyCode || "USD";
   const canManageMenu = hasPermission("property:manage");
@@ -49,7 +51,7 @@ export function ConciergePanel() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (authStatus !== "live" || !propUuid) return;
+    if (authStatus !== "live" || !propUuid || !enabled) return;
     try {
       const [reqs, items] = await Promise.all([
         apiFetch<ConciergeRequestRow[]>("/concierge/requests", { propertyId: propUuid }),
@@ -66,7 +68,35 @@ export function ConciergePanel() {
     load();
   }, [load]);
 
-  if (!enabled) return null;
+  if (!enabled) {
+    return (
+      <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">
+              lock
+            </span>
+            <h2 className="font-headline text-title-md text-light-on-surface">
+              In-Room QR Digital Concierge &amp; Upsell Queue
+            </h2>
+            <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-[11px]">
+              Pro Feature · Current: {entitlements?.packageName ?? "Starter"}
+            </span>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Let guests scan a room QR tent card to order late checkout, airport transfers, or extra towels and post charges directly to Folio Window 2.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openSalesModal("In-Room QR Digital Concierge & Upsell Menu")}
+          className="shrink-0 rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+        >
+          Upgrade to Unlock →
+        </button>
+      </section>
+    );
+  }
 
   const handleAction = async (req: ConciergeRequestRow, nextStatus: string, postToFolio: boolean) => {
     setBusyId(req.id);

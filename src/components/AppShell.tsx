@@ -182,6 +182,7 @@ interface AppContextValue {
   setSelectedProperty: (property: ShellProperty) => void;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
+  openSalesModal: (featureLabel?: string) => void;
 }
 
 const AppContext = createContext<AppContextValue>({
@@ -189,6 +190,7 @@ const AppContext = createContext<AppContextValue>({
   setSelectedProperty: () => {},
   globalSearch: "",
   setGlobalSearch: () => {},
+  openSalesModal: () => {},
 });
 
 export function useAppContext() {
@@ -213,6 +215,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useBackend();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const trialDaysLeft = useMemo(() => {
+    if (!entitlements || entitlements.status !== "Trial") return null;
+    if (typeof entitlements.trialDaysLeft === "number") return entitlements.trialDaysLeft;
+    if (!entitlements.trialEndsAt) return null;
+    const ms = new Date(entitlements.trialEndsAt).getTime() - Date.now();
+    return ms > 0 ? Math.ceil(ms / 86400_000) : 0;
+  }, [entitlements]);
+
+  const trialEndsFormatted = useMemo(() => {
+    if (!entitlements?.trialEndsAt) return null;
+    try {
+      return new Date(entitlements.trialEndsAt).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+    } catch {
+      return null;
+    }
+  }, [entitlements]);
+
+  const openSalesModal = (featureLabel?: string) => {
+    setSalesLockedFeature(featureLabel);
+    setSalesModalOpen(true);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [propertyMenuOpen, setPropertyMenuOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -555,7 +583,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="px-gutter-md py-2.5 border-b border-light-outline-variant bg-light-primary-container/25 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-mono text-[11px] uppercase text-light-primary font-semibold truncate">
-                {entitlements.packageName} · {entitlements.trialExpired ? "Trial Ended" : entitlements.status}
+                {entitlements.packageName} ·{" "}
+                {entitlements.trialExpired
+                  ? "Trial Ended"
+                  : entitlements.status === "Trial" && trialDaysLeft !== null
+                  ? `Trial (${trialDaysLeft}d left)`
+                  : entitlements.status}
               </div>
               <div className="text-[11px] text-light-on-surface-variant">
                 Up to {entitlements.maxRooms} rooms
@@ -563,13 +596,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setSalesLockedFeature(undefined);
-                setSalesModalOpen(true);
-              }}
+              onClick={() => openSalesModal(undefined)}
               className="shrink-0 rounded bg-light-primary text-light-on-primary px-2 py-1 text-[11px] font-label hover:opacity-95"
             >
-              Upgrade
+              {entitlements.status === "Trial" ? "Activate" : "Upgrade"}
             </button>
           </div>
         )}
@@ -590,7 +620,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider
-      value={{ selectedProperty, setSelectedProperty, globalSearch, setGlobalSearch }}
+      value={{ selectedProperty, setSelectedProperty, globalSearch, setGlobalSearch, openSalesModal }}
     >
       <div className="min-h-screen bg-light-surface text-light-on-surface">
         {/* Desktop Sidebar */}
@@ -649,6 +679,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 Create Your Real Hotel Account →
               </Link>
+            </div>
+          )}
+
+          {!user.is_demo_sandbox && !isSuperadmin && entitlements?.status === "Trial" && (
+            <div
+              className={`border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm ${
+                entitlements.trialExpired
+                  ? "bg-warning-container/80 text-on-warning-container"
+                  : "bg-light-primary-container/45 text-light-on-surface"
+              }`}
+            >
+              <span>
+                {entitlements.trialExpired ? (
+                  <>
+                    <strong>14-Day Pro Trial Ended</strong> — Your hotel is currently on Starter plan limits. Upgrade anytime to re-enable Pro features.
+                  </>
+                ) : (
+                  <>
+                    <strong>14-Day Free Pro Trial</strong> —{" "}
+                    {trialDaysLeft !== null
+                      ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} remaining`
+                      : "Active"}
+                    {trialEndsFormatted ? ` (ends ${trialEndsFormatted})` : ""}. After your trial ends, Pro modules revert to Starter limits unless activated.
+                  </>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => openSalesModal(entitlements.trialExpired ? "Upgrade from Expired Trial" : "Activate Pro Plan")}
+                className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm hover:opacity-95"
+              >
+                {entitlements.trialExpired ? "Upgrade Plan →" : "Activate Plan →"}
+              </button>
             </div>
           )}
 

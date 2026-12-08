@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
 
@@ -28,8 +29,10 @@ interface RoomOption {
 }
 
 export function ChannelManagerPanel() {
-  const { status: syncStatus, activeProperty, hasPermission } = useBackend();
+  const { openSalesModal } = useAppContext();
+  const { status: syncStatus, activeProperty, hasPermission, hasFeature, entitlements } = useBackend();
   const canManage = hasPermission("rooms:manage");
+  const enabled = hasFeature("ota_ical_sync");
   const propUuid = activeProperty?.uuid;
 
   const [connections, setConnections] = useState<ChannelConnection[]>([]);
@@ -45,7 +48,7 @@ export function ChannelManagerPanel() {
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    if (syncStatus !== "live" || !propUuid) return;
+    if (syncStatus !== "live" || !propUuid || !enabled) return;
     try {
       const [chList, rmList] = await Promise.all([
         apiFetch<ChannelConnection[]>("/channels", { propertyId: propUuid }),
@@ -64,6 +67,36 @@ export function ChannelManagerPanel() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  if (!enabled) {
+    return (
+      <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">
+              lock
+            </span>
+            <h2 className="font-headline text-title-md text-light-on-surface">
+              Two-Way OTA iCal Channel Sync (Booking.com / Airbnb)
+            </h2>
+            <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-[11px]">
+              Pro Plan · Current: {entitlements?.packageName ?? "Starter"}
+            </span>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Prevent double-bookings automatically with two-way `.ics` calendar feeds and collision detection across Booking.com, Airbnb, Vrbo, and Expedia.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openSalesModal("Two-Way OTA iCal Channel Sync")}
+          className="shrink-0 rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+        >
+          Upgrade to Unlock →
+        </button>
+      </section>
+    );
+  }
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -24,6 +24,7 @@ export interface OrgEntitlements {
   status: "Trial" | "Active" | "Past Due" | "Suspended" | string;
   trialExpired: boolean;
   trialEndsAt: string | null;
+  trialDaysLeft?: number | null;
   currentPeriodEnd: string | null;
   monthlyPriceUsd: number;
   maxProperties: number;
