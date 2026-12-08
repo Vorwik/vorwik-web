@@ -68,9 +68,9 @@ const AMENITY_PRESETS = [
 ];
 
 const THEME_OPTIONS = [
+  { id: "terracotta", label: "Warm Terracotta (Casa Maris)", swatch: "#A1392F" },
   { id: "emerald", label: "Forest Emerald", swatch: "#066839" },
   { id: "coastal", label: "Coastal Navy", swatch: "#134074" },
-  { id: "terracotta", label: "Warm Terracotta", swatch: "#9A3B1E" },
   { id: "charcoal", label: "Luxury Charcoal", swatch: "#1F2421" },
 ];
 

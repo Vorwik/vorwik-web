@@ -53,13 +53,6 @@ interface PublicHotelProfile {
   avgRating?: number | null;
 }
 
-const THEME_PALETTES: Record<string, { primary: string; dark: string; gradient: string }> = {
-  emerald: { primary: "#066839", dark: "#0f5132", gradient: "linear-gradient(135deg, #066839 0%, #0f5132 55%, #18392b 100%)" },
-  coastal: { primary: "#134074", dark: "#0b2545", gradient: "linear-gradient(135deg, #134074 0%, #0b2545 60%, #1d3557 100%)" },
-  terracotta: { primary: "#9A3B1E", dark: "#6B2714", gradient: "linear-gradient(135deg, #9A3B1E 0%, #6B2714 60%, #3E1C14 100%)" },
-  charcoal: { primary: "#1F2421", dark: "#111412", gradient: "linear-gradient(135deg, #2B302D 0%, #1F2421 60%, #111412 100%)" },
-};
-
 interface NightlyLine {
   date: string;
   effectiveRate: number;
@@ -137,10 +130,95 @@ interface BookingReceipt {
   emailDelivery?: { sent?: boolean; mode?: string };
 }
 
+interface EditorialPalette {
+  primary: string;
+  primaryHover: string;
+  secondary: string;
+  secondaryBg: string;
+  secondaryText: string;
+  surface: string;
+  surfaceLow: string;
+  surfaceCard: string;
+  text: string;
+  textMuted: string;
+  border: string;
+  heroGrad: string;
+}
+
+const EDITORIAL_THEMES: Record<string, EditorialPalette> = {
+  terracotta: {
+    primary: "#A1392F",
+    primaryHover: "#C15045",
+    secondary: "#3D6754",
+    secondaryBg: "#BFEDD5",
+    secondaryText: "#2F5242",
+    surface: "#FFF8F7",
+    surfaceLow: "#FFF0EE",
+    surfaceCard: "#FFFFFF",
+    text: "#241917",
+    textMuted: "#57423F",
+    border: "#DEC0BC",
+    heroGrad: "linear-gradient(135deg, #A1392F 0%, #6D261F 60%, #241917 100%)",
+  },
+  emerald: {
+    primary: "#066839",
+    primaryHover: "#0F5132",
+    secondary: "#1B7D4F",
+    secondaryBg: "#D8F3E4",
+    secondaryText: "#0F5132",
+    surface: "#F8FBF9",
+    surfaceLow: "#EEF6F1",
+    surfaceCard: "#FFFFFF",
+    text: "#182921",
+    textMuted: "#475E53",
+    border: "#CFE0D5",
+    heroGrad: "linear-gradient(135deg, #066839 0%, #0F5132 55%, #18392B 100%)",
+  },
+  coastal: {
+    primary: "#134074",
+    primaryHover: "#1D5696",
+    secondary: "#2E6F64",
+    secondaryBg: "#D4EFE9",
+    secondaryText: "#1E4F47",
+    surface: "#F7FAFD",
+    surfaceLow: "#EDF3FA",
+    surfaceCard: "#FFFFFF",
+    text: "#132234",
+    textMuted: "#47596E",
+    border: "#C9D7E6",
+    heroGrad: "linear-gradient(135deg, #134074 0%, #0B2545 60%, #1B3A5C 100%)",
+  },
+  charcoal: {
+    primary: "#1F2421",
+    primaryHover: "#363D39",
+    secondary: "#3D6754",
+    secondaryBg: "#DCEEE5",
+    secondaryText: "#264738",
+    surface: "#FAF9F6",
+    surfaceLow: "#F2F0EB",
+    surfaceCard: "#FFFFFF",
+    text: "#1C1B19",
+    textMuted: "#575550",
+    border: "#D8D5CD",
+    heroGrad: "linear-gradient(135deg, #2D322F 0%, #1F2421 60%, #111412 100%)",
+  },
+};
+
 function isoDateOffset(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function formatShortDate(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatMoney(curr: string, n: number): string {
+  return `${curr} ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export default function PublicDirectBookingPage() {
@@ -166,8 +244,8 @@ export default function PublicDirectBookingPage() {
   const [expandedRateId, setExpandedRateId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Checkout state
-  const [selectedRoom, setSelectedRoom] = useState<AvailableRoomType | null>(null);
+  // Selected room + live checkout form in right sticky column
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -192,17 +270,25 @@ export default function PublicDirectBookingPage() {
           children: String(ch),
         });
         if (promo.trim()) qs.set("promo_code", promo.trim().toUpperCase());
-
         const res = await fetch(
           `${API_BASE_URL}/public/hotels/${encodeURIComponent(slug)}/availability?${qs.toString()}`
         );
-        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.detail || `Could not load availability (${res.status})`);
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Could not check availability (${res.status})`);
         }
-        setAvail(data as AvailabilityResponse);
+        const data: AvailabilityResponse = await res.json();
+        setAvail(data);
+        setSelectedRoomId((prev) => {
+          if (prev && data.roomTypes.some((r) => r.id === prev && r.availableCount > 0)) {
+            return prev;
+          }
+          const firstAvail = data.roomTypes.find((r) => r.availableCount > 0);
+          return firstAvail ? firstAvail.id : null;
+        });
+        setIdemKey(`bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
       } catch (err) {
-        setSearchError(err instanceof Error ? err.message : "Failed to check availability");
+        setSearchError(err instanceof Error ? err.message : "Failed to load availability");
       } finally {
         setSearching(false);
       }
@@ -213,22 +299,20 @@ export default function PublicDirectBookingPage() {
   useEffect(() => {
     if (!slug) return;
     let active = true;
+    setLoadingProfile(true);
+    setNotFound(false);
     (async () => {
-      setLoadingProfile(true);
-      setNotFound(false);
       try {
         const res = await fetch(`${API_BASE_URL}/public/hotels/${encodeURIComponent(slug)}`);
-        if (res.status === 404) {
+        if (!res.ok) {
           if (active) setNotFound(true);
           return;
         }
-        if (!res.ok) throw new Error("Could not load hotel");
-        const data = (await res.json()) as PublicHotelProfile;
-        if (active) {
-          setHotel(data);
-          if (data.bookingEnabled) {
-            runSearch(checkIn, checkOut, adults, children, "");
-          }
+        const profile: PublicHotelProfile = await res.json();
+        if (!active) return;
+        setHotel(profile);
+        if (profile.bookingEnabled) {
+          await runSearch(checkIn, checkOut, adults, children, promoCode);
         }
       } catch {
         if (active) setNotFound(true);
@@ -242,25 +326,31 @@ export default function PublicDirectBookingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSelectedRoom(null);
-    runSearch(checkIn, checkOut, adults, children, promoCode);
+  const selectedRoom = useMemo(() => {
+    if (!avail) return null;
+    return (
+      avail.roomTypes.find((r) => r.id === selectedRoomId && r.availableCount > 0) ||
+      avail.roomTypes.find((r) => r.availableCount > 0) ||
+      null
+    );
+  }, [avail, selectedRoomId]);
+
+  const handleSelectSuite = (rt: AvailableRoomType) => {
+    if (rt.availableCount <= 0) return;
+    setSelectedRoomId(rt.id);
+    setBookingError(null);
+    setIdemKey(`bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   };
 
-  const openCheckout = (rt: AvailableRoomType) => {
-    setSelectedRoom(rt);
-    setBookingError(null);
-    setIdemKey(
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `pub-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    );
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setReceipt(null);
+    void runSearch(checkIn, checkOut, adults, children, promoCode);
   };
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRoom || !slug) return;
+    if (!selectedRoom || !hotel) return;
     setBookingBusy(true);
     setBookingError(null);
     try {
@@ -268,7 +358,7 @@ export default function PublicDirectBookingPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": idemKey || `pub-${Date.now()}`,
+          "Idempotency-Key": idemKey || `bk-${Date.now()}`,
         },
         body: JSON.stringify({
           roomTypeId: selectedRoom.id,
@@ -283,12 +373,13 @@ export default function PublicDirectBookingPage() {
           specialRequests: specialRequests.trim(),
         }),
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || `Booking could not be completed (${res.status})`);
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Booking could not be completed (${res.status})`);
       }
-      setReceipt(data as BookingReceipt);
-      setSelectedRoom(null);
+      const confirmed: BookingReceipt = await res.json();
+      setReceipt(confirmed);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setBookingError(err instanceof Error ? err.message : "Booking failed");
     } finally {
@@ -298,10 +389,10 @@ export default function PublicDirectBookingPage() {
 
   if (loadingProfile) {
     return (
-      <div className="min-h-screen bg-[#f4f7f5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FFF8F7] flex items-center justify-center p-6">
         <div className="text-center space-y-2">
           <div className="h-9 w-9 mx-auto rounded-full border-2 border-[#066839] border-t-transparent animate-spin" />
-          <p className="text-sm text-[#18392b]/70">Loading live hotel availability...</p>
+          <p className="text-sm text-[#241917]/70">Loading live availability...</p>
         </div>
       </div>
     );
@@ -309,18 +400,15 @@ export default function PublicDirectBookingPage() {
 
   if (notFound || !hotel) {
     return (
-      <div className="min-h-screen bg-[#f4f7f5] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-xl border border-[#d7e2dc] bg-white p-8 text-center space-y-4 shadow-sm">
-          <div className="mx-auto h-12 w-12 rounded-full bg-[#eef6f1] flex items-center justify-center text-[#066839] font-bold text-xl">
-            ?
-          </div>
-          <h1 className="text-xl font-bold text-[#18392b]">Hotel Booking Page Not Found</h1>
-          <p className="text-sm text-[#18392b]/70">
-            We couldn&apos;t find a property with link <span className="font-mono">/book/{slug}</span>.
+      <div className="min-h-screen bg-[#FFF8F7] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-md border border-[#DEC0BC] bg-white p-8 text-center space-y-4">
+          <h1 className="text-2xl font-semibold text-[#241917]">Hotel Website Not Found</h1>
+          <p className="text-sm text-[#57423F]">
+            We couldn&apos;t find a property for <span className="font-mono">/hotel/{slug}</span>.
           </p>
           <Link
             href="/"
-            className="inline-block rounded-lg bg-[#066839] text-white px-5 py-2.5 text-sm font-medium hover:bg-[#0f5132]"
+            className="inline-block rounded bg-[#066839] text-white px-5 py-2.5 text-sm font-semibold"
           >
             Back to VORWIK
           </Link>
@@ -329,591 +417,830 @@ export default function PublicDirectBookingPage() {
     );
   }
 
+  const palette = EDITORIAL_THEMES[hotel.theme || "emerald"] || EDITORIAL_THEMES.emerald;
   const currency = hotel.currencyCode || "USD";
-  const locationLine = [hotel.address, hotel.city, hotel.country].filter(Boolean).join(" · ");
-  const palette = THEME_PALETTES[hotel.theme || "emerald"] || THEME_PALETTES.emerald;
   const gallery = hotel.gallery || [];
   const reviews = hotel.reviews || [];
   const amenities = hotel.amenities || [];
-  const hasGallery = gallery.length > 0;
-  const hasReviews = reviews.length > 0;
+  const locationUpper = [hotel.city, hotel.country].filter(Boolean).join(" · ").toUpperCase();
+  const locationLine = [hotel.address, hotel.city, hotel.country].filter(Boolean).join(" · ");
+  const dateLabel = `${formatShortDate(checkIn)} – ${formatShortDate(checkOut)}`;
+  const nightsCount = avail?.nights ?? Math.max(1, Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000));
+  const totalGuests = adults + children;
+  const featurePhoto = gallery[0]?.url || hotel.heroImage || "";
 
   return (
-    <div className="min-h-screen bg-[#f4f7f5] text-[#18392b]">
-      {/* Boutique Hotel Hero Banner (Cover Photo or Brand Gradient) */}
-      <header
-        className="relative overflow-hidden text-white"
-        style={{ background: palette.gradient }}
-      >
-        {hotel.heroImage && (
-          <>
-            <img
-              src={hotel.heroImage}
-              alt={hotel.name}
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-black/30" />
-          </>
-        )}
-        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm px-3 py-1 text-xs font-medium tracking-wide">
-                <span className="h-2 w-2 rounded-full bg-[#4ade80]" />
-                Official Direct Website · Best Rate Guaranteed
-              </span>
-              {hotel.avgRating && (
-                <a
-                  href="#reviews"
-                  className="inline-flex items-center gap-1 rounded-full bg-amber-400/95 text-black px-3 py-1 text-xs font-bold"
-                >
-                  <span>★ {hotel.avgRating.toFixed(1)}</span>
-                  <span className="font-normal">({hotel.reviewCount} review{hotel.reviewCount === 1 ? "" : "s"})</span>
-                </a>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-white/90">
-              {hasGallery && <a href="#gallery" className="hover:underline">Photos</a>}
-              <a href="#rooms" className="hover:underline">Rooms</a>
-              {hasReviews && <a href="#reviews" className="hover:underline">Reviews</a>}
-              <a href="#contact" className="hover:underline">Contact</a>
-              <span className="hidden sm:inline font-mono opacity-80">
-                In {hotel.checkInTime} · Out {hotel.checkOutTime}
-              </span>
-            </div>
-          </div>
+    <div
+      className="min-h-screen flex flex-col pb-24 scroll-smooth"
+      style={{
+        backgroundColor: palette.surface,
+        color: palette.text,
+        fontFamily: '"Quicksand", ui-sans-serif, system-ui, sans-serif',
+      }}
+    >
+      {/* Editorial Fonts (Pompiere + Quicksand + Xanh Mono) */}
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Pompiere&family=Quicksand:wght@400;500;600;700&family=Xanh+Mono&display=swap"
+      />
+      <style>{`
+        .ed-display { font-family: "Pompiere", Georgia, serif; }
+        .ed-mono { font-family: "Xanh Mono", ui-monospace, monospace; }
+      `}</style>
 
-          <h1 className="mt-6 text-3xl sm:text-5xl font-bold tracking-tight drop-shadow-sm">
-            {hotel.name}
-          </h1>
-          {hotel.tagline && (
-            <p className="mt-2 text-base sm:text-xl text-white/95 font-light max-w-2xl">
-              {hotel.tagline}
-            </p>
-          )}
-          {locationLine && (
-            <p className="mt-2 text-sm text-white/85 flex items-center gap-1.5">
-              <span>📍 {locationLine}</span>
-              {hotel.mapUrl && (
-                <a href={hotel.mapUrl} target="_blank" rel="noreferrer" className="underline text-white ml-1">
-                  Map ↗
-                </a>
-              )}
-            </p>
-          )}
+      {/* Sticky Editorial Top Header */}
+      <header
+        className="sticky top-0 z-30 border-b"
+        style={{ backgroundColor: palette.surface, borderColor: palette.border }}
+      >
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <a href="#top" className="flex items-baseline gap-2.5 min-w-0">
+            <span className="ed-display text-2xl sm:text-[30px] leading-none truncate" style={{ color: palette.text }}>
+              {hotel.name}
+            </span>
+            {hotel.city && (
+              <span className="ed-mono hidden sm:inline text-xs tracking-wider uppercase" style={{ color: palette.textMuted }}>
+                {hotel.city}
+              </span>
+            )}
+          </a>
+
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-sm font-semibold">
+            <a href="#suites" style={{ color: palette.textMuted }} className="hover:opacity-80">
+              Rooms
+            </a>
+            {gallery.length > 0 && (
+              <a href="#gallery" style={{ color: palette.textMuted }} className="hover:opacity-80">
+                Gallery
+              </a>
+            )}
+            {reviews.length > 0 && (
+              <a href="#reviews" style={{ color: palette.textMuted }} className="hover:opacity-80">
+                Reviews
+              </a>
+            )}
+            {(hotel.about || amenities.length > 0) && (
+              <a href="#about" style={{ color: palette.textMuted }} className="hover:opacity-80">
+                About
+              </a>
+            )}
+            <a href="#reserve" style={{ color: palette.textMuted }} className="hover:opacity-80">
+              Summary
+            </a>
+          </nav>
+
+          <a
+            href="#booking-engine"
+            className="inline-flex items-center justify-center px-4 sm:px-6 py-2 rounded text-sm font-bold text-white shrink-0 transition-opacity hover:opacity-90"
+            style={{ backgroundColor: palette.primary }}
+          >
+            Book stay
+          </a>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 -mt-5 pb-16 space-y-6">
-        {!hotel.bookingEnabled ? (
-          <div className="rounded-xl border border-[#d7e2dc] bg-white p-8 text-center shadow-sm space-y-2">
-            <h2 className="text-lg font-semibold text-[#18392b]">Online Reservations Temporarily Paused</h2>
-            <p className="text-sm text-[#18392b]/70">
-              {hotel.name} is not currently accepting direct online reservations. Please contact the hotel reception directly.
-            </p>
-          </div>
-        ) : receipt ? (
-          /* Instant Confirmation Receipt */
-          <section className="rounded-xl border border-[#b9dec9] bg-white p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#e3ece7] pb-5">
-              <div>
-                <span className="inline-block rounded-full bg-[#e6f5ec] text-[#066839] px-3 py-1 text-xs font-semibold">
-                  ✓ Reservation Confirmed Instantly
-                </span>
-                <h2 className="mt-2 text-2xl font-bold text-[#18392b]">
-                  See you soon, {receipt.guestName}!
-                </h2>
-                <p className="text-sm text-[#18392b]/70 mt-1">
-                  Confirmation sent to <strong>{receipt.email}</strong>
-                  {receipt.emailDelivery?.mode === "dry-run"
-                    ? " (email preview mode — save or print this receipt)"
-                    : ""}
-                </p>
-              </div>
-              <div className="rounded-lg bg-[#eef6f1] border border-[#c4dfd0] px-5 py-3 text-center">
-                <div className="text-[11px] uppercase tracking-wider text-[#0f5132] font-semibold">
-                  Confirmation Code
-                </div>
-                <div className="font-mono text-2xl font-bold text-[#066839]">
-                  {receipt.confirmationCode}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div className="rounded-lg bg-[#f8fbf9] border border-[#e3ece7] p-4 space-y-1.5">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#0f5132]">Stay Details</div>
-                <div><strong>Property:</strong> {receipt.hotelName}</div>
-                {receipt.hotelAddress && <div className="text-[#18392b]/75">{receipt.hotelAddress}</div>}
-                <div><strong>Room:</strong> {receipt.roomType} ({receipt.roomNumber})</div>
-                <div><strong>Guests:</strong> {receipt.guestsLabel}</div>
-                <div>
-                  <strong>Check-In:</strong> {receipt.checkInDate} (from {receipt.checkInTime})
-                </div>
-                <div>
-                  <strong>Check-Out:</strong> {receipt.checkOutDate} (by {receipt.checkOutTime})
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-[#f8fbf9] border border-[#e3ece7] p-4 space-y-1.5">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#0f5132]">Price Summary</div>
-                <div className="flex justify-between">
-                  <span>Room Subtotal ({receipt.nights} night{receipt.nights > 1 ? "s" : ""})</span>
-                  <span className="font-mono">{receipt.currencyCode} {receipt.roomSubtotal.toFixed(2)}</span>
-                </div>
-                {receipt.discountAmount > 0 && (
-                  <div className="flex justify-between text-[#066839]">
-                    <span>Promo ({receipt.promoApplied})</span>
-                    <span className="font-mono">-{receipt.currencyCode} {receipt.discountAmount.toFixed(2)}</span>
-                  </div>
-                )}
-                {receipt.serviceChargeAmount > 0 && (
-                  <div className="flex justify-between">
-                    <span>Service Charge</span>
-                    <span className="font-mono">{receipt.currencyCode} {receipt.serviceChargeAmount.toFixed(2)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>Taxes ({receipt.taxMode})</span>
-                  <span className="font-mono">{receipt.currencyCode} {receipt.taxAmount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between border-t border-[#d7e2dc] pt-2 mt-2 font-bold text-base text-[#066839]">
-                  <span>Total Due at Property</span>
-                  <span className="font-mono">{receipt.currencyCode} {receipt.totalAmount.toFixed(2)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-3 pt-2 print:hidden">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="rounded-lg bg-[#066839] text-white px-5 py-2.5 text-sm font-semibold hover:bg-[#0f5132]"
-              >
-                Print Confirmation Receipt
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReceipt(null);
-                  runSearch(checkIn, checkOut, adults, children, promoCode);
-                }}
-                className="rounded-lg border border-[#c7d7ce] bg-white px-5 py-2.5 text-sm font-medium hover:bg-[#f4f7f5]"
-              >
-                Book Another Room
-              </button>
-            </div>
-          </section>
-        ) : (
-          <>
-            {/* Search & Promo Form Card */}
-            <form
-              onSubmit={handleSearchSubmit}
-              className="rounded-xl border border-[#d7e2dc] bg-white p-4 sm:p-5 shadow-md grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+      <main id="top" className="flex-1">
+        {/* Story-First Framed Editorial Hero */}
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-8 pt-5 sm:pt-6 pb-6 sm:pb-8">
+          <div
+            className="relative rounded-md overflow-hidden border"
+            style={{ borderColor: palette.border, background: palette.heroGrad }}
+          >
+            {hotel.heroImage ? (
+              <img
+                src={hotel.heroImage}
+                alt={hotel.name}
+                className="w-full h-72 sm:h-[460px] object-cover"
+              />
+            ) : (
+              <div className="w-full h-64 sm:h-[360px]" style={{ background: palette.heroGrad }} />
+            )}
+            <div
+              className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8"
+              style={{
+                background:
+                  "linear-gradient(to top, rgba(20,14,13,0.88) 0%, rgba(20,14,13,0.45) 50%, rgba(20,14,13,0.12) 100%)",
+              }}
             >
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#18392b]/75">Check-In</span>
-                <input
-                  type="date"
-                  min={todayIso}
-                  required
-                  value={checkIn}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setCheckIn(val);
-                    if (val >= checkOut) {
-                      const next = new Date(val);
-                      next.setDate(next.getDate() + 1);
-                      setCheckOut(next.toISOString().slice(0, 10));
-                    }
-                  }}
-                  className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#066839]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#18392b]/75">Check-Out</span>
-                <input
-                  type="date"
-                  min={checkIn}
-                  required
-                  value={checkOut}
-                  onChange={(e) => setCheckOut(e.target.value)}
-                  className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#066839]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#18392b]/75">Adults</span>
-                <select
-                  value={adults}
-                  onChange={(e) => setAdults(Number(e.target.value))}
-                  className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#066839]"
-                >
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <option key={n} value={n}>
-                      {n} Adult{n > 1 ? "s" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#18392b]/75">Children</span>
-                <select
-                  value={children}
-                  onChange={(e) => setChildren(Number(e.target.value))}
-                  className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#066839]"
-                >
-                  {[0, 1, 2, 3, 4].map((n) => (
-                    <option key={n} value={n}>
-                      {n} Child{n === 1 ? "" : "ren"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#18392b]/75">Promo Code</span>
-                <input
-                  placeholder="Optional"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                  className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm font-mono uppercase focus:outline-none focus:border-[#066839]"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={searching}
-                className="rounded-lg bg-[#066839] text-white py-2.5 px-4 text-sm font-semibold hover:bg-[#0f5132] disabled:opacity-60"
-              >
-                {searching ? "Searching..." : "Check Rates"}
-              </button>
-            </form>
-
-            {searchError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                {searchError}
-              </div>
-            )}
-
-            {avail?.promoMessage && (
-              <div
-                className={`rounded-lg border px-4 py-2.5 text-sm font-medium ${
-                  avail.promoValid
-                    ? "border-[#b9dec9] bg-[#eef6f1] text-[#066839]"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
-                }`}
-              >
-                {avail.promoMessage}
-              </div>
-            )}
-
-            {/* Selected Room Checkout Panel */}
-            {selectedRoom && (
-              <section className="rounded-xl border-2 border-[#066839] bg-white p-6 shadow-md space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e3ece7] pb-3">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#066839]">
-                      Complete Your Direct Booking
-                    </div>
-                    <h2 className="text-xl font-bold text-[#18392b]">
-                      {selectedRoom.name} · {selectedRoom.quote.nights} Night
-                      {selectedRoom.quote.nights > 1 ? "s" : ""}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedRoom(null)}
-                    className="text-xs text-[#18392b]/70 hover:underline"
-                  >
-                    ← Choose a different room
-                  </button>
+              <div className="max-w-2xl flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="ed-mono text-xs text-white/90 uppercase tracking-widest">
+                    {[locationUpper, hotel.roomsCount > 0 ? `${hotel.roomsCount} ROOMS` : ""].filter(Boolean).join(" · ") || "OFFICIAL DIRECT BOOKING"}
+                  </span>
+                  {hotel.avgRating && (
+                    <a
+                      href="#reviews"
+                      className="inline-flex items-center gap-1 rounded-full bg-white/90 text-[#241917] px-2.5 py-0.5 text-xs font-bold"
+                    >
+                      <span className="text-amber-600">★</span>
+                      <span>{hotel.avgRating.toFixed(1)}</span>
+                      <span className="font-medium opacity-75">({hotel.reviewCount})</span>
+                    </a>
+                  )}
                 </div>
-
-                {bookingError && (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {bookingError}
-                  </div>
+                <h1 className="ed-display text-4xl sm:text-[56px] sm:leading-[60px] text-white tracking-tight">
+                  {hotel.tagline || hotel.name}
+                </h1>
+                {hotel.about && (
+                  <p className="hidden sm:block text-base text-white/90 max-w-prose line-clamp-2">
+                    {hotel.about}
+                  </p>
                 )}
+              </div>
+            </div>
+          </div>
+          {hotel.about && (
+            <p className="sm:hidden text-sm mt-4 leading-relaxed" style={{ color: palette.textMuted }}>
+              {hotel.about}
+            </p>
+          )}
+        </section>
 
-                <form onSubmit={handleConfirmBooking} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-7 space-y-3">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-xs font-semibold text-[#18392b]/80">Guest Full Name *</span>
-                      <input
-                        required
-                        minLength={2}
-                        placeholder="e.g., Amara Perera"
-                        value={guestName}
-                        onChange={(e) => setGuestName(e.target.value)}
-                        className="rounded-lg border border-[#c7d7ce] px-3 py-2.5 text-sm focus:outline-none focus:border-[#066839]"
-                      />
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label className="flex flex-col gap-1">
-                        <span className="text-xs font-semibold text-[#18392b]/80">Email Address *</span>
-                        <input
-                          type="email"
-                          required
-                          placeholder="guest@example.com"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          className="rounded-lg border border-[#c7d7ce] px-3 py-2.5 text-sm focus:outline-none focus:border-[#066839]"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1">
-                        <span className="text-xs font-semibold text-[#18392b]/80">Phone / WhatsApp</span>
-                        <input
-                          placeholder="+1 555 0100"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          className="rounded-lg border border-[#c7d7ce] px-3 py-2.5 text-sm focus:outline-none focus:border-[#066839]"
-                        />
-                      </label>
+        {/* Booking Engine & Confirmation */}
+        <section id="booking-engine" className="max-w-[1200px] mx-auto px-4 sm:px-8 pb-12">
+          {!hotel.bookingEnabled ? (
+            <div
+              className="rounded-md border p-8 text-center space-y-2"
+              style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+            >
+              <h2 className="ed-display text-3xl">Direct Reservations Currently Paused</h2>
+              <p className="text-sm" style={{ color: palette.textMuted }}>
+                Please contact {hotel.name} directly for availability.
+              </p>
+            </div>
+          ) : receipt ? (
+            /* Instant Live Confirmation Receipt */
+            <section
+              className="rounded-md border p-6 sm:p-8 space-y-6"
+              style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+            >
+              <div
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5"
+                style={{ borderColor: palette.border }}
+              >
+                <div>
+                  <span
+                    className="inline-block rounded-full px-3 py-1 text-xs font-bold"
+                    style={{ backgroundColor: palette.secondaryBg, color: palette.secondaryText }}
+                  >
+                    ✓ Reservation Confirmed Instantly
+                  </span>
+                  <h2 className="ed-display text-4xl mt-2">See you soon, {receipt.guestName}</h2>
+                  <p className="text-sm mt-1" style={{ color: palette.textMuted }}>
+                    Confirmation sent to <strong>{receipt.email}</strong>
+                  </p>
+                </div>
+                <div
+                  className="rounded-md border px-5 py-3 text-center"
+                  style={{ backgroundColor: palette.surfaceLow, borderColor: palette.border }}
+                >
+                  <div className="ed-mono text-[11px] uppercase tracking-wider" style={{ color: palette.textMuted }}>
+                    Confirmation Ref
+                  </div>
+                  <div className="ed-mono text-2xl font-bold" style={{ color: palette.primary }}>
+                    {receipt.confirmationCode}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div
+                  className="rounded-md border p-4 space-y-1.5"
+                  style={{ backgroundColor: palette.surfaceLow, borderColor: palette.border }}
+                >
+                  <div className="ed-mono text-xs uppercase" style={{ color: palette.secondary }}>
+                    Stay Details
+                  </div>
+                  <div><strong>Property:</strong> {receipt.hotelName}</div>
+                  {receipt.hotelAddress && <div style={{ color: palette.textMuted }}>{receipt.hotelAddress}</div>}
+                  <div><strong>Room:</strong> {receipt.roomType} ({receipt.roomNumber})</div>
+                  <div><strong>Guests:</strong> {receipt.guestsLabel}</div>
+                  <div><strong>Check-in:</strong> {receipt.checkInDate} ({receipt.checkInTime})</div>
+                  <div><strong>Check-out:</strong> {receipt.checkOutDate} ({receipt.checkOutTime})</div>
+                </div>
+                <div
+                  className="rounded-md border p-4 space-y-1.5"
+                  style={{ backgroundColor: palette.surfaceLow, borderColor: palette.border }}
+                >
+                  <div className="ed-mono text-xs uppercase" style={{ color: palette.secondary }}>
+                    Price Summary
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Room Subtotal ({receipt.nights} nt)</span>
+                    <span className="ed-mono">{formatMoney(receipt.currencyCode, receipt.roomSubtotal)}</span>
+                  </div>
+                  {receipt.discountAmount > 0 && (
+                    <div className="flex justify-between" style={{ color: palette.secondary }}>
+                      <span>Promo ({receipt.promoApplied})</span>
+                      <span className="ed-mono">-{formatMoney(receipt.currencyCode, receipt.discountAmount)}</span>
                     </div>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-xs font-semibold text-[#18392b]/80">Special Requests (Optional)</span>
-                      <textarea
-                        rows={2}
-                        placeholder="Late arrival, airport pickup, high floor, baby crib..."
-                        value={specialRequests}
-                        onChange={(e) => setSpecialRequests(e.target.value)}
-                        className="rounded-lg border border-[#c7d7ce] px-3 py-2 text-sm focus:outline-none focus:border-[#066839]"
-                      />
-                    </label>
+                  )}
+                  {receipt.serviceChargeAmount > 0 && (
+                    <div className="flex justify-between">
+                      <span>Service Charge</span>
+                      <span className="ed-mono">{formatMoney(receipt.currencyCode, receipt.serviceChargeAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>Taxes ({receipt.taxMode})</span>
+                    <span className="ed-mono">{formatMoney(receipt.currencyCode, receipt.taxAmount)}</span>
+                  </div>
+                  <div
+                    className="flex justify-between border-t pt-2 mt-2 font-bold text-base"
+                    style={{ borderColor: palette.border, color: palette.primary }}
+                  >
+                    <span>Total Stay</span>
+                    <span className="ed-mono">{formatMoney(receipt.currencyCode, receipt.totalAmount)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="rounded px-5 py-2.5 text-sm font-bold text-white"
+                  style={{ backgroundColor: palette.primary }}
+                >
+                  Print Receipt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReceipt(null);
+                    void runSearch(checkIn, checkOut, adults, children, promoCode);
+                  }}
+                  className="rounded border px-5 py-2.5 text-sm font-semibold"
+                  style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard }}
+                >
+                  Book Another Room
+                </button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* Editorial Date, Guests (+/-) & Promo Search Bar */}
+              <form
+                onSubmit={handleSearchSubmit}
+                className="rounded-md border p-4 sm:p-6 mb-6 sm:mb-8"
+                style={{ backgroundColor: palette.surfaceLow, borderColor: palette.border }}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4 items-end">
+                  <label className="lg:col-span-3 flex flex-col gap-1">
+                    <span className="text-xs font-semibold">Check-in</span>
+                    <input
+                      type="date"
+                      min={todayIso}
+                      required
+                      value={checkIn}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCheckIn(val);
+                        if (val >= checkOut) {
+                          const next = new Date(`${val}T12:00:00`);
+                          next.setDate(next.getDate() + 1);
+                          setCheckOut(next.toISOString().slice(0, 10));
+                        }
+                      }}
+                      className="w-full rounded border px-3 py-2.5 ed-mono text-sm"
+                      style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                    />
+                  </label>
+
+                  <label className="lg:col-span-3 flex flex-col gap-1">
+                    <span className="text-xs font-semibold">Check-out</span>
+                    <input
+                      type="date"
+                      min={checkIn}
+                      required
+                      value={checkOut}
+                      onChange={(e) => setCheckOut(e.target.value)}
+                      className="w-full rounded border px-3 py-2.5 ed-mono text-sm"
+                      style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                    />
+                  </label>
+
+                  {/* Interactive Guests +/- Stepper */}
+                  <div className="lg:col-span-2 flex flex-col gap-1">
+                    <span className="text-xs font-semibold">Guests</span>
+                    <div
+                      className="flex items-center justify-between rounded border px-1.5 py-1"
+                      style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+                    >
+                      <button
+                        type="button"
+                        aria-label="Decrease guests"
+                        onClick={() => {
+                          if (children > 0) setChildren(children - 1);
+                          else if (adults > 1) setAdults(adults - 1);
+                        }}
+                        className="w-8 h-8 rounded border flex items-center justify-center text-base font-bold"
+                        style={{ borderColor: palette.border, backgroundColor: palette.surface }}
+                      >
+                        −
+                      </button>
+                      <span className="ed-mono text-sm tabular-nums px-1">
+                        {totalGuests} {totalGuests === 1 ? "guest" : "guests"}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Increase guests"
+                        onClick={() => {
+                          if (adults < 6) setAdults(adults + 1);
+                        }}
+                        className="w-8 h-8 rounded border flex items-center justify-center text-base font-bold"
+                        style={{ borderColor: palette.border, backgroundColor: palette.surface }}
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="lg:col-span-5 rounded-lg bg-[#f8fbf9] border border-[#dce7e1] p-4 flex flex-col justify-between gap-4">
-                    <div className="space-y-2 text-sm">
-                      <div className="font-semibold text-[#0f5132]">Stay Summary</div>
-                      <div className="text-xs text-[#18392b]/75 font-mono">
-                        {checkIn} → {checkOut} ({selectedRoom.quote.nights} nights · {adults} adult
-                        {adults > 1 ? "s" : ""}
-                        {children > 0 ? `, ${children} child` : ""})
-                      </div>
-                      <div className="flex justify-between pt-2 border-t border-[#e3ece7]">
-                        <span>Room Subtotal</span>
-                        <span className="font-mono">{currency} {selectedRoom.quote.roomSubtotal.toFixed(2)}</span>
-                      </div>
-                      {selectedRoom.quote.discountAmount > 0 && (
-                        <div className="flex justify-between text-[#066839]">
-                          <span>Promo ({selectedRoom.quote.promoApplied})</span>
-                          <span className="font-mono">-{currency} {selectedRoom.quote.discountAmount.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {selectedRoom.quote.serviceChargeAmount > 0 && (
-                        <div className="flex justify-between">
-                          <span>Service Charge</span>
-                          <span className="font-mono">{currency} {selectedRoom.quote.serviceChargeAmount.toFixed(2)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between">
-                        <span>Taxes ({selectedRoom.quote.taxMode})</span>
-                        <span className="font-mono">{currency} {selectedRoom.quote.taxAmount.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between border-t border-[#c7d7ce] pt-2 font-bold text-base text-[#066839]">
-                        <span>Total Stay Price</span>
-                        <span className="font-mono">{currency} {selectedRoom.quote.totalAmount.toFixed(2)}</span>
-                      </div>
-                      <p className="text-[11px] text-[#18392b]/65">
-                        Pay directly at the property via Cash, Card POS, or Bank Transfer. No booking fees.
-                      </p>
-                    </div>
+                  <label className="lg:col-span-2 flex flex-col gap-1">
+                    <span className="text-xs font-semibold">Promo code</span>
+                    <input
+                      placeholder="Optional"
+                      value={promoCode}
+                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                      className="w-full rounded border px-3 py-2.5 ed-mono text-sm uppercase"
+                      style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                    />
+                  </label>
 
+                  <div className="lg:col-span-2">
                     <button
                       type="submit"
-                      disabled={bookingBusy}
-                      className="w-full rounded-lg bg-[#066839] text-white py-3 text-sm font-semibold hover:bg-[#0f5132] disabled:opacity-60"
+                      disabled={searching}
+                      className="w-full rounded py-2.5 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                      style={{ backgroundColor: palette.primary }}
                     >
-                      {bookingBusy ? "Confirming Reservation..." : "Confirm Instant Reservation →"}
+                      {searching ? "Checking..." : "Check dates"}
                     </button>
                   </div>
-                </form>
-              </section>
-            )}
-
-            {/* Available Room Types Grid */}
-            <section className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#18392b]">
-                  Available Room Categories
-                  {avail ? ` · ${avail.nights} Night${avail.nights > 1 ? "s" : ""}` : ""}
-                </h2>
-                <span className="text-xs text-[#18392b]/65">
-                  Prices in {currency} ({hotel.taxMode} tax)
-                </span>
-              </div>
-
-              {!avail || avail.roomTypes.length === 0 ? (
-                <div className="rounded-xl border border-[#d7e2dc] bg-white p-8 text-center text-sm text-[#18392b]/70">
-                  {searching
-                    ? "Checking real-time room inventory..."
-                    : "No room categories configured yet for this hotel."}
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  {avail.roomTypes.map((rt) => {
-                    const soldOut = rt.availableCount <= 0;
-                    const expanded = expandedRateId === rt.id;
-                    return (
-                      <article
-                        key={rt.id}
-                        className={`rounded-xl border bg-white p-5 shadow-sm transition ${
-                          soldOut ? "border-[#e3ece7] opacity-70" : "border-[#d7e2dc] hover:border-[#066839]/60"
-                        }`}
-                      >
-                        <div className="flex flex-col md:flex-row justify-between gap-5">
-                          {rt.imageUrl && (
-                            <img
-                              src={rt.imageUrl}
-                              alt={rt.name}
-                              className="w-full md:w-56 h-44 md:h-auto object-cover rounded-lg border border-[#dce7e1] shrink-0"
-                            />
-                          )}
-                          <div className="space-y-2.5 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-lg font-bold text-[#18392b]">{rt.name}</h3>
-                              <span className="rounded bg-[#eef6f1] text-[#0f5132] px-2 py-0.5 text-xs font-mono">
-                                {rt.code}
-                              </span>
-                              {!rt.fitsParty ? (
-                                <span className="rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-medium">
-                                  Max {rt.maxAdults} adults / {rt.maxAdults + rt.maxChildren} guests
-                                </span>
-                              ) : soldOut ? (
-                                <span className="rounded-full bg-red-100 text-red-700 px-2.5 py-0.5 text-xs font-semibold">
-                                  Sold Out
-                                </span>
-                              ) : (
-                                <span className="rounded-full bg-[#e6f5ec] text-[#066839] px-2.5 py-0.5 text-xs font-semibold">
-                                  {rt.availableCount} room{rt.availableCount > 1 ? "s" : ""} available
-                                </span>
-                              )}
-                            </div>
 
-                            {rt.description && (
-                              <p className="text-sm text-[#18392b]/75">{rt.description}</p>
-                            )}
+                {avail?.promoMessage && (
+                  <p
+                    className="mt-3 text-xs font-semibold"
+                    style={{ color: avail.promoValid ? palette.secondary : "#BA1A1A" }}
+                  >
+                    {avail.promoValid ? "✓ " : "⚠ "}
+                    {avail.promoMessage}
+                  </p>
+                )}
+              </form>
 
-                            <div className="flex flex-wrap gap-3 text-xs text-[#18392b]/75">
-                              <span>🛏 {rt.bedConfig}</span>
-                              <span>📐 {rt.sizeSqm} m²</span>
-                              <span>
-                                👤 Up to {rt.maxAdults} Adult{rt.maxAdults > 1 ? "s" : ""}
-                                {rt.maxChildren > 0 ? ` + ${rt.maxChildren} Child` : ""}
-                              </span>
-                            </div>
-
-                            {rt.amenities.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 pt-1">
-                                {rt.amenities.slice(0, 8).map((a) => (
-                                  <span
-                                    key={a}
-                                    className="rounded-full border border-[#dce7e1] bg-[#f8fbf9] px-2.5 py-0.5 text-[11px] text-[#18392b]/80"
-                                  >
-                                    {a}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => setExpandedRateId(expanded ? null : rt.id)}
-                              className="text-xs font-medium text-[#066839] hover:underline pt-1"
-                            >
-                              {expanded ? "Hide nightly breakdown ▲" : "View nightly rate breakdown ▼"}
-                            </button>
-
-                            {expanded && (
-                              <div className="mt-2 rounded-lg bg-[#f8fbf9] border border-[#e3ece7] p-3 text-xs space-y-1">
-                                {rt.quote.nightlyBreakdown.map((n) => (
-                                  <div key={n.date} className="flex justify-between font-mono">
-                                    <span>
-                                      {n.date} {n.appliedPlan ? `· ${n.appliedPlan}` : "· Base Rate"}
-                                    </span>
-                                    <span>
-                                      {currency} {n.effectiveRate.toFixed(2)}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="md:w-56 shrink-0 flex flex-col justify-between items-start md:items-end border-t md:border-t-0 md:border-l border-[#e3ece7] pt-4 md:pt-0 md:pl-5 gap-3">
-                            <div className="md:text-right">
-                              <div className="text-xs text-[#18392b]/65">
-                                {currency} {rt.quote.averageNightlyRate.toFixed(2)} / night avg
-                              </div>
-                              <div className="text-2xl font-bold font-mono text-[#066839] mt-0.5">
-                                {currency} {rt.quote.totalAmount.toFixed(2)}
-                              </div>
-                              <div className="text-[11px] text-[#18392b]/65">
-                                Total for {rt.quote.nights} night{rt.quote.nights > 1 ? "s" : ""} (
-                                {rt.quote.taxMode === "inclusive" ? "incl. tax" : `+ ${currency} ${rt.quote.taxAmount.toFixed(2)} tax`})
-                              </div>
-                              {rt.quote.discountAmount > 0 && (
-                                <div className="text-xs font-semibold text-[#1b7d4f] mt-1">
-                                  Saves {currency} {rt.quote.discountAmount.toFixed(2)} ({rt.quote.promoApplied})
-                                </div>
-                              )}
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={soldOut}
-                              onClick={() => openCheckout(rt)}
-                              className="w-full rounded-lg bg-[#066839] text-white py-2.5 px-4 text-sm font-semibold hover:bg-[#0f5132] disabled:bg-[#c7d7ce] disabled:text-[#18392b]/50"
-                            >
-                              {soldOut ? "Unavailable" : "Select Room →"}
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
+              {searchError && (
+                <div className="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {searchError}
                 </div>
               )}
-            </section>
 
-            {/* Boutique Hotel Photo Gallery */}
-            {hasGallery && (
-              <section id="gallery" className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl font-bold text-[#18392b]">Photo Gallery</h2>
-                    <p className="text-xs text-[#18392b]/65">Click any photo to view full screen</p>
-                  </div>
-                  <span className="text-xs font-mono text-[#18392b]/60">{gallery.length} photos</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {gallery.map((ph, idx) => (
-                    <button
-                      key={ph.id}
-                      type="button"
-                      onClick={() => setLightboxIndex(idx)}
-                      className="group relative rounded-lg overflow-hidden border border-[#dce7e1] text-left focus:outline-none"
+              {/* Main 8/4 Split Editorial Booking Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* LEFT 8 COLS: Suites, Gallery & Reviews */}
+                <div className="lg:col-span-8 flex flex-col gap-10">
+                  {/* Available Suites */}
+                  <section id="suites" className="flex flex-col gap-4">
+                    <div
+                      className="flex items-baseline justify-between gap-4 border-b pb-2"
+                      style={{ borderColor: palette.border }}
                     >
-                      <img
-                        src={ph.url}
-                        alt={ph.caption || hotel.name}
-                        className="w-full h-36 sm:h-40 object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      {ph.caption && (
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2.5 py-1.5 text-[11px] text-white truncate">
-                          {ph.caption}
+                      <h2 className="ed-display text-3xl sm:text-4xl">Available rooms &amp; suites</h2>
+                      <span className="ed-mono text-xs tabular-nums" style={{ color: palette.textMuted }}>
+                        {nightsCount} {nightsCount === 1 ? "night" : "nights"} · {dateLabel}
+                      </span>
+                    </div>
+
+                    {searching && !avail ? (
+                      <div
+                        className="rounded-md border p-8 text-center text-sm"
+                        style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.textMuted }}
+                      >
+                        Checking live inventory &amp; rates...
+                      </div>
+                    ) : !avail || avail.roomTypes.length === 0 ? (
+                      <div
+                        className="rounded-md border p-8 text-center text-sm"
+                        style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.textMuted }}
+                      >
+                        No room categories are open for these dates. Try adjusting your check-in or check-out dates.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-4">
+                        {avail.roomTypes.map((rt) => {
+                          const soldOut = rt.availableCount <= 0;
+                          const isSelected = selectedRoom?.id === rt.id && !soldOut;
+                          const expanded = expandedRateId === rt.id;
+                          return (
+                            <article
+                              key={rt.id}
+                              className="rounded-md overflow-hidden grid grid-cols-1 md:grid-cols-12 transition-all"
+                              style={{
+                                backgroundColor: palette.surfaceCard,
+                                border: isSelected ? `2px solid ${palette.primary}` : `1px solid ${palette.border}`,
+                                opacity: soldOut ? 0.65 : 1,
+                              }}
+                            >
+                              {rt.imageUrl && (
+                                <div className="md:col-span-5">
+                                  <img
+                                    src={rt.imageUrl}
+                                    alt={rt.name}
+                                    className="w-full h-52 md:h-full object-cover"
+                                  />
+                                </div>
+                              )}
+                              <div
+                                className={`${rt.imageUrl ? "md:col-span-7" : "md:col-span-12"} p-5 sm:p-6 flex flex-col justify-between gap-4`}
+                              >
+                                <div className="flex flex-col gap-2">
+                                  <header className="flex items-start justify-between gap-2">
+                                    <div>
+                                      <h3 className="text-xl font-semibold leading-tight">{rt.name}</h3>
+                                      <p className="text-xs sm:text-sm mt-0.5" style={{ color: palette.textMuted }}>
+                                        {rt.sizeSqm} m² · {rt.bedConfig} · Up to {rt.maxAdults} adult
+                                        {rt.maxAdults > 1 ? "s" : ""}
+                                        {rt.maxChildren > 0 ? ` + ${rt.maxChildren} child` : ""}
+                                      </p>
+                                    </div>
+                                    <span
+                                      className="rounded-full px-2.5 py-0.5 text-xs font-bold shrink-0"
+                                      style={
+                                        soldOut
+                                          ? { backgroundColor: "#FFDAD6", color: "#93000A" }
+                                          : { backgroundColor: palette.secondaryBg, color: palette.secondaryText }
+                                      }
+                                    >
+                                      {!rt.fitsParty
+                                        ? `Max ${rt.maxAdults + rt.maxChildren} guests`
+                                        : soldOut
+                                        ? "Sold out"
+                                        : `${rt.availableCount} left`}
+                                    </span>
+                                  </header>
+
+                                  {rt.description && (
+                                    <p className="text-sm leading-relaxed" style={{ color: palette.textMuted }}>
+                                      {rt.description}
+                                    </p>
+                                  )}
+
+                                  {rt.amenities.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                      {rt.amenities.slice(0, 6).map((a) => (
+                                        <span
+                                          key={a}
+                                          className="rounded-full border px-2.5 py-0.5 text-[11px]"
+                                          style={{ borderColor: palette.border, backgroundColor: palette.surface, color: palette.textMuted }}
+                                        >
+                                          {a}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedRateId(expanded ? null : rt.id)}
+                                    className="self-start text-xs font-semibold underline underline-offset-2 mt-1"
+                                    style={{ color: palette.secondary }}
+                                  >
+                                    {expanded ? "Hide nightly breakdown" : "View nightly rates"}
+                                  </button>
+
+                                  {expanded && (
+                                    <div
+                                      className="rounded border p-3 space-y-1 text-xs"
+                                      style={{ borderColor: palette.border, backgroundColor: palette.surfaceLow }}
+                                    >
+                                      {rt.quote.nightlyBreakdown.map((n) => (
+                                        <div key={n.date} className="flex justify-between ed-mono">
+                                          <span>
+                                            {n.date} {n.appliedPlan ? `(${n.appliedPlan})` : ""}
+                                          </span>
+                                          <span>{formatMoney(currency, n.effectiveRate)}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <footer
+                                  className="pt-4 border-t flex items-center justify-between gap-3"
+                                  style={{ borderColor: palette.border }}
+                                >
+                                  <div>
+                                    <span className="ed-mono text-lg font-semibold tabular-nums">
+                                      {formatMoney(currency, rt.quote.averageNightlyRate)}
+                                    </span>
+                                    <span className="text-xs ml-1" style={{ color: palette.textMuted }}>
+                                      / night
+                                    </span>
+                                    {rt.quote.discountAmount > 0 && (
+                                      <div className="text-[11px] font-semibold" style={{ color: palette.secondary }}>
+                                        Promo {rt.quote.promoApplied} applied
+                                      </div>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={soldOut}
+                                    onClick={() => handleSelectSuite(rt)}
+                                    className="px-4 py-2 rounded text-sm font-bold transition-colors disabled:opacity-50"
+                                    style={
+                                      isSelected
+                                        ? { backgroundColor: palette.primary, color: "#FFFFFF" }
+                                        : {
+                                            backgroundColor: palette.surfaceCard,
+                                            color: palette.text,
+                                            border: `1px solid ${palette.border}`,
+                                          }
+                                    }
+                                  >
+                                    {soldOut ? "Unavailable" : isSelected ? "Selected" : "Select room"}
+                                  </button>
+                                </footer>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Photo Gallery (Only shown when hotel uploaded real photos) */}
+                  {gallery.length > 0 && (
+                    <section id="gallery" className="flex flex-col gap-4">
+                      <div
+                        className="flex items-baseline justify-between border-b pb-2"
+                        style={{ borderColor: palette.border }}
+                      >
+                        <h2 className="ed-display text-3xl sm:text-4xl">Property gallery</h2>
+                        <span className="ed-mono text-xs" style={{ color: palette.textMuted }}>
+                          {gallery.length} photos
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {gallery.map((ph, idx) => (
+                          <button
+                            key={ph.id}
+                            type="button"
+                            onClick={() => setLightboxIndex(idx)}
+                            className="group relative rounded-md overflow-hidden border text-left"
+                            style={{ borderColor: palette.border }}
+                          >
+                            <img
+                              src={ph.url}
+                              alt={ph.caption || hotel.name}
+                              className="w-full h-36 sm:h-44 object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            {ph.caption && (
+                              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2.5 py-1.5 text-[11px] text-white truncate">
+                                {ph.caption}
+                              </div>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Featured Guest Reviews (Only shown when hotel added real reviews) */}
+                  {reviews.length > 0 && (
+                    <section id="reviews" className="flex flex-col gap-4">
+                      <div
+                        className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2"
+                        style={{ borderColor: palette.border }}
+                      >
+                        <div className="flex items-baseline gap-3">
+                          <h2 className="ed-display text-3xl sm:text-4xl">Guest reviews</h2>
+                          {hotel.avgRating && (
+                            <span className="ed-mono text-sm font-semibold" style={{ color: palette.primary }}>
+                              ★ {hotel.avgRating.toFixed(1)} / 5.0
+                            </span>
+                          )}
+                        </div>
+                        {hotel.googleReviewUrl && (
+                          <a
+                            href={hotel.googleReviewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-bold underline underline-offset-2"
+                            style={{ color: palette.secondary }}
+                          >
+                            Read on Google ↗
+                          </a>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {reviews.map((rev) => (
+                          <article
+                            key={rev.id}
+                            className="rounded-md border p-4 flex flex-col justify-between gap-3"
+                            style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-amber-500 text-sm">{"★".repeat(rev.rating)}</span>
+                                <span className="ed-mono" style={{ color: palette.textMuted }}>
+                                  {rev.source}
+                                </span>
+                              </div>
+                              <p className="text-sm leading-relaxed">&ldquo;{rev.quote}&rdquo;</p>
+                            </div>
+                            <div className="text-xs border-t pt-2" style={{ borderColor: palette.border, color: palette.textMuted }}>
+                              <strong style={{ color: palette.text }}>{rev.guestName}</strong>
+                              {rev.country ? ` · ${rev.country}` : ""}
+                              {rev.date ? ` · ${rev.date}` : ""}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+
+                {/* RIGHT 4 COLS: Sticky Live Reservation Summary & Instant Checkout */}
+                <aside
+                  id="reserve"
+                  className="lg:col-span-4 lg:sticky lg:top-24 rounded-md border p-5 sm:p-6 flex flex-col gap-4"
+                  style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+                >
+                  <header
+                    className="flex items-baseline justify-between border-b pb-2.5"
+                    style={{ borderColor: palette.border }}
+                  >
+                    <h2 className="ed-display text-3xl leading-none">Reservation summary</h2>
+                    <span className="ed-mono text-xs" style={{ color: palette.secondary }}>
+                      Instant
+                    </span>
+                  </header>
+
+                  {!selectedRoom ? (
+                    <p className="text-sm py-4" style={{ color: palette.textMuted }}>
+                      Select an available room from the list to view your exact stay total and confirm instantly.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-base font-bold">{selectedRoom.name}</span>
+                          <span className="ed-mono text-xs tabular-nums" style={{ color: palette.textMuted }}>
+                            {dateLabel}
+                          </span>
+                        </div>
+                        <span className="text-xs" style={{ color: palette.textMuted }}>
+                          {totalGuests} {totalGuests === 1 ? "guest" : "guests"} · {selectedRoom.quote.nights}{" "}
+                          {selectedRoom.quote.nights === 1 ? "night" : "nights"}
+                        </span>
+                      </div>
+
+                      <div
+                        className="border-t border-b py-3.5 flex flex-col gap-2 text-sm"
+                        style={{ borderColor: palette.border }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span style={{ color: palette.textMuted }}>
+                            {formatMoney(currency, selectedRoom.quote.averageNightlyRate)} × {selectedRoom.quote.nights}{" "}
+                            {selectedRoom.quote.nights === 1 ? "night" : "nights"}
+                          </span>
+                          <span className="ed-mono tabular-nums">
+                            {formatMoney(currency, selectedRoom.quote.roomSubtotal)}
+                          </span>
+                        </div>
+                        {selectedRoom.quote.discountAmount > 0 && (
+                          <div className="flex items-center justify-between gap-2" style={{ color: palette.secondary }}>
+                            <span>Promo ({selectedRoom.quote.promoApplied})</span>
+                            <span className="ed-mono tabular-nums">
+                              -{formatMoney(currency, selectedRoom.quote.discountAmount)}
+                            </span>
+                          </div>
+                        )}
+                        {selectedRoom.quote.serviceChargeAmount > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span style={{ color: palette.textMuted }}>Service charge</span>
+                            <span className="ed-mono tabular-nums">
+                              {formatMoney(currency, selectedRoom.quote.serviceChargeAmount)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <span style={{ color: palette.textMuted }}>Taxes ({selectedRoom.quote.taxMode})</span>
+                          <span className="ed-mono tabular-nums">
+                            {formatMoney(currency, selectedRoom.quote.taxAmount)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-base font-bold">Total stay</span>
+                        <span className="ed-mono text-xl font-bold tabular-nums" style={{ color: palette.primary }}>
+                          {formatMoney(currency, selectedRoom.quote.totalAmount)}
+                        </span>
+                      </div>
+
+                      {bookingError && (
+                        <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+                          {bookingError}
                         </div>
                       )}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
 
-            {/* About the Property & Amenities */}
-            {(hotel.about || amenities.length > 0) && (
-              <section className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
-                <h2 className="text-xl font-bold text-[#18392b]">About {hotel.name}</h2>
+                      <form onSubmit={handleConfirmBooking} className="flex flex-col gap-3 pt-1">
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs font-semibold">Guest full name *</span>
+                          <input
+                            type="text"
+                            required
+                            minLength={2}
+                            placeholder="Full legal name"
+                            value={guestName}
+                            onChange={(e) => setGuestName(e.target.value)}
+                            className="w-full rounded border px-3 py-2 text-sm"
+                            style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs font-semibold">Confirmation email *</span>
+                          <input
+                            type="email"
+                            required
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            className="w-full rounded border px-3 py-2 text-sm"
+                            style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs font-semibold">Phone / WhatsApp</span>
+                          <input
+                            placeholder="+94 77 123 4567"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            className="w-full rounded border px-3 py-2 text-sm"
+                            style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs font-semibold">Special requests (optional)</span>
+                          <textarea
+                            rows={2}
+                            placeholder="Late arrival, airport transfer, bed preference..."
+                            value={specialRequests}
+                            onChange={(e) => setSpecialRequests(e.target.value)}
+                            className="w-full rounded border px-3 py-2 text-sm"
+                            style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border, color: palette.text }}
+                          />
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={bookingBusy}
+                          className="w-full rounded py-2.5 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60 mt-1"
+                          style={{ backgroundColor: palette.primary }}
+                        >
+                          {bookingBusy ? "Confirming..." : "Confirm reservation"}
+                        </button>
+                      </form>
+
+                      <p className="text-xs" style={{ color: palette.textMuted }}>
+                        Direct 0% commission booking · Instant confirmation · Pay at property.
+                      </p>
+                    </>
+                  )}
+                </aside>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Editorial Story, Amenities & Direct Contact Section (Only renders real property info) */}
+        {(hotel.about || amenities.length > 0 || hotel.whatsappPhone || hotel.mapUrl || hotel.instagram) && (
+          <section
+            id="about"
+            className="border-t py-12"
+            style={{ borderColor: palette.border, backgroundColor: palette.surfaceLow }}
+          >
+            <div className="max-w-[1200px] mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+              {featurePhoto && (
+                <div className="md:col-span-6">
+                  <img
+                    src={featurePhoto}
+                    alt={hotel.name}
+                    className="w-full h-72 sm:h-80 object-cover rounded-md border"
+                    style={{ borderColor: palette.border }}
+                  />
+                </div>
+              )}
+              <div className={`${featurePhoto ? "md:col-span-6" : "md:col-span-12"} flex flex-col gap-4`}>
+                <span className="ed-mono text-xs uppercase tracking-widest" style={{ color: palette.secondary }}>
+                  {locationUpper || "OUR PROPERTY"}
+                </span>
+                <h2 className="ed-display text-3xl sm:text-4xl leading-tight">
+                  About {hotel.name}
+                </h2>
                 {hotel.about && (
-                  <p className="text-sm sm:text-base text-[#18392b]/80 leading-relaxed whitespace-pre-line">
+                  <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line" style={{ color: palette.textMuted }}>
                     {hotel.about}
                   </p>
                 )}
@@ -922,128 +1249,116 @@ export default function PublicDirectBookingPage() {
                     {amenities.map((am) => (
                       <span
                         key={am}
-                        className="rounded-full border border-[#c9ddd2] bg-[#f3f9f5] px-3 py-1 text-xs font-medium text-[#18392b]"
+                        className="rounded-full border px-3 py-1 text-xs font-semibold"
+                        style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard, color: palette.text }}
                       >
                         ✓ {am}
                       </span>
                     ))}
                   </div>
                 )}
-              </section>
-            )}
-
-            {/* Guest Reviews Showcase */}
-            {hasReviews && (
-              <section id="reviews" className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-xl font-bold text-[#18392b]">Guest Reviews</h2>
-                      {hotel.avgRating && (
-                        <span className="rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-xs font-bold">
-                          ★ {hotel.avgRating.toFixed(1)} / 5.0
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#18392b]/65">Verified guest feedback from recent stays</p>
+                {(hotel.whatsappPhone || hotel.mapUrl || hotel.instagram) && (
+                  <div className="flex flex-wrap gap-2.5 pt-2 border-t" style={{ borderColor: palette.border }}>
+                    {hotel.whatsappPhone && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          hotel.whatsappPhone,
+                          `Hello ${hotel.name}, I saw your website and would like to ask about a stay.`
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded px-4 py-2 text-xs font-bold text-white"
+                        style={{ backgroundColor: palette.primary }}
+                      >
+                        Chat on WhatsApp ↗
+                      </a>
+                    )}
+                    {hotel.mapUrl && (
+                      <a
+                        href={hotel.mapUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded border px-4 py-2 text-xs font-semibold"
+                        style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard }}
+                      >
+                        Directions ↗
+                      </a>
+                    )}
+                    {hotel.instagram && (
+                      <a
+                        href={hotel.instagram}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded border px-4 py-2 text-xs font-semibold"
+                        style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard }}
+                      >
+                        Instagram ↗
+                      </a>
+                    )}
                   </div>
-                  {hotel.googleReviewUrl && (
-                    <a
-                      href={hotel.googleReviewUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg border border-[#c7d7ce] px-3.5 py-1.5 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
-                    >
-                      Read More on Google ↗
-                    </a>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {reviews.map((rev) => (
-                    <article
-                      key={rev.id}
-                      className="rounded-lg border border-[#e3ece7] bg-[#f8fbf9] p-4 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-amber-500 text-sm tracking-tight">
-                            {"★".repeat(rev.rating)}
-                            {"☆".repeat(Math.max(0, 5 - rev.rating))}
-                          </span>
-                          <span className="text-[11px] font-medium text-[#18392b]/55">{rev.source}</span>
-                        </div>
-                        <p className="text-sm text-[#18392b]/85 leading-relaxed">
-                          &ldquo;{rev.quote}&rdquo;
-                        </p>
-                      </div>
-                      <div className="text-xs text-[#18392b]/70 border-t border-[#e3ece7] pt-2">
-                        <strong className="text-[#18392b]">{rev.guestName}</strong>
-                        {rev.country ? ` · ${rev.country}` : ""}
-                        {rev.date ? ` · ${rev.date}` : ""}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Direct Contact, Map & 1-Tap WhatsApp Concierge */}
-            {(hotel.whatsappPhone || hotel.contactEmail || hotel.mapUrl || hotel.instagram) && (
-              <section
-                id="contact"
-                className="rounded-xl border border-[#d7e2dc] bg-white p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <h2 className="text-lg font-bold text-[#18392b]">Questions Before You Book?</h2>
-                  <p className="text-sm text-[#18392b]/75">
-                    Message {hotel.name} directly for airport pickups, honeymoon setups, or group stays.
-                  </p>
-                  {hotel.contactEmail && (
-                    <p className="text-xs font-mono text-[#18392b]/70">{hotel.contactEmail}</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {hotel.whatsappPhone && (
-                    <a
-                      href={buildWhatsAppUrl(
-                        hotel.whatsappPhone,
-                        `Hello ${hotel.name}, I saw your direct booking website and would like to ask about availability.`
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg text-white px-4 py-2 text-xs font-semibold hover:opacity-95"
-                      style={{ backgroundColor: palette.primary }}
-                    >
-                      Chat on WhatsApp ↗
-                    </a>
-                  )}
-                  {hotel.mapUrl && (
-                    <a
-                      href={hotel.mapUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg border border-[#c7d7ce] px-4 py-2 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
-                    >
-                      Directions ↗
-                    </a>
-                  )}
-                  {hotel.instagram && (
-                    <a
-                      href={hotel.instagram}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg border border-[#c7d7ce] px-4 py-2 text-xs font-semibold text-[#18392b] hover:bg-[#f4f7f5]"
-                    >
-                      Instagram ↗
-                    </a>
-                  )}
-                </div>
-              </section>
-            )}
-          </>
+                )}
+              </div>
+            </div>
+          </section>
         )}
       </main>
+
+      {/* Compact Editorial Footer */}
+      <footer
+        className="border-t py-8 print:hidden"
+        style={{ borderColor: palette.border, backgroundColor: palette.surface }}
+      >
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="ed-display text-2xl">{hotel.name}</span>
+            <span className="text-xs sm:text-sm" style={{ color: palette.textMuted }}>
+              {[locationLine, hotel.contactEmail].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-5 ed-mono text-xs" style={{ color: palette.textMuted }}>
+            <span>Check-in {hotel.checkInTime}</span>
+            <span>Check-out {hotel.checkOutTime}</span>
+            <Link href="/" className="underline hover:opacity-80">
+              Powered by VORWIK
+            </Link>
+          </div>
+        </div>
+      </footer>
+
+      {/* Sticky Bottom Booking Dock (Desktop + Mobile) */}
+      {selectedRoom && !receipt && hotel.bookingEnabled && (
+        <div
+          className="fixed bottom-0 inset-x-0 z-40 border-t print:hidden"
+          style={{ backgroundColor: palette.surfaceCard, borderColor: palette.border }}
+        >
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-bold truncate">{selectedRoom.name}</div>
+              <div className="ed-mono text-xs truncate" style={{ color: palette.textMuted }}>
+                {dateLabel} · {selectedRoom.quote.nights} nt · {totalGuests} {totalGuests === 1 ? "guest" : "guests"}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+              <div className="text-right">
+                <span className="text-[11px] font-semibold block" style={{ color: palette.textMuted }}>
+                  Total
+                </span>
+                <span className="ed-mono text-base sm:text-lg font-bold tabular-nums" style={{ color: palette.primary }}>
+                  {formatMoney(currency, selectedRoom.quote.totalAmount)}
+                </span>
+              </div>
+              <a
+                href="#reserve"
+                className="rounded px-4 sm:px-5 py-2.5 text-sm font-bold text-white hover:opacity-90"
+                style={{ backgroundColor: palette.primary }}
+              >
+                <span className="hidden sm:inline">Review &amp; reserve</span>
+                <span className="sm:hidden">Reserve</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full-Screen Photo Lightbox */}
       {lightboxIndex !== null && gallery[lightboxIndex] && (
@@ -1051,14 +1366,11 @@ export default function PublicDirectBookingPage() {
           className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
           onClick={() => setLightboxIndex(null)}
         >
-          <div
-            className="max-w-4xl w-full space-y-3 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="max-w-4xl w-full space-y-3 text-center" onClick={(e) => e.stopPropagation()}>
             <img
               src={gallery[lightboxIndex].url}
               alt={gallery[lightboxIndex].caption}
-              className="w-full max-h-[78vh] object-contain rounded-lg mx-auto"
+              className="w-full max-h-[78vh] object-contain rounded-md mx-auto"
             />
             <div className="flex items-center justify-between text-white text-sm px-2">
               <button
@@ -1089,14 +1401,6 @@ export default function PublicDirectBookingPage() {
           </div>
         </div>
       )}
-
-      <footer className="border-t border-[#dce7e1] bg-white py-5 text-center text-xs text-[#18392b]/60 print:hidden">
-        Direct booking engine powered by{" "}
-        <Link href="/" className="font-semibold text-[#066839] hover:underline">
-          VORWIK PMS
-        </Link>{" "}
-        · Zero OTA Commission
-      </footer>
     </div>
   );
 }
