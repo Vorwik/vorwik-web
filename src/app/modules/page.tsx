@@ -5,9 +5,11 @@ export const metadata: Metadata = {
   title: "Six Connected PMS Modules",
   description:
     "Explore reservations, front desk operations, housekeeping, billing, guest CRM, and hotel reports in VORWIK.",
+  alternates: { canonical: "/modules" },
   openGraph: {
     title: "Six Connected PMS Modules — VORWIK",
     description: "Six connected modules. One reliable hotel workspace.",
+    url: "https://vorwik.com/modules",
     type: "website",
   },
 };

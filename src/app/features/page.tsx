@@ -4,10 +4,12 @@ import { FeaturesPageClient } from "@/components/marketing/pages";
 export const metadata: Metadata = {
   title: "Hotel Operations Features",
   description:
-    "Connected reservations, front desk, housekeeping, guest folios, and analytics for modern independent hotels.",
+    "Connected reservations, front desk, housekeeping, guest folios, and analytics for modern independent hotels in VORWIK PMS.",
+  alternates: { canonical: "/features" },
   openGraph: {
     title: "Hotel Operations Features — VORWIK",
     description: "Every hotel operation in one considered workspace.",
+    url: "https://vorwik.com/features",
     type: "website",
   },
 };
