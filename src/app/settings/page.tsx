@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
   const { selectedProperty } = useAppContext();
-  const { status: syncStatus, apiBaseUrl, activeProperty, reloadProperties } = useBackend();
+  const { status: syncStatus, activeProperty, reloadProperties } = useBackend();
 
   const [legalName, setLegalName] = useState("");
   const [taxId, setTaxId] = useState("");
@@ -363,10 +363,10 @@ export default function SettingsPage() {
             <div className="py-3 flex items-center justify-between gap-gutter-sm">
               <div className="min-w-0">
                 <p className="font-label text-label-md text-light-on-surface">
-                  Live API Gateway
+                  VORWIK Cloud Sync
                 </p>
-                <p className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                  {apiBaseUrl}
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Real-time encrypted property synchronization
                 </p>
               </div>
               <span
@@ -376,7 +376,7 @@ export default function SettingsPage() {
                     : "bg-warning-container text-on-warning-container"
                 }`}
               >
-                {syncStatus === "live" ? "Live Auth" : "Signed Out"}
+                {syncStatus === "live" ? "Connected" : "Signed Out"}
               </span>
             </div>
           </div>

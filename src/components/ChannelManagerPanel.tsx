@@ -150,9 +150,17 @@ export function ChannelManagerPanel() {
     }
   };
 
+  const getPublicIcalUrl = (conn: ChannelConnection) => {
+    if (conn.exportToken) {
+      return `https://vorwik.com/ical/${conn.exportToken}.ics`;
+    }
+    const suffix = conn.exportUrl.split("/ical/")[1];
+    return suffix ? `https://vorwik.com/ical/${suffix}` : conn.exportUrl;
+  };
+
   const handleCopyExport = async (conn: ChannelConnection) => {
     try {
-      await navigator.clipboard.writeText(conn.exportUrl);
+      await navigator.clipboard.writeText(getPublicIcalUrl(conn));
       setCopiedId(conn.id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
@@ -300,7 +308,7 @@ export function ChannelManagerPanel() {
 
                 <div className="text-xs text-light-on-surface-variant">
                   <span className="font-semibold">Export URL (paste into {conn.channelLabel}): </span>
-                  <span className="font-mono break-all text-light-primary">{conn.exportUrl}</span>
+                  <span className="font-mono break-all text-light-primary">{getPublicIcalUrl(conn)}</span>
                 </div>
 
                 {conn.importUrl && (
