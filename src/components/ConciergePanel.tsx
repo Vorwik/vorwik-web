@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
+import { compressImageToDataUrl } from "@/lib/imageCompress";
+import { buildPartnerRelayMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
 interface ConciergeMenuItem {
   id: string;
@@ -11,6 +13,56 @@ interface ConciergeMenuItem {
   description: string;
   category: string;
   price: number;
+  requiresPartner?: boolean;
+  partnerCategory?: string;
+}
+
+interface TrustedPartner {
+  id: string;
+  name: string;
+  serviceCategory: string;
+  whatsappPhone: string;
+  vehiclePlate: string;
+  photoDataUrl: string;
+  defaultGuestPrice: number;
+  partnerPayoutCost: number;
+  hotelMargin: number;
+  notes: string;
+  ratingAvg: number;
+  ratingCount: number;
+  sortPriority: number;
+  isActive: boolean;
+}
+
+interface PartnerJobRow {
+  id: string;
+  reservationCode: string;
+  roomNumber: string;
+  guestName: string;
+  partnerId: string | null;
+  partnerName: string;
+  partnerPhone: string;
+  vehiclePlate: string;
+  partnerPhoto: string;
+  serviceCategory: string;
+  itemName: string;
+  pickupCode: string;
+  pickupDetails: string;
+  guestPrice: number;
+  partnerCost: number;
+  hotelMargin: number;
+  currencyCode: string;
+  status: string;
+  folioCode: string;
+  guestRating: number | null;
+  escalated: boolean;
+  suggestedNextPartner: {
+    id: string;
+    name: string;
+    whatsappPhone: string;
+    vehiclePlate: string;
+  } | null;
+  createdAt: string;
 }
 
 interface ConciergeRequestRow {
@@ -40,12 +92,26 @@ export function ConciergePanel() {
 
   const [requests, setRequests] = useState<ConciergeRequestRow[]>([]);
   const [menu, setMenu] = useState<ConciergeMenuItem[]>([]);
+  const [partners, setPartners] = useState<TrustedPartner[]>([]);
+  const [partnerJobs, setPartnerJobs] = useState<PartnerJobRow[]>([]);
+  const [activeTab, setActiveTab] = useState<"partners_jobs" | "requests" | "trusted_partners">("partners_jobs");
   const [showMenuEditor, setShowMenuEditor] = useState(false);
 
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newCat, setNewCat] = useState("upsell");
   const [newPrice, setNewPrice] = useState("25");
+
+  // Trusted Partner form
+  const [pName, setPName] = useState("");
+  const [pCat, setPCat] = useState("transfer");
+  const [pPhone, setPPhone] = useState("");
+  const [pPlate, setPPlate] = useState("");
+  const [pGuestPrice, setPGuestPrice] = useState("35");
+  const [pCost, setPCost] = useState("28");
+  const [pPhoto, setPPhoto] = useState("");
+  const [pBusy, setPBusy] = useState(false);
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,16 +119,20 @@ export function ConciergePanel() {
   const load = useCallback(async () => {
     if (authStatus !== "live" || !propUuid || !enabled) return;
     try {
-      const [reqs, items] = await Promise.all([
+      const [reqs, items, pList, pJobs] = await Promise.all([
         apiFetch<ConciergeRequestRow[]>("/concierge/requests", { propertyId: propUuid }),
         apiFetch<ConciergeMenuItem[]>("/concierge/menu", { propertyId: propUuid }),
+        apiFetch<TrustedPartner[]>("/partners", { propertyId: propUuid }),
+        apiFetch<PartnerJobRow[]>("/partner-jobs", { propertyId: propUuid }),
       ]);
       setRequests(reqs);
       setMenu(items);
+      setPartners(pList);
+      setPartnerJobs(pJobs);
     } catch {
       // ignore
     }
-  }, [authStatus, propUuid]);
+  }, [authStatus, propUuid, enabled]);
 
   useEffect(() => {
     load();
@@ -157,7 +227,102 @@ export function ConciergePanel() {
     }
   };
 
+  const handlePartnerPhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 360, 0.78);
+      setPPhoto(dataUrl);
+    } catch {
+      setError("Could not process partner photo");
+    }
+  };
+
+  const handleAddPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pName.trim() || !pPhone.trim() || !propUuid) return;
+    setPBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/partners", {
+        method: "POST",
+        propertyId: propUuid,
+        body: JSON.stringify({
+          name: pName.trim(),
+          serviceCategory: pCat,
+          whatsappPhone: pPhone.trim(),
+          vehiclePlate: pPlate.trim(),
+          photoDataUrl: pPhoto,
+          defaultGuestPrice: Number(pGuestPrice) || 0,
+          partnerPayoutCost: Number(pCost) || 0,
+        }),
+      });
+      setPName("");
+      setPPhone("");
+      setPPlate("");
+      setPPhoto("");
+      await load();
+      setNotice("Trusted Partner added! Guests requesting this category will automatically get their 4-digit pickup code.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add partner");
+    } finally {
+      setPBusy(false);
+    }
+  };
+
+  const handleRemovePartner = async (id: string) => {
+    try {
+      await apiFetch(`/partners/${id}`, { method: "DELETE" });
+      await load();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleJobTransition = async (
+    job: PartnerJobRow,
+    action: "relayed" | "confirmed" | "done" | "cancelled" | "reassign",
+    partnerId?: string
+  ) => {
+    setBusyId(job.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/partner-jobs/${job.id}/transition`, {
+        method: "POST",
+        body: JSON.stringify({ action, partnerId }),
+      });
+      await load();
+      setNotice(
+        action === "done"
+          ? `Job completed & Folio Window 2 finalized (${currency} ${job.guestPrice.toFixed(2)}).`
+          : action === "cancelled"
+          ? `Partner job cancelled & pending Folio Window 2 charge voided.`
+          : `Partner job updated → ${action}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update partner job");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleWhatsAppRelay = async (job: PartnerJobRow) => {
+    const msg = buildPartnerRelayMessage({
+      guestName: job.guestName,
+      roomNumber: job.roomNumber,
+      itemName: job.itemName,
+      pickupCode: job.pickupCode,
+      pickupDetails: job.pickupDetails,
+    });
+    openWhatsAppLink(job.partnerPhone, msg);
+    if (job.status === "requested") {
+      await handleJobTransition(job, "relayed");
+    }
+  };
+
   const pendingCount = requests.filter((r) => r.status === "Pending").length;
+  const activeJobsCount = partnerJobs.filter((j) => ["requested", "relayed", "confirmed"].includes(j.status)).length;
 
   return (
     <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4">
@@ -274,7 +439,305 @@ export function ConciergePanel() {
         </div>
       )}
 
-      {requests.length === 0 ? (
+      {/* Sub-Tabs: Partner Dispatch / QR Requests / Trusted Partners */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("partners_jobs")}
+          className={`px-3 py-1.5 rounded font-label text-xs ${
+            activeTab === "partners_jobs"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Partner Dispatch ({activeJobsCount} active)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("requests")}
+          className={`px-3 py-1.5 rounded font-label text-xs ${
+            activeTab === "requests"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          QR Concierge Queue ({pendingCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("trusted_partners")}
+          className={`px-3 py-1.5 rounded font-label text-xs ${
+            activeTab === "trusted_partners"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Trusted Partners ({partners.length})
+        </button>
+      </div>
+
+      {activeTab === "partners_jobs" ? (
+        partnerJobs.length === 0 ? (
+          <div className="rounded-md border border-dashed border-light-outline-variant p-6 text-center text-body-sm text-light-on-surface-variant">
+            No partner dispatch jobs yet. Add a Trusted Driver/Partner in the <strong>Trusted Partners</strong> tab — when a guest requests a ride or service via QR, it pops up here with a 4-digit code &amp; 1-tap WhatsApp relay.
+          </div>
+        ) : (
+          <div className="divide-y divide-light-outline-variant rounded-md border border-light-outline-variant">
+            {partnerJobs.map((job) => (
+              <div key={job.id} className="p-3.5 space-y-2">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    {job.partnerPhoto ? (
+                      <img
+                        src={job.partnerPhoto}
+                        alt={job.partnerName}
+                        className="w-10 h-10 rounded-full object-cover border border-light-outline-variant shrink-0"
+                      />
+                    ) : (
+                      <span className="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center font-label text-xs shrink-0">
+                        {job.partnerName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="font-label text-label-md text-light-on-surface">
+                          {job.roomNumber} · {job.itemName}
+                        </strong>
+                        <span className="rounded bg-light-primary text-light-on-primary px-2 py-0.5 font-mono text-[11px] font-bold">
+                          CODE {job.pickupCode}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-label uppercase ${
+                            job.status === "done"
+                              ? "bg-success-container text-on-success-container"
+                              : job.status === "cancelled"
+                              ? "bg-light-error-container text-light-on-error-container"
+                              : job.status === "confirmed"
+                              ? "bg-light-secondary-container text-light-on-secondary-container"
+                              : "bg-warning-container text-on-warning-container"
+                          }`}
+                        >
+                          {job.status}
+                        </span>
+                        {job.escalated && (
+                          <span className="rounded-full bg-light-error text-light-on-error px-2 py-0.5 text-[11px] font-label">
+                            &gt;10m Unconfirmed!
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-light-on-surface-variant">
+                        Guest: <strong>{job.guestName}</strong> ({job.reservationCode}) · Partner:{" "}
+                        <strong>{job.partnerName}</strong>
+                        {job.vehiclePlate ? ` (${job.vehiclePlate})` : ""} · Folio:{" "}
+                        <span className="font-mono">
+                          {currency} {job.guestPrice.toFixed(0)}
+                        </span>{" "}
+                        (Margin: +{currency} {job.hotelMargin.toFixed(0)})
+                        {job.pickupDetails ? ` · "${job.pickupDetails}"` : ""}
+                      </p>
+                      {job.guestRating && (
+                        <p className="text-xs text-light-primary font-mono">
+                          Guest Rating: {"★".repeat(job.guestRating)} ({job.guestRating}/5)
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {["requested", "relayed", "confirmed"].includes(job.status) && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busyId === job.id}
+                        onClick={() => handleWhatsAppRelay(job)}
+                        className="rounded bg-[#16A34A] text-white px-3 py-1.5 font-label text-xs hover:opacity-95"
+                      >
+                        WhatsApp Relay →
+                      </button>
+                      {job.status !== "confirmed" && (
+                        <button
+                          type="button"
+                          disabled={busyId === job.id}
+                          onClick={() => handleJobTransition(job, "confirmed")}
+                          className="rounded border border-light-primary text-light-primary px-2.5 py-1.5 font-label text-xs"
+                        >
+                          Confirm
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId === job.id}
+                        onClick={() => handleJobTransition(job, "done")}
+                        className="rounded bg-light-primary text-light-on-primary px-2.5 py-1.5 font-label text-xs"
+                      >
+                        Mark Done
+                      </button>
+                      {job.escalated && job.suggestedNextPartner && (
+                        <button
+                          type="button"
+                          disabled={busyId === job.id}
+                          onClick={() => handleJobTransition(job, "reassign", job.suggestedNextPartner!.id)}
+                          className="rounded bg-warning-container text-on-warning-container px-2.5 py-1.5 font-label text-xs"
+                        >
+                          Reassign → {job.suggestedNextPartner.name}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId === job.id}
+                        onClick={() => handleJobTransition(job, "cancelled")}
+                        className="rounded border border-light-error/40 text-light-error px-2.5 py-1.5 font-label text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : activeTab === "trusted_partners" ? (
+        <div className="space-y-4">
+          {canManageMenu && (
+            <form
+              onSubmit={handleAddPartner}
+              className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+            >
+              <label className="sm:col-span-3 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Partner Name *</span>
+                <input
+                  required
+                  placeholder="e.g. Ravi (Tuk-Tuk)"
+                  value={pName}
+                  onChange={(e) => setPName(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 text-body-sm"
+                />
+              </label>
+              <label className="sm:col-span-2 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Category</span>
+                <select
+                  value={pCat}
+                  onChange={(e) => setPCat(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2 py-1.5 text-body-sm"
+                >
+                  <option value="transfer">Transfer / Driver</option>
+                  <option value="tour">Guide / Tour</option>
+                  <option value="laundry">Laundry</option>
+                  <option value="wellness">Massage / Spa</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">WhatsApp *</span>
+                <input
+                  required
+                  placeholder="+94 77 123 4567"
+                  value={pPhone}
+                  onChange={(e) => setPPhone(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 text-body-sm font-mono"
+                />
+              </label>
+              <label className="sm:col-span-1 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Plate</span>
+                <input
+                  placeholder="CAR-1234"
+                  value={pPlate}
+                  onChange={(e) => setPPlate(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2 py-1.5 text-body-sm font-mono"
+                />
+              </label>
+              <label className="sm:col-span-1 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Guest ({currency})</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={pGuestPrice}
+                  onChange={(e) => setPGuestPrice(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2 py-1.5 text-body-sm font-mono"
+                />
+              </label>
+              <label className="sm:col-span-1 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Payout ({currency})</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={pCost}
+                  onChange={(e) => setPCost(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2 py-1.5 text-body-sm font-mono"
+                />
+              </label>
+              <label className="sm:col-span-1 flex flex-col gap-1 text-xs">
+                <span className="font-label text-light-on-surface-variant">Photo</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handlePartnerPhotoUpload(e.target.files?.[0])}
+                  className="text-[11px]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={pBusy}
+                className="sm:col-span-1 rounded bg-light-primary text-light-on-primary py-1.5 px-3 font-label text-xs"
+              >
+                {pBusy ? "..." : "+ Add"}
+              </button>
+            </form>
+          )}
+
+          {partners.length === 0 ? (
+            <p className="text-body-sm text-light-on-surface-variant">
+              No trusted partners added yet. Add your trusted local driver, guide, or laundry partner above — no app or account needed for them!
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {partners.map((pt) => (
+                <div
+                  key={pt.id}
+                  className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-3.5 flex items-start justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {pt.photoDataUrl ? (
+                      <img
+                        src={pt.photoDataUrl}
+                        alt={pt.name}
+                        className="w-10 h-10 rounded-full object-cover border border-light-outline-variant shrink-0"
+                      />
+                    ) : (
+                      <span className="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-xs shrink-0">
+                        {pt.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0 space-y-0.5 text-xs">
+                      <div className="font-label text-label-md text-light-on-surface truncate">{pt.name}</div>
+                      <div className="font-mono text-light-on-surface-variant">
+                        {pt.serviceCategory} {pt.vehiclePlate ? `· ${pt.vehiclePlate}` : ""}
+                      </div>
+                      <div className="font-mono text-light-on-surface-variant">{pt.whatsappPhone}</div>
+                      <div className="font-mono text-light-primary">
+                        Guest {currency} {pt.defaultGuestPrice} · Pay {currency} {pt.partnerPayoutCost} (+{currency}{" "}
+                        {pt.hotelMargin})
+                      </div>
+                      <div className="font-mono text-[11px] text-light-on-surface-variant">
+                        Rating: ★ {pt.ratingAvg.toFixed(1)} ({pt.ratingCount})
+                      </div>
+                    </div>
+                  </div>
+                  {canManageMenu && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePartner(pt.id)}
+                      className="text-xs text-light-error hover:underline shrink-0"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : requests.length === 0 ? (
         <div className="rounded-md border border-dashed border-light-outline-variant p-6 text-center text-body-sm text-light-on-surface-variant">
           No guest QR concierge requests yet. Print your room QR tent cards from the <strong>Rooms</strong> page to start generating in-stay upsells!
         </div>

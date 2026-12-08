@@ -10,6 +10,22 @@ interface ConciergeMenuItem {
   description: string;
   category: string;
   price: number;
+  requiresPartner?: boolean;
+  partnerCategory?: string;
+}
+
+interface PartnerJobConfirmation {
+  id: string;
+  partnerName: string;
+  partnerPhoto: string;
+  vehiclePlate: string;
+  serviceCategory: string;
+  pickupCode: string;
+  guestPrice: number;
+  currencyCode: string;
+  status: string;
+  folioCode: string;
+  terms: string;
 }
 
 interface RoomMenuPayload {
@@ -20,6 +36,7 @@ interface RoomMenuPayload {
   currencyCode: string;
   checkOutTime: string;
   roomNumber: string;
+  partnerTerms?: string;
   items: ConciergeMenuItem[];
 }
 
@@ -46,6 +63,9 @@ export default function PublicInRoomConciergePage() {
   const [busy, setBusy] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  const [partnerJob, setPartnerJob] = useState<PartnerJobConfirmation | null>(null);
+  const [ratedStars, setRatedStars] = useState<number | null>(null);
+  const [rateBusy, setRateBusy] = useState(false);
 
   useEffect(() => {
     if (!slug || !roomNumber) return;
@@ -89,6 +109,8 @@ export default function PublicInRoomConciergePage() {
         throw new Error(body.detail || "Could not submit request.");
       }
       setConfirmation(body.message || "Request sent to Reception!");
+      setPartnerJob(body.partnerJob || null);
+      setRatedStars(null);
       setSelected(null);
       setNotes("");
       setQty(1);
@@ -96,6 +118,23 @@ export default function PublicInRoomConciergePage() {
       setReqError(err instanceof Error ? err.message : "Request failed");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRatePartner = async (stars: number) => {
+    if (!partnerJob || rateBusy) return;
+    setRateBusy(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/public/partner-jobs/${partnerJob.id}/rate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: stars, feedback: "" }),
+      });
+      if (res.ok) {
+        setRatedStars(stars);
+      }
+    } finally {
+      setRateBusy(false);
     }
   };
 
@@ -129,9 +168,69 @@ export default function PublicInRoomConciergePage() {
             </header>
 
             {confirmation && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 space-y-1">
-                <div className="font-bold">✓ Request Received</div>
-                <p className="text-xs">{confirmation}</p>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 space-y-3">
+                <div>
+                  <div className="font-bold">✓ Request Received</div>
+                  <p className="text-xs mt-0.5">{confirmation}</p>
+                </div>
+
+                {partnerJob && (
+                  <div className="rounded-lg bg-white border border-emerald-200 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {partnerJob.partnerPhoto ? (
+                          <img
+                            src={partnerJob.partnerPhoto}
+                            alt={partnerJob.partnerName}
+                            className="w-12 h-12 rounded-full object-cover border border-emerald-200 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-12 h-12 rounded-full bg-[#066839] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                            {partnerJob.partnerName.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-[11px] uppercase tracking-wider text-emerald-700 font-semibold">
+                            Hotel Trusted Partner
+                          </div>
+                          <div className="font-bold text-gray-900 truncate">{partnerJob.partnerName}</div>
+                          {partnerJob.vehiclePlate && (
+                            <div className="font-mono text-xs text-gray-600">Plate: {partnerJob.vehiclePlate}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-center rounded-lg bg-[#066839] text-white px-3 py-2 shrink-0">
+                        <div className="text-[10px] uppercase tracking-wider opacity-85">Pickup Code</div>
+                        <div className="font-mono text-xl font-bold tracking-widest">{partnerJob.pickupCode}</div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-gray-600 leading-relaxed">{partnerJob.terms}</p>
+
+                    <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-gray-700">
+                        {ratedStars ? `Thanks! Rated ${ratedStars}/5 ★` : "After your service, rate 1-tap:"}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            disabled={rateBusy || ratedStars !== null}
+                            onClick={() => handleRatePartner(s)}
+                            className={`w-7 h-7 rounded text-sm font-bold transition-colors ${
+                              ratedStars && s <= ratedStars
+                                ? "bg-amber-400 text-white"
+                                : "bg-gray-100 text-gray-600 hover:bg-amber-100"
+                            }`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -240,6 +339,12 @@ export default function PublicInRoomConciergePage() {
                       className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
                     />
                   </label>
+
+                  {selected.requiresPartner && menu.partnerTerms && (
+                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-900">
+                      {menu.partnerTerms}
+                    </div>
+                  )}
 
                   <div className="flex gap-2 pt-1">
                     <button

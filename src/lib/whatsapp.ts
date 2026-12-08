@@ -157,3 +157,14 @@ export function buildEmptyRoomRescueMessage(params: {
     url,
   ].join("\n");
 }
+
+export function buildPartnerRelayMessage(params: {
+  guestName: string;
+  roomNumber: string;
+  itemName: string;
+  pickupCode: string;
+  pickupDetails?: string;
+}): string {
+  const details = params.pickupDetails?.trim() ? `, ${params.pickupDetails.trim()}` : "";
+  return `Pickup: ${params.guestName} (${params.roomNumber}), ${params.itemName}${details}. Say code ${params.pickupCode} to the guest. Reply OK.`;
+}
