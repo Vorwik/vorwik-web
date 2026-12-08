@@ -164,7 +164,9 @@ export function buildPartnerRelayMessage(params: {
   itemName: string;
   pickupCode: string;
   pickupDetails?: string;
+  driverLink?: string;
 }): string {
   const details = params.pickupDetails?.trim() ? `, ${params.pickupDetails.trim()}` : "";
-  return `Pickup: ${params.guestName} (${params.roomNumber}), ${params.itemName}${details}. Say code ${params.pickupCode} to the guest. Reply OK.`;
+  const linkPart = params.driverLink?.trim() ? `\nTap to Accept / Mark Done: ${params.driverLink.trim()}` : "";
+  return `Pickup: ${params.guestName} (${params.roomNumber}), ${params.itemName}${details}. Say code ${params.pickupCode} to the guest. Reply OK.${linkPart}`;
 }

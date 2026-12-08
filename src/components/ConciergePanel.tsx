@@ -54,6 +54,7 @@ interface PartnerJobRow {
   currencyCode: string;
   status: string;
   folioCode: string;
+  driverLink?: string;
   guestRating: number | null;
   escalated: boolean;
   suggestedNextPartner: {
@@ -339,6 +340,7 @@ export function ConciergePanel() {
       itemName: job.itemName,
       pickupCode: job.pickupCode,
       pickupDetails: job.pickupDetails,
+      driverLink: job.driverLink,
     });
     openWhatsAppLink(job.partnerPhone, msg);
     if (job.status === "requested") {
