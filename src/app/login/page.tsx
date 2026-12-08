@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
+import { VorwikLogo } from "@/components/VorwikLogo";
 
 function LoginForm() {
   const router = useRouter();
@@ -65,9 +66,7 @@ function LoginForm() {
     <div className="min-h-screen bg-light-surface flex flex-col justify-between">
       <header className="h-16 px-6 lg:px-10 flex items-center justify-between border-b border-light-outline-variant bg-light-surface-container-lowest">
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-md">
-            V
-          </span>
+          <VorwikLogo size={32} />
           <span className="font-headline text-title-md text-light-on-surface">VORWIK</span>
           <span className="rounded bg-light-secondary-container text-light-on-secondary-container px-1.5 py-0.5 font-mono text-mono-sm">
             PMS

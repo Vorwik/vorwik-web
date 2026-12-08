@@ -22,7 +22,8 @@ import { MarketingButton } from "./ui";
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-mark">V</span>VORWIK<span className="pms-badge">PMS</span>
+      <img src="/vorwik-logo.png" alt="VORWIK" className="brand-mark-img" />
+      VORWIK<span className="pms-badge">PMS</span>
     </span>
   );
 }

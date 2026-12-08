@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
 import { ContactSalesModal } from "@/components/ContactSalesModal";
+import { VorwikLogo } from "@/components/VorwikLogo";
 
 interface PublicPkg {
   code: string;
@@ -41,9 +42,7 @@ export function LivePricingClient() {
       <header className="border-b border-[#d7e2dc] bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded bg-[#066839] text-white flex items-center justify-center font-bold">
-              V
-            </span>
+            <VorwikLogo size={32} />
             <span className="font-bold tracking-tight text-lg">VORWIK</span>
           </Link>
           <div className="flex items-center gap-3">

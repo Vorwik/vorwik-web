@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
+import { VorwikLogo } from "@/components/VorwikLogo";
 import { apiFetch } from "@/lib/api";
 
 interface RoomTypeItem {
@@ -261,13 +262,16 @@ export default function OnboardingWizardPage() {
     <div className="min-h-screen bg-light-surface py-10 px-4">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <p className="font-mono text-mono-sm uppercase tracking-wider text-light-primary">
-              Commercial Onboarding · {activeProperty.name} ({currency})
-            </p>
-            <h1 className="font-headline text-headline-sm text-light-on-surface mt-1">
-              Set up your real property inventory
-            </h1>
+          <div className="flex items-start gap-3">
+            <VorwikLogo size={38} className="mt-0.5" />
+            <div>
+              <p className="font-mono text-mono-sm uppercase tracking-wider text-light-primary">
+                Commercial Onboarding · {activeProperty.name} ({currency})
+              </p>
+              <h1 className="font-headline text-headline-sm text-light-on-surface mt-1">
+                Set up your real property inventory
+              </h1>
+            </div>
           </div>
           <span className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-mono text-mono-sm self-start">
             {generatedTotal} active rooms configured

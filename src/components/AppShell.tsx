@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { ContactSalesModal } from "@/components/ContactSalesModal";
 import { Modal } from "@/components/Modal";
+import { VorwikLogo } from "@/components/VorwikLogo";
 import { apiFetch, type LiveProperty } from "@/lib/api";
 
 interface NavItem {
@@ -384,9 +385,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Brand Header */}
         <div className="h-16 px-gutter-md flex items-center justify-between border-b border-light-outline-variant">
           <Link href="/" title="VORWIK Home" className="flex items-center gap-gutter-sm min-w-0">
-            <span className="w-7 h-7 shrink-0 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-md">
-              V
-            </span>
+            <VorwikLogo size={30} />
             {!collapsed && (
               <>
                 <span className="font-headline text-title-md text-light-on-surface truncate">
