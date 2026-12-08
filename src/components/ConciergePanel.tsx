@@ -82,19 +82,42 @@ interface ConciergeRequestRow {
   createdAt: string;
 }
 
+interface PartnerPayoutGroup {
+  partnerId: string;
+  partnerName: string;
+  partnerPhone: string;
+  serviceCategory: string;
+  currencyCode: string;
+  jobCount: number;
+  totalGuestPaid: number;
+  totalPartnerOwed: number;
+  totalHotelMargin: number;
+  whatsappSummaryText: string;
+}
+
+interface PayoutSummaryResponse {
+  currencyCode: string;
+  totalPartnersPending: number;
+  totalPartnerOwed: number;
+  totalHotelMargin: number;
+  partners: PartnerPayoutGroup[];
+}
+
 export function ConciergePanel() {
   const { openSalesModal } = useAppContext();
   const { status: authStatus, activeProperty, hasPermission, hasFeature, entitlements } = useBackend();
   const propUuid = activeProperty?.uuid;
   const currency = activeProperty?.currencyCode || "USD";
   const canManageMenu = hasPermission("property:manage");
+  const canSettlePayout = hasPermission("billing:refund");
   const enabled = hasFeature("qr_concierge");
 
   const [requests, setRequests] = useState<ConciergeRequestRow[]>([]);
   const [menu, setMenu] = useState<ConciergeMenuItem[]>([]);
   const [partners, setPartners] = useState<TrustedPartner[]>([]);
   const [partnerJobs, setPartnerJobs] = useState<PartnerJobRow[]>([]);
-  const [activeTab, setActiveTab] = useState<"partners_jobs" | "requests" | "trusted_partners">("partners_jobs");
+  const [payouts, setPayouts] = useState<PayoutSummaryResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<"partners_jobs" | "requests" | "trusted_partners" | "payouts">("partners_jobs");
   const [showMenuEditor, setShowMenuEditor] = useState(false);
 
   const [newName, setNewName] = useState("");
@@ -119,16 +142,18 @@ export function ConciergePanel() {
   const load = useCallback(async () => {
     if (authStatus !== "live" || !propUuid || !enabled) return;
     try {
-      const [reqs, items, pList, pJobs] = await Promise.all([
+      const [reqs, items, pList, pJobs, paySum] = await Promise.all([
         apiFetch<ConciergeRequestRow[]>("/concierge/requests", { propertyId: propUuid }),
         apiFetch<ConciergeMenuItem[]>("/concierge/menu", { propertyId: propUuid }),
         apiFetch<TrustedPartner[]>("/partners", { propertyId: propUuid }),
         apiFetch<PartnerJobRow[]>("/partner-jobs", { propertyId: propUuid }),
+        apiFetch<PayoutSummaryResponse>("/partners/payout-summary", { propertyId: propUuid }).catch(() => null),
       ]);
       setRequests(reqs);
       setMenu(items);
       setPartners(pList);
       setPartnerJobs(pJobs);
+      setPayouts(paySum);
     } catch {
       // ignore
     }
@@ -321,6 +346,33 @@ export function ConciergePanel() {
     }
   };
 
+  const handleSettlePayout = async (group: PartnerPayoutGroup) => {
+    if (!group.partnerId || !propUuid) return;
+    setBusyId(group.partnerId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{
+        settledCount: number;
+        expenseCode: string | null;
+        totalPartnerPaid: number;
+        totalHotelMargin: number;
+      }>(`/partners/${group.partnerId}/settle-payout`, {
+        method: "POST",
+        propertyId: propUuid,
+        body: JSON.stringify({ paymentMethod: "Cash / Bank Transfer" }),
+      });
+      await load();
+      setNotice(
+        `Settled ${res.settledCount} job(s) for ${group.partnerName} (${currency} ${res.totalPartnerPaid.toLocaleString()}) & posted to Hotel P&L (${res.expenseCode}).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not settle payout");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const pendingCount = requests.filter((r) => r.status === "Pending").length;
   const activeJobsCount = partnerJobs.filter((j) => ["requested", "relayed", "confirmed"].includes(j.status)).length;
 
@@ -474,9 +526,87 @@ export function ConciergePanel() {
         >
           Trusted Partners ({partners.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("payouts")}
+          className={`px-3 py-1.5 rounded font-label text-xs ${
+            activeTab === "payouts"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Weekly Payouts ({payouts?.totalPartnersPending ?? 0})
+        </button>
       </div>
 
-      {activeTab === "partners_jobs" ? (
+      {activeTab === "payouts" ? (
+        !payouts || payouts.partners.length === 0 ? (
+          <div className="rounded-md border border-dashed border-light-outline-variant p-6 text-center text-body-sm text-light-on-surface-variant">
+            All completed partner jobs are settled! When a partner finishes a job (status <strong>Done</strong>), their weekly payout &amp; hotel margin appear here.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="rounded-md bg-light-surface-container-low border border-light-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <span>
+                Total Owed to Partners:{" "}
+                <strong className="text-light-on-surface">
+                  {currency} {payouts.totalPartnerOwed.toLocaleString()}
+                </strong>
+              </span>
+              <span className="text-light-primary">
+                Net Hotel Commission Earned: <strong>+{currency} {payouts.totalHotelMargin.toLocaleString()}</strong>
+              </span>
+            </div>
+            <div className="divide-y divide-light-outline-variant rounded-md border border-light-outline-variant">
+              {payouts.partners.map((g) => (
+                <div key={g.partnerId || g.partnerName} className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="font-label text-label-md text-light-on-surface">{g.partnerName}</strong>
+                      <span className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-2 py-0.5 font-mono text-[11px]">
+                        {g.jobCount} job{g.jobCount === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-light-on-surface-variant font-mono">
+                      Guest Paid: {currency} {g.totalGuestPaid.toLocaleString()} ·{" "}
+                      <strong className="text-light-on-surface">
+                        You owe {g.partnerName}: {currency} {g.totalPartnerOwed.toLocaleString()}
+                      </strong>{" "}
+                      · <span className="text-light-primary">Hotel Margin: +{currency} {g.totalHotelMargin.toLocaleString()}</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openWhatsAppLink(g.partnerPhone, g.whatsappSummaryText)}
+                      className="rounded bg-[#16A34A] text-white px-3 py-1.5 font-label text-xs hover:opacity-95"
+                    >
+                      WhatsApp Payout →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard?.writeText(g.whatsappSummaryText)}
+                      className="rounded border border-light-outline-variant px-2.5 py-1.5 font-label text-xs"
+                    >
+                      Copy Text
+                    </button>
+                    {canSettlePayout && g.partnerId && (
+                      <button
+                        type="button"
+                        disabled={busyId === g.partnerId}
+                        onClick={() => handleSettlePayout(g)}
+                        className="rounded bg-light-primary text-light-on-primary px-3 py-1.5 font-label text-xs disabled:opacity-50"
+                      >
+                        {busyId === g.partnerId ? "Settling..." : "Mark Paid & Post to P&L"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      ) : activeTab === "partners_jobs" ? (
         partnerJobs.length === 0 ? (
           <div className="rounded-md border border-dashed border-light-outline-variant p-6 text-center text-body-sm text-light-on-surface-variant">
             No partner dispatch jobs yet. Add a Trusted Driver/Partner in the <strong>Trusted Partners</strong> tab — when a guest requests a ride or service via QR, it pops up here with a 4-digit code &amp; 1-tap WhatsApp relay.
