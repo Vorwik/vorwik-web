@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { INITIAL_HOUSEKEEPING_TASKS, type HousekeepingTask } from "@/data/mockData";
+import { type HousekeepingTask } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
@@ -16,16 +16,16 @@ export default function HousekeepingPage() {
     setData: setTasks,
     isLive,
     reload,
-  } = useServiceData<HousekeepingTask[]>("/housekeeping", INITIAL_HOUSEKEEPING_TASKS);
+  } = useServiceData<HousekeepingTask[]>("/housekeeping", []);
 
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [assignModalOpen, setAssignModalOpen] = useState(false);
 
-  const [newRoom, setNewRoom] = useState("RM 209");
-  const [newRoomType, setNewRoomType] = useState("Deluxe King");
+  const [newRoom, setNewRoom] = useState("");
+  const [newRoomType, setNewRoomType] = useState("Standard Room");
   const [newTaskType, setNewTaskType] = useState("Checkout Turnover");
   const [newPriority, setNewPriority] = useState<HousekeepingTask["priority"]>("High");
-  const [newAssignee, setNewAssignee] = useState("Elena R.");
+  const [newAssignee, setNewAssignee] = useState("");
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();

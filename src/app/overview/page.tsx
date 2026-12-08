@@ -1,86 +1,207 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { apiFetch } from "@/lib/api";
 
-type ChartRange = "7D" | "30D" | "90D";
+type ChartRange = "7d" | "30d" | "90d";
 
-interface BarPoint {
-  label: string;
-  valueLabel: string;
-  heightClass: string;
-  colorClass: string;
-  isCurrent?: boolean;
+interface LiveReservationRow {
+  id: string;
+  guestName: string;
+  roomNumber: string;
+  roomType: string;
+  datesFull: string;
+  nights: number;
+  nightlyRate: number;
+  taxAmount: number;
+  totalAmount?: number;
+  channel: string;
+  bookingStatus: string;
+  overviewStatus: string;
 }
 
-const CHART_DATA: Record<ChartRange, BarPoint[]> = {
-  "7D": [
-    { label: "Wed 25", valueLabel: "$22.4k", heightClass: "h-28", colorClass: "bg-light-secondary-container" },
-    { label: "Thu 26", valueLabel: "$24.1k", heightClass: "h-32", colorClass: "bg-light-secondary-container" },
-    { label: "Fri 27", valueLabel: "$21.8k", heightClass: "h-24", colorClass: "bg-light-secondary-container" },
-    { label: "Sat 28", valueLabel: "$26.9k", heightClass: "h-36", colorClass: "bg-light-secondary-container" },
-    { label: "Sun 29", valueLabel: "$31.2k", heightClass: "h-44", colorClass: "bg-accent" },
-    { label: "Mon 30", valueLabel: "$29.6k", heightClass: "h-40", colorClass: "bg-accent" },
-    { label: "Tue 01", valueLabel: "$28.5k", heightClass: "h-36", colorClass: "bg-light-primary", isCurrent: true },
-  ],
-  "30D": [
-    { label: "W1 Nov", valueLabel: "$168k", heightClass: "h-28", colorClass: "bg-light-secondary-container" },
-    { label: "W2 Nov", valueLabel: "$184k", heightClass: "h-32", colorClass: "bg-light-secondary-container" },
-    { label: "W3 Nov", valueLabel: "$192k", heightClass: "h-36", colorClass: "bg-light-secondary-container" },
-    { label: "W4 Nov", valueLabel: "$206k", heightClass: "h-40", colorClass: "bg-accent" },
-    { label: "Nov 28", valueLabel: "$214k", heightClass: "h-44", colorClass: "bg-accent" },
-    { label: "Nov 30", valueLabel: "$198k", heightClass: "h-36", colorClass: "bg-accent" },
-    { label: "Dec 01", valueLabel: "$210k", heightClass: "h-40", colorClass: "bg-light-primary", isCurrent: true },
-  ],
-  "90D": [
-    { label: "Sep W1", valueLabel: "$190k", heightClass: "h-32", colorClass: "bg-light-secondary-container" },
-    { label: "Sep W3", valueLabel: "$204k", heightClass: "h-36", colorClass: "bg-light-secondary-container" },
-    { label: "Oct W1", valueLabel: "$218k", heightClass: "h-40", colorClass: "bg-light-secondary-container" },
-    { label: "Oct W3", valueLabel: "$195k", heightClass: "h-32", colorClass: "bg-light-secondary-container" },
-    { label: "Nov W1", valueLabel: "$226k", heightClass: "h-44", colorClass: "bg-accent" },
-    { label: "Nov W3", valueLabel: "$212k", heightClass: "h-40", colorClass: "bg-accent" },
-    { label: "Dec W1", valueLabel: "$220k", heightClass: "h-40", colorClass: "bg-light-primary", isCurrent: true },
-  ],
-};
+interface LiveRoomRow {
+  number: string;
+  occupancy: string;
+  housekeeping: string;
+}
+
+interface LiveAnalyticsOverview {
+  currencyCode: string;
+  occupancyPct: number;
+  todayRevenue: number;
+  totalRevenue: number;
+  adr: number;
+  revpar: number;
+  directSharePct: number;
+  liveReservationsCount: number;
+  liveOpenFoliosCount: number;
+  rooms: {
+    total: number;
+    occupied: number;
+    available: number;
+    ooo: number;
+    inspected: number;
+    clean: number;
+    cleaning: number;
+    dirty: number;
+    availableClean: number;
+    availableDirty: number;
+  };
+  operations: {
+    arrivalsToday: number;
+    departuresToday: number;
+    pendingCheckIns: number;
+    inHouseCount: number;
+  };
+  dailyTrend: Array<{
+    label: string;
+    date: string;
+    revenue: number;
+    bookings: number;
+    isCurrent: boolean;
+  }>;
+}
 
 function statusBadge(status: string) {
   switch (status) {
     case "Checked In":
       return "bg-success-container text-on-success-container";
     case "Arriving Today":
+    case "Confirmed":
       return "bg-warning-container text-on-warning-container";
+    case "Cancelled":
+    case "No-Show":
+      return "bg-light-error-container text-light-on-error-container";
     default:
       return "bg-light-secondary-container text-light-on-secondary-container";
   }
 }
 
+function fmtCompact(curr: string, val: number): string {
+  if (val >= 1000000) return `${curr} ${(val / 1000000).toFixed(1)}M`;
+  if (val >= 1000) return `${curr} ${(val / 1000).toFixed(1)}k`;
+  return `${curr} ${val.toFixed(0)}`;
+}
+
 export default function OverviewPage() {
   const { selectedProperty, globalSearch } = useAppContext();
-  const { user, properties, selectProperty } = useBackend();
-  const [chartRange, setChartRange] = useState<ChartRange>("7D");
+  const { status: authStatus, user, properties, activeProperty, selectProperty, hasPermission } = useBackend();
+  const [chartRange, setChartRange] = useState<ChartRange>("7d");
+  const [summary, setSummary] = useState<LiveAnalyticsOverview | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
 
-  const { data: allReservations } = useServiceData<Reservation[]>("/reservations", []);
+  const { data: allReservations, reload: reloadRes } = useServiceData<LiveReservationRow[]>("/reservations", []);
+  const { data: allRooms, reload: reloadRooms } = useServiceData<LiveRoomRow[]>("/rooms", []);
+
+  const propUuid = activeProperty?.uuid;
+  const canReadAnalytics = hasPermission("analytics:read");
+
+  const loadSummary = useCallback(async () => {
+    if (authStatus !== "live" || !propUuid || !canReadAnalytics) {
+      setSummary(null);
+      return;
+    }
+    setLoadingSummary(true);
+    try {
+      const res = await apiFetch<LiveAnalyticsOverview>(`/analytics/summary?range=${chartRange}`, {
+        propertyId: propUuid,
+      });
+      setSummary(res);
+    } catch {
+      setSummary(null);
+    } finally {
+      setLoadingSummary(false);
+    }
+  }, [authStatus, propUuid, chartRange, canReadAnalytics]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
 
   const handlePropertyChange = (value: string) => {
     const match = properties.find((p) => p.slug === value || p.uuid === value);
     if (match) selectProperty(match);
   };
 
-  const recentActivity = allReservations.slice(0, 4).filter((res) => {
-    if (!globalSearch.trim()) return true;
-    const q = globalSearch.toLowerCase();
-    return (
-      res.id.toLowerCase().includes(q) ||
-      res.guestName.toLowerCase().includes(q) ||
-      res.roomNumber.toLowerCase().includes(q) ||
-      res.roomType.toLowerCase().includes(q)
-    );
-  });
+  // Live fallback computation from /rooms + /reservations for roles without analytics:read (e.g. Receptionist)
+  const liveRooms = useMemo(() => {
+    if (summary?.rooms) return summary.rooms;
+    const total = allRooms.length;
+    const occupied = allRooms.filter((r) => r.occupancy === "Occupied").length;
+    const ooo = allRooms.filter((r) => r.occupancy === "Out of Order").length;
+    const available = allRooms.filter((r) => r.occupancy === "Available").length;
+    const inspected = allRooms.filter((r) => r.housekeeping === "Inspected").length;
+    const clean = allRooms.filter((r) => r.housekeeping === "Clean").length;
+    const cleaning = allRooms.filter((r) => r.housekeeping === "Cleaning").length;
+    const dirty = allRooms.filter((r) => r.housekeeping === "Dirty").length;
+    const availableClean = allRooms.filter(
+      (r) => r.occupancy === "Available" && (r.housekeeping === "Inspected" || r.housekeeping === "Clean")
+    ).length;
+    const availableDirty = allRooms.filter(
+      (r) => r.occupancy === "Available" && r.housekeeping === "Dirty"
+    ).length;
+    return { total, occupied, available, ooo, inspected, clean, cleaning, dirty, availableClean, availableDirty };
+  }, [summary, allRooms]);
 
-  const activeCount = allReservations.length;
+  const activeReservations = useMemo(
+    () => allReservations.filter((r) => r.bookingStatus !== "Cancelled" && r.bookingStatus !== "No-Show"),
+    [allReservations]
+  );
+
+  const recentActivity = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    return allReservations
+      .filter((res) => {
+        if (!q) return true;
+        return (
+          res.id.toLowerCase().includes(q) ||
+          res.guestName.toLowerCase().includes(q) ||
+          res.roomNumber.toLowerCase().includes(q) ||
+          res.roomType.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 6);
+  }, [allReservations, globalSearch]);
+
+  const currency = summary?.currencyCode || selectedProperty.currencyCode || "USD";
+  const occPct =
+    summary?.occupancyPct ??
+    (liveRooms.total > 0 ? Math.round((liveRooms.occupied / liveRooms.total) * 1000) / 10 : 0);
+
+  const avgAdr = useMemo(() => {
+    if (summary) return summary.adr;
+    if (activeReservations.length === 0) return 0;
+    const sum = activeReservations.reduce((acc, r) => acc + Number(r.nightlyRate || 0), 0);
+    return Math.round((sum / activeReservations.length) * 100) / 100;
+  }, [summary, activeReservations]);
+
+  const revpar = summary?.revpar ?? Math.round(avgAdr * (occPct / 100) * 100) / 100;
+  const todayRevenue =
+    summary?.todayRevenue ??
+    activeReservations
+      .filter((r) => r.bookingStatus === "Checked In")
+      .reduce((acc, r) => acc + Number(r.nightlyRate || 0), 0);
+
+  const directSharePct = useMemo(() => {
+    if (summary) return summary.directSharePct;
+    if (activeReservations.length === 0) return 0;
+    const direct = activeReservations.filter((r) => (r.channel || "").toLowerCase().includes("direct")).length;
+    return Math.round((direct / activeReservations.length) * 1000) / 10;
+  }, [summary, activeReservations]);
+
+  const arrivalsToday = summary?.operations.arrivalsToday ?? 0;
+  const departuresToday = summary?.operations.departuresToday ?? 0;
+  const pendingCheckIns =
+    summary?.operations.pendingCheckIns ??
+    activeReservations.filter((r) => r.bookingStatus === "Confirmed").length;
+
+  const trend = summary?.dailyTrend ?? [];
+  const maxTrendRev = Math.max(1, ...trend.map((b) => b.revenue));
+
   const firstName = (user?.full_name || "Manager").split(" ")[0];
   const businessDateLabel = selectedProperty.businessDate
     ? new Date(`${selectedProperty.businessDate}T00:00:00`).toLocaleDateString(undefined, {
@@ -90,7 +211,6 @@ export default function OverviewPage() {
         year: "numeric",
       })
     : new Date().toLocaleDateString();
-  const bars = CHART_DATA[chartRange];
 
   return (
     <>
@@ -104,21 +224,34 @@ export default function OverviewPage() {
             {selectedProperty.city ? ` (${selectedProperty.city})` : ""}
           </p>
         </div>
-        <div className="flex items-center gap-gutter-sm">
-          <select
-            aria-label="Select property"
-            value={selectedProperty.slug}
-            onChange={(e) => handlePropertyChange(e.target.value)}
-            className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2 font-label text-label-md text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          {properties.length > 0 && (
+            <select
+              aria-label="Select property"
+              value={selectedProperty.slug}
+              onChange={(e) => handlePropertyChange(e.target.value)}
+              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2 font-label text-label-md text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+            >
+              {properties.map((p) => (
+                <option key={p.uuid} value={p.slug}>
+                  {p.name} ({p.roomsCount} rms)
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              loadSummary();
+              reloadRes();
+              reloadRooms();
+            }}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
           >
-            {properties.map((p) => (
-              <option key={p.uuid} value={p.slug}>
-                {p.name} ({p.roomsCount} rms)
-              </option>
-            ))}
-          </select>
+            {loadingSummary ? "Syncing..." : "Refresh"}
+          </button>
           <Link
-            href="/reservations"
+            href="/tape-chart"
             className="inline-flex items-center justify-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 transition-opacity duration-state-change"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -129,19 +262,21 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* Primary KPI Grid */}
+      {/* Primary KPI Grid — 100% Live PostgreSQL Data */}
       <section aria-label="Key property metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
         <article className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
           <header className="flex items-center justify-between gap-gutter-xs">
             <h2 className="font-label text-label-md text-light-on-surface-variant">
-              Occupancy Rate
+              Live Occupancy
             </h2>
-            <span className="font-label text-label-sm text-success tabular-nums">+4.2%</span>
+            <span className="font-mono text-[11px] text-success">LIVE</span>
           </header>
           <div className="flex flex-col gap-0.5">
-            <p className="font-display text-display-lg text-light-on-surface tabular-nums">84.6%</p>
+            <p className="font-display text-display-lg text-light-on-surface tabular-nums">
+              {occPct.toFixed(1)}%
+            </p>
             <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              110 / 130 rooms
+              {liveRooms.occupied} / {liveRooms.total} rooms occupied
             </span>
           </div>
         </article>
@@ -157,10 +292,10 @@ export default function OverviewPage() {
           </header>
           <div className="flex flex-col gap-0.5">
             <p className="font-display text-display-lg text-light-on-surface tabular-nums">
-              18 / 14
+              {arrivalsToday} / {departuresToday}
             </p>
             <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              6 pending check-in
+              {pendingCheckIns} pending check-in
             </span>
           </div>
         </article>
@@ -170,12 +305,16 @@ export default function OverviewPage() {
             <h2 className="font-label text-label-md text-light-on-surface-variant">
               Available Rooms
             </h2>
-            <span className="font-label text-label-sm text-warning tabular-nums">3 OOO</span>
+            <span className="font-label text-label-sm text-warning tabular-nums">
+              {liveRooms.ooo} OOO
+            </span>
           </header>
           <div className="flex flex-col gap-0.5">
-            <p className="font-display text-display-lg text-light-on-surface tabular-nums">20</p>
+            <p className="font-display text-display-lg text-light-on-surface tabular-nums">
+              {liveRooms.available}
+            </p>
             <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              14 clean · 6 dirty
+              {liveRooms.availableClean} ready · {liveRooms.availableDirty} dirty
             </span>
           </div>
         </article>
@@ -185,14 +324,14 @@ export default function OverviewPage() {
             <h2 className="font-label text-label-md text-light-on-surface-variant">
               Today&apos;s Revenue
             </h2>
-            <span className="font-label text-label-sm text-success tabular-nums">+8.1%</span>
+            <span className="font-mono text-label-sm text-light-primary tabular-nums">{currency}</span>
           </header>
           <div className="flex flex-col gap-0.5">
             <p className="font-display text-display-lg text-light-on-surface tabular-nums">
-              $28,450
+              {currency} {todayRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              {activeCount} active reservations
+              {activeReservations.length} active reservation{activeReservations.length === 1 ? "" : "s"}
             </span>
           </div>
         </article>
@@ -206,49 +345,49 @@ export default function OverviewPage() {
               Average Daily Rate (ADR)
             </span>
             <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
-              $258.60
+              {currency} {avgAdr.toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </span>
           </div>
-          <span className="rounded-full bg-success-container text-on-success-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            +$11.40
+          <span className="rounded-full bg-light-primary-container text-light-on-primary-container px-2.5 py-0.5 font-label text-label-sm">
+            {chartRange.toUpperCase()}
           </span>
         </div>
         <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between">
           <div className="flex flex-col">
             <span className="font-label text-label-sm text-light-on-surface-variant">RevPAR</span>
             <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
-              $218.80
+              {currency} {revpar.toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </span>
           </div>
           <span className="rounded-full bg-success-container text-on-success-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            +6.4%
+            {occPct.toFixed(0)}% Occ
           </span>
         </div>
         <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between">
           <div className="flex flex-col">
             <span className="font-label text-label-sm text-light-on-surface-variant">
-              Active Reservations
+              Period Gross Bookings
             </span>
             <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
-              {activeCount}
+              {currency} {(summary?.totalRevenue ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </span>
           </div>
           <span className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 py-0.5 font-label text-label-sm tabular-nums">
-            38% Direct
+            {directSharePct.toFixed(0)}% Direct
           </span>
         </div>
       </section>
 
-      {/* Revenue Chart & Quick Operations */}
+      {/* Live Revenue Trend Chart & Room Readiness Snapshot */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
         <section className="lg:col-span-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
           <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
             <div>
               <h2 className="font-headline text-headline-md text-light-on-surface">
-                Revenue &amp; Occupancy Trend
+                Live Booking Revenue Trend
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Daily room &amp; ancillary revenue (USD)
+                Real reservation revenue for {selectedProperty.name} ({currency})
               </p>
             </div>
             <div
@@ -256,7 +395,7 @@ export default function OverviewPage() {
               aria-label="Chart date range"
               className="inline-flex items-center gap-1 rounded bg-light-surface-container-low border border-light-outline-variant p-1 self-start"
             >
-              {(["7D", "30D", "90D"] as ChartRange[]).map((range) => {
+              {(["7d", "30d", "90d"] as ChartRange[]).map((range) => {
                 const selected = chartRange === range;
                 return (
                   <button
@@ -265,7 +404,7 @@ export default function OverviewPage() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setChartRange(range)}
-                    className={`rounded-sm px-2.5 py-1 font-label text-label-sm transition-colors duration-state-change ${
+                    className={`rounded-sm px-2.5 py-1 font-label text-label-sm uppercase transition-colors duration-state-change ${
                       selected
                         ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
                         : "text-light-on-surface-variant hover:text-light-on-surface"
@@ -278,39 +417,56 @@ export default function OverviewPage() {
             </div>
           </header>
 
-          <div className="w-full pt-gutter-sm">
-            <div className="grid grid-cols-7 gap-gutter-md items-end h-52 border-b border-light-outline-variant pb-gutter-sm">
-              {bars.map((bar) => (
-                <div key={bar.label} className="flex flex-col items-center gap-2 h-full justify-end">
+          {trend.length === 0 ? (
+            <div className="h-52 flex items-center justify-center text-body-sm text-light-on-surface-variant border border-dashed border-light-outline-variant rounded-md">
+              Create bookings on the Tape Chart or Direct Booking Engine to populate your live revenue trend.
+            </div>
+          ) : (
+            <div className="w-full pt-gutter-sm">
+              <div className="grid grid-cols-7 gap-gutter-md items-end h-52 border-b border-light-outline-variant pb-gutter-sm">
+                {trend.map((bar) => {
+                  const heightPct = bar.revenue > 0 ? Math.max(12, Math.round((bar.revenue / maxTrendRev) * 100)) : 4;
+                  return (
+                    <div key={bar.date} className="flex flex-col items-center gap-2 h-full justify-end">
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          bar.isCurrent ? "text-light-primary font-semibold" : "text-light-on-surface-variant"
+                        }`}
+                      >
+                        {bar.revenue > 0 ? fmtCompact(currency, bar.revenue) : "0"}
+                      </span>
+                      <div
+                        style={{ height: `${heightPct}%` }}
+                        title={`${bar.label}: ${currency} ${bar.revenue.toFixed(2)} (${bar.bookings} booking${bar.bookings === 1 ? "" : "s"})`}
+                        className={`w-full max-w-[40px] rounded-t-sm transition-all duration-surface-enter ${
+                          bar.isCurrent
+                            ? "bg-light-primary"
+                            : bar.revenue > 0
+                            ? "bg-accent"
+                            : "bg-light-secondary-container"
+                        }`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-7 gap-gutter-md pt-gutter-sm text-center">
+                {trend.map((bar) => (
                   <span
-                    className={`font-mono text-mono-sm tabular-nums ${
-                      bar.isCurrent ? "text-light-primary" : "text-light-on-surface-variant"
+                    key={bar.date}
+                    className={`font-label text-label-sm ${
+                      bar.isCurrent ? "text-light-on-surface font-semibold" : "text-light-on-surface-variant"
                     }`}
                   >
-                    {bar.valueLabel}
+                    {bar.label}
                   </span>
-                  <div
-                    className={`w-full max-w-[40px] rounded-t-sm transition-all duration-surface-enter ${bar.colorClass} ${bar.heightClass}`}
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-7 gap-gutter-md pt-gutter-sm text-center">
-              {bars.map((bar) => (
-                <span
-                  key={bar.label}
-                  className={`font-label text-label-sm ${
-                    bar.isCurrent ? "text-light-on-surface" : "text-light-on-surface-variant"
-                  }`}
-                >
-                  {bar.label}
-                </span>
-              ))}
-            </div>
-          </div>
+          )}
         </section>
 
-        {/* Room Readiness Snapshot */}
+        {/* Live Room Readiness Snapshot */}
         <section className="lg:col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
           <div className="flex flex-col gap-gutter-md">
             <header className="flex items-center justify-between">
@@ -329,25 +485,33 @@ export default function OverviewPage() {
                 <span className="font-body text-body-md text-light-on-surface">
                   Inspected &amp; Ready
                 </span>
-                <span className="font-mono text-mono-sm text-success tabular-nums">82</span>
+                <span className="font-mono text-mono-sm text-success tabular-nums">
+                  {liveRooms.inspected + liveRooms.clean}
+                </span>
               </div>
               <div className="flex items-center justify-between py-2 border-b border-light-outline-variant">
                 <span className="font-body text-body-md text-light-on-surface">
                   Cleaning in Progress
                 </span>
-                <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">18</span>
+                <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                  {liveRooms.cleaning}
+                </span>
               </div>
               <div className="flex items-center justify-between py-2 border-b border-light-outline-variant">
                 <span className="font-body text-body-md text-light-on-surface">
                   Dirty (Turnovers)
                 </span>
-                <span className="font-mono text-mono-sm text-warning tabular-nums">27</span>
+                <span className="font-mono text-mono-sm text-warning tabular-nums">
+                  {liveRooms.dirty}
+                </span>
               </div>
               <div className="flex items-center justify-between py-2">
                 <span className="font-body text-body-md text-light-on-surface">
                   Maintenance / OOO
                 </span>
-                <span className="font-mono text-mono-sm text-light-error tabular-nums">3</span>
+                <span className="font-mono text-mono-sm text-light-error tabular-nums">
+                  {liveRooms.ooo}
+                </span>
               </div>
             </div>
           </div>
@@ -360,7 +524,7 @@ export default function OverviewPage() {
         </section>
       </div>
 
-      {/* Recent Reservation Activity */}
+      {/* Live Recent Reservation Activity */}
       <section className="flex flex-col gap-gutter-sm">
         <div className="flex items-center justify-between">
           <h2 className="font-headline text-headline-md text-light-on-surface">
@@ -375,69 +539,80 @@ export default function OverviewPage() {
         </div>
 
         <div className="w-full overflow-x-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Reservation
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Guest
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Room
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Stay Dates
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Channel
-                </th>
-                <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Status
-                </th>
-                <th scope="col" className="px-gutter-md py-3 text-right font-label text-label-sm uppercase text-light-on-surface-variant">
-                  Total
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant">
-              {recentActivity.map((res) => {
-                const total = res.nights * res.nightlyRate + res.taxAmount;
-                return (
-                  <tr key={res.id} className="hover:bg-light-surface-container-low/60">
-                    <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {res.id}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
-                      {res.guestName}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {res.roomNumber} · {res.roomType.replace(" Suite", "")}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {res.datesFull}
-                    </td>
-                    <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
-                      {res.channel}
-                    </td>
-                    <td className="px-gutter-md py-3">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${statusBadge(
-                          res.overviewStatus
-                        )}`}
-                      >
-                        {res.overviewStatus}
-                      </span>
-                    </td>
-                    <td className="px-gutter-md py-3 text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      ${total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {recentActivity.length === 0 ? (
+            <div className="p-8 text-center space-y-2">
+              <p className="font-body text-body-md text-light-on-surface">
+                No reservations yet for {selectedProperty.name}.
+              </p>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Create your first reservation on the Tape Chart or share your Direct Booking link from Settings.
+              </p>
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-light-outline-variant bg-light-surface-container-low">
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Reservation
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Guest
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Room
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Stay Dates
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Channel
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Status
+                  </th>
+                  <th scope="col" className="px-gutter-md py-3 text-right font-label text-label-sm uppercase text-light-on-surface-variant">
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant">
+                {recentActivity.map((res) => {
+                  const total = res.totalAmount ?? res.nights * res.nightlyRate + res.taxAmount;
+                  return (
+                    <tr key={res.id} className="hover:bg-light-surface-container-low/60">
+                      <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
+                        {res.id}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
+                        {res.guestName}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                        {res.roomNumber} · {res.roomType}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                        {res.datesFull}
+                      </td>
+                      <td className="px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant">
+                        {res.channel}
+                      </td>
+                      <td className="px-gutter-md py-3">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${statusBadge(
+                            res.bookingStatus || res.overviewStatus
+                          )}`}
+                        >
+                          {res.bookingStatus || res.overviewStatus}
+                        </span>
+                      </td>
+                      <td className="px-gutter-md py-3 text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
+                        {currency} {total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
     </>

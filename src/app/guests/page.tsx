@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { INITIAL_GUESTS, type Guest } from "@/data/mockData";
+import { type Guest } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
@@ -15,7 +15,7 @@ export default function GuestsPage() {
     setData: setGuests,
     isLive,
     reload,
-  } = useServiceData<Guest[]>("/guests", INITIAL_GUESTS);
+  } = useServiceData<Guest[]>("/guests", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [localSearch, setLocalSearch] = useState("");
@@ -25,7 +25,7 @@ export default function GuestsPage() {
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [newCity, setNewCity] = useState("Zurich, Switzerland");
+  const [newCity, setNewCity] = useState("");
   const [newTier, setNewTier] = useState<"VIP" | "Corporate" | "First-Time">("First-Time");
 
   const filtered = useMemo(() => {

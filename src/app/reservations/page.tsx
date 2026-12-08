@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { INITIAL_RESERVATIONS, type Reservation } from "@/data/mockData";
+import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
@@ -39,7 +39,7 @@ export default function ReservationsPage() {
     setData: setReservations,
     isLive,
     reload,
-  } = useServiceData<Reservation[]>("/reservations", INITIAL_RESERVATIONS);
+  } = useServiceData<Reservation[]>("/reservations", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [localSearch, setLocalSearch] = useState("");
@@ -51,8 +51,8 @@ export default function ReservationsPage() {
 
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
-  const [roomNumber, setRoomNumber] = useState("RM 304");
-  const [roomType, setRoomType] = useState("Deluxe King");
+  const [roomNumber, setRoomNumber] = useState("");
+  const [roomType, setRoomType] = useState("");
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
 
