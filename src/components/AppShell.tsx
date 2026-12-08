@@ -104,6 +104,14 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermission: "billing:read",
   },
   {
+    label: "Payroll & Bills (P&L)",
+    href: "/expenses",
+    icon: "account_balance_wallet",
+    searchPlaceholder: "Search electricity, water, or staff payroll...",
+    requiredPermission: "audit:read",
+    requiredFeature: "expenses_payroll",
+  },
+  {
     label: "Night Audit & Shifts",
     href: "/night-audit",
     icon: "nights_stay",
