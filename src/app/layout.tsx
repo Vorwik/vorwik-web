@@ -4,7 +4,7 @@ import { BackendProvider } from "@/components/BackendProvider";
 import { AppShell } from "@/components/AppShell";
 import { WebAnalyticsTracker } from "@/components/WebAnalyticsTracker";
 
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://vorwik.com").replace(/\/+$/, "");
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.vorwik.com").replace(/\/+$/, "");
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

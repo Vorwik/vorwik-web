@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Multi-Property Architecture — VORWIK",
     description: "Property-level precision. Collection-wide clarity.",
-    url: "https://vorwik.com/architecture",
+    url: "https://www.vorwik.com/architecture",
     type: "website",
     images: ["/images/vorwik-hotel.jpg"],
   },

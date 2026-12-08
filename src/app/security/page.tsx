@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Hotel Data Security — VORWIK",
     description: "Trust, accountability, and considered safeguards for hotel operations.",
-    url: "https://vorwik.com/security",
+    url: "https://www.vorwik.com/security",
     type: "website",
   },
 };

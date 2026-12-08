@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Six Connected PMS Modules — VORWIK",
     description: "Six connected modules. One reliable hotel workspace.",
-    url: "https://vorwik.com/modules",
+    url: "https://www.vorwik.com/modules",
     type: "website",
   },
 };

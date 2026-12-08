@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     title: "VORWIK — Hotel PMS, Direct Booking Engine & Boutique Hotel Software",
     description:
       "One modern property management workspace for boutique hotels and independent collections. Start your 14-day free Pro trial.",
-    url: "https://vorwik.com/",
+    url: "https://www.vorwik.com/",
     type: "website",
     images: ["/images/vorwik-hotel.jpg"],
   },

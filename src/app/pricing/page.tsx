@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Pricing & Packages — VORWIK PMS",
     description: "Start with a 14-day free Pro trial. Zero credit card required.",
-    url: "https://vorwik.com/pricing",
+    url: "https://www.vorwik.com/pricing",
     type: "website",
   },
 };
