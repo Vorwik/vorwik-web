@@ -2,31 +2,46 @@
 .marketing-site {
   --font-sans: var(--font-inter), "Inter", sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
-  --background: #f6f8f7;
-  --foreground: #212224;
+  --background: #f4faf7;
+  --foreground: #141f1a;
   --card: #ffffff;
   --primary: #066839;
   --primary-foreground: #ffffff;
-  --secondary: #eff4f1;
-  --secondary-foreground: #212224;
-  --muted: #e6efea;
-  --muted-foreground: #4c5852;
+  --secondary: #ebf5f0;
+  --secondary-foreground: #141f1a;
+  --muted: #e3f0ea;
+  --muted-foreground: #465850;
   --accent: var(--sage);
   --accent-foreground: var(--sage-ink);
-  --sage: #e4f4ec;
-  --sage-ink: #0f5132;
-  --stone: #dce7e1;
-  --stone-ink: #18392b;
+  --sage: #ddf5ea;
+  --sage-ink: #065f46;
+  --stone: #d6e9e0;
+  --stone-ink: #123828;
   --linen: var(--muted);
-  --olive-soft: #1b7d4f;
-  --border: #d8e3dd;
-  --status: #1b7d4f;
-  --status-bg: #e4f4ec;
+  --olive-soft: #10b981;
+  --border: #cfe2d8;
+  --status: #10b981;
+  --status-bg: #ddf5ea;
   --destructive: #b42318;
-  --shadow-preview: 0 18px 55px -28px color-mix(in srgb, #18392b 28%, transparent);
+  --shadow-preview: 0 22px 60px -24px color-mix(in srgb, #066839 24%, transparent);
 
+  position: relative;
   min-height: 100vh;
-  background: var(--background);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 42% at 50% -4%, rgba(16, 185, 129, 0.18), rgba(52, 211, 153, 0.06) 45%, transparent 72%),
+    radial-gradient(ellipse 46% 32% at 88% 22%, rgba(52, 211, 153, 0.12), transparent 70%),
+    radial-gradient(ellipse 50% 34% at 12% 55%, rgba(6, 104, 57, 0.08), transparent 72%),
+    radial-gradient(ellipse 60% 32% at 75% 88%, rgba(16, 185, 129, 0.11), transparent 72%),
+    linear-gradient(to right, rgba(6, 104, 57, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(6, 104, 57, 0.036) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    32px 32px,
+    32px 32px;
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -61,9 +76,9 @@
   top: 0;
   z-index: 30;
   height: 82px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in oklch, var(--background) 95%, transparent);
-  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(6, 104, 57, 0.11);
+  background: rgba(244, 250, 247, 0.78);
+  backdrop-filter: blur(18px);
 }
 
 .marketing-site .nav-inner {
@@ -137,21 +152,44 @@
 }
 
 .marketing-site .hero {
+  position: relative;
   text-align: center;
-  padding-top: 61px;
+  padding-top: 64px;
+}
+
+.marketing-site .hero::before {
+  content: "";
+  position: absolute;
+  inset: -40px -24px auto -24px;
+  height: 460px;
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 34%,
+    rgba(16, 185, 129, 0.17) 0%,
+    rgba(52, 211, 153, 0.08) 48%,
+    transparent 76%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.marketing-site .hero > * {
+  position: relative;
+  z-index: 1;
 }
 
 .marketing-site .eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--sage);
+  background: rgba(221, 245, 234, 0.88);
   color: var(--sage-ink);
-  border: 1px solid color-mix(in oklch, var(--primary) 12%, var(--sage));
-  font-size: 10px;
-  font-weight: 500;
-  padding: 7px 12px;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 7px 14px;
   border-radius: 99px;
+  backdrop-filter: blur(8px);
 }
 
 .marketing-site .status-dot {
@@ -172,7 +210,10 @@
 }
 
 .marketing-site .hero h1 span {
-  color: var(--primary);
+  background: linear-gradient(135deg, #059669 0%, #066839 58%, #10b981 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .marketing-site .hero-description {
