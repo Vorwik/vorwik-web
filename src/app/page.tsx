@@ -3,15 +3,15 @@ import { HomePageClient } from "@/components/marketing/pages";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "VORWIK — Hotel PMS, Direct Booking Engine & Boutique Hotel Software",
+    absolute: "VORWIK — Cloud Hotel PMS, 0% Direct Booking & Boutique Hotel Software",
   },
   description:
-    "VORWIK (VORWIK PMS) unifies reservations, 0% commission direct bookings, boutique hotel websites, OTA iCal sync, QR concierge, staff payroll, and live hotel P&L.",
+    "VORWIK is the all-in-one cloud Hotel PMS for boutique and independent hotels: reservations, 0% commission direct booking websites, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "VORWIK — Hotel PMS, Direct Booking Engine & Boutique Hotel Software",
+    title: "VORWIK — Cloud Hotel PMS, 0% Direct Booking & Boutique Hotel Software",
     description:
-      "One modern property management workspace for boutique hotels and independent collections. Start your 14-day free Pro trial.",
+      "All-in-one cloud Hotel PMS for boutique & independent hotels: reservations, 0% direct booking websites, OTA sync, QR concierge, payroll & live P&L.",
     url: "https://www.vorwik.com/",
     type: "website",
     images: ["/images/vorwik-hotel.jpg"],

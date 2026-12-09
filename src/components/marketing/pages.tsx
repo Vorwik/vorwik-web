@@ -20,7 +20,7 @@ function HomeContent() {
       <section className="hero container-shell">
         <div className="eyebrow">
           <span className="status-dot" />
-          Live Sync · Multi-Property Hotel Operations
+          VORWIK PMS · Cloud Hotel Management &amp; 0% Direct Booking
         </div>
         <h1>
           Calm, reliable operations
@@ -28,9 +28,8 @@ function HomeContent() {
           for <span>modern hotels.</span>
         </h1>
         <p className="hero-description">
-          Unify reservations, front desk, room readiness, guest folios, housekeeping,
-          <br className="hidden sm:block" /> and multi-property analytics in one consistent
-          platform.
+          VORWIK is the all-in-one cloud Hotel PMS uniting reservations, 0% commission direct
+          booking websites, front desk, housekeeping, guest folios, staff payroll, and live P&amp;L.
         </p>
         <div className="hero-actions">
           <MarketingButton variant="marketing" onClick={() => demo()}>

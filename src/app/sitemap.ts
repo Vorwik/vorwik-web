@@ -33,13 +33,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${base}/architecture`,
       lastModified: now,
       changeFrequency: "monthly",
-      priority: 0.8,
+      priority: 0.5,
     },
     {
       url: `${base}/security`,
       lastModified: now,
       changeFrequency: "monthly",
-      priority: 0.8,
+      priority: 0.5,
     },
     {
       url: `${base}/signup`,
