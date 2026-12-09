@@ -98,6 +98,14 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermission: "guests:read",
   },
   {
+    label: "Reputation AI",
+    href: "/reputation",
+    icon: "reviews",
+    searchPlaceholder: "Search guest feedback, aspects, or tasks...",
+    requiredPermission: "guests:read",
+    requiredFeature: "reputation_intelligence",
+  },
+  {
     label: "Billing & Payments",
     href: "/billing",
     icon: "receipt_long",
@@ -262,7 +270,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/hotel/") ||
     pathname.startsWith("/checkin/") ||
     pathname.startsWith("/stay/") ||
-    pathname.startsWith("/room/");
+    pathname.startsWith("/room/") ||
+    pathname.startsWith("/driver/") ||
+    pathname.startsWith("/feedback/");
 
   // Strict Production Auth Guard on all PMS routes
   useEffect(() => {
