@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
@@ -46,6 +46,11 @@ export default function MaintenancePage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const [localSearch, setLocalSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All" | "Open" | "Resolved">("All");
+  const [priorityFilter, setPriorityFilter] = useState<"All" | "Urgent" | "High" | "Normal" | "Low">("All");
+  const [roomFilter, setRoomFilter] = useState("All");
+  const [oooOnly, setOooOnly] = useState(false);
   const [roomNumber, setRoomNumber] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -61,15 +66,47 @@ export default function MaintenancePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const visible = tickets.filter((t) => {
-    const q = globalSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      t.id.toLowerCase().includes(q) ||
-      t.roomNumber.toLowerCase().includes(q) ||
-      t.title.toLowerCase().includes(q)
-    );
-  });
+  const uniqueTicketRooms = useMemo(
+    () => Array.from(new Set(tickets.map((t) => t.roomNumber).filter(Boolean))).sort(),
+    [tickets]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [localSearch, globalSearch, statusFilter, priorityFilter, roomFilter, oooOnly]);
+
+  const visible = useMemo(() => {
+    const q = (localSearch || globalSearch).trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (statusFilter === "Open" && t.status === "Resolved") return false;
+      if (statusFilter === "Resolved" && t.status !== "Resolved") return false;
+      if (priorityFilter !== "All" && t.priority !== priorityFilter) return false;
+      if (roomFilter !== "All" && t.roomNumber !== roomFilter) return false;
+      if (oooOnly && !(t.blocksRoom && t.status !== "Resolved")) return false;
+      if (!q) return true;
+      return (
+        t.id.toLowerCase().includes(q) ||
+        t.roomNumber.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        (t.description || "").toLowerCase().includes(q)
+      );
+    });
+  }, [tickets, localSearch, globalSearch, statusFilter, priorityFilter, roomFilter, oooOnly]);
+
+  const hasActiveFilters =
+    Boolean(localSearch.trim()) ||
+    statusFilter !== "All" ||
+    priorityFilter !== "All" ||
+    roomFilter !== "All" ||
+    oooOnly;
+
+  const clearFilters = () => {
+    setLocalSearch("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setRoomFilter("All");
+    setOooOnly(false);
+  };
 
   const openCount = tickets.filter((t) => t.status !== "Resolved").length;
   const oooCount = tickets.filter((t) => t.status !== "Resolved" && t.blocksRoom).length;
@@ -155,20 +192,122 @@ export default function MaintenancePage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+        <button
+          type="button"
+          onClick={() => {
+            setOooOnly(false);
+            setStatusFilter((prev) => (prev === "Open" ? "All" : "Open"));
+          }}
+          className={`text-left rounded-lg border bg-light-surface-container-lowest p-4 transition-all ${
+            statusFilter === "Open" && !oooOnly
+              ? "border-light-primary ring-1 ring-light-primary"
+              : "border-light-outline-variant hover:border-light-outline"
+          }`}
+        >
           <div className="font-label text-label-sm text-light-on-surface-variant">Open Tickets</div>
           <div className="font-display text-display-lg text-light-on-surface mt-1">{openCount}</div>
-        </div>
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("All");
+            setOooOnly((prev) => !prev);
+          }}
+          className={`text-left rounded-lg border bg-light-surface-container-lowest p-4 transition-all ${
+            oooOnly
+              ? "border-light-error ring-1 ring-light-error"
+              : "border-light-outline-variant hover:border-light-outline"
+          }`}
+        >
           <div className="font-label text-label-sm text-light-on-surface-variant">Active OOO Room Blocks</div>
           <div className="font-display text-display-lg text-light-error mt-1">{oooCount}</div>
-        </div>
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setOooOnly(false);
+            setStatusFilter((prev) => (prev === "Resolved" ? "All" : "Resolved"));
+          }}
+          className={`text-left rounded-lg border bg-light-surface-container-lowest p-4 transition-all ${
+            statusFilter === "Resolved"
+              ? "border-success ring-1 ring-success"
+              : "border-light-outline-variant hover:border-light-outline"
+          }`}
+        >
           <div className="font-label text-label-sm text-light-on-surface-variant">Resolved Tickets</div>
           <div className="font-display text-display-lg text-success mt-1">
             {tickets.filter((t) => t.status === "Resolved").length}
           </div>
-        </div>
+        </button>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3.5 flex flex-wrap items-center gap-2.5">
+        <label className="relative flex items-center flex-1 min-w-[200px]">
+          <span className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none" aria-hidden="true">
+            search
+          </span>
+          <input
+            type="search"
+            value={localSearch}
+            onChange={(e) => setLocalSearch(e.target.value)}
+            placeholder="Search ticket ID, room, or issue..."
+            className="w-full rounded-lg bg-light-surface-container-low border border-light-outline-variant pl-9 pr-3 py-1.5 text-xs text-light-on-surface placeholder:text-light-outline focus:border-accent focus:ring-1 focus:ring-accent"
+          />
+        </label>
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "All" | "Open" | "Resolved")}
+          className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-xs text-light-on-surface"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Open">Open</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+        <select
+          aria-label="Filter by priority"
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value as "All" | "Urgent" | "High" | "Normal" | "Low")}
+          className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-xs text-light-on-surface"
+        >
+          <option value="All">All Priorities</option>
+          <option value="Urgent">Urgent</option>
+          <option value="High">High</option>
+          <option value="Normal">Normal</option>
+          <option value="Low">Low</option>
+        </select>
+        <select
+          aria-label="Filter by room"
+          value={roomFilter}
+          onChange={(e) => setRoomFilter(e.target.value)}
+          className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-xs text-light-on-surface"
+        >
+          <option value="All">All Rooms</option>
+          {uniqueTicketRooms.map((rm) => (
+            <option key={rm} value={rm}>
+              {rm}
+            </option>
+          ))}
+        </select>
+        <label className="inline-flex items-center gap-1.5 text-xs font-label text-light-on-surface-variant cursor-pointer px-1">
+          <input
+            type="checkbox"
+            checked={oooOnly}
+            onChange={(e) => setOooOnly(e.target.checked)}
+            className="rounded border-light-outline-variant text-light-primary focus:ring-light-primary"
+          />
+          <span>OOO Only</span>
+        </label>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-lg border border-light-outline-variant bg-white hover:bg-light-surface-container-low px-2.5 py-1.5 font-label text-xs text-light-primary"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {notice && (
