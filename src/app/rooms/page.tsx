@@ -111,6 +111,7 @@ export default function RoomsPage() {
 
   // Add / Edit Room Type Modal
   const [rtModalOpen, setRtModalOpen] = useState(false);
+  const [editingRoomType, setEditingRoomType] = useState<RoomTypeItem | null>(null);
   const [rtCode, setRtCode] = useState("");
   const [rtName, setRtName] = useState("");
   const [rtRate, setRtRate] = useState("150");
@@ -246,31 +247,82 @@ export default function RoomsPage() {
     }
   };
 
-  const handleCreateRoomType = async (e: React.FormEvent) => {
+  const openCreateRoomType = () => {
+    setEditingRoomType(null);
+    setRtCode("");
+    setRtName("");
+    setRtDesc("");
+    setRtRate("120");
+    setRtBed("Queen Bed");
+    setRtAdults("2");
+    setRtChildren("1");
+    setRtSize("26");
+    setRtModalOpen(true);
+  };
+
+  const openEditRoomType = (rt: RoomTypeItem) => {
+    setEditingRoomType(rt);
+    setRtCode(rt.code);
+    setRtName(rt.name);
+    setRtDesc(rt.description || "");
+    setRtRate(String(rt.baseRate));
+    setRtBed(rt.bedConfig || "Queen Bed");
+    setRtAdults(String(rt.maxAdults ?? 2));
+    setRtChildren(String(rt.maxChildren ?? 0));
+    setRtSize(String(rt.sizeSqm ?? 26));
+    setRtModalOpen(true);
+  };
+
+  const handleSaveRoomType = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch("/room-types", {
-        method: "POST",
-        body: JSON.stringify({
-          code: rtCode.trim().toUpperCase(),
-          name: rtName.trim(),
-          description: rtDesc.trim(),
-          baseRate: Number(rtRate),
-          bedConfig: rtBed.trim(),
-          maxAdults: Number(rtAdults) || 2,
-          maxChildren: Number(rtChildren) || 0,
-          sizeSqm: Number(rtSize) || 26,
-          amenities: ["High-Speed Wi-Fi", "Air Conditioning", "Private Bath"],
-        }),
-      });
-      setRtCode("");
-      setRtName("");
-      setRtDesc("");
-      setRtModalOpen(false);
-      await reloadRoomTypes();
-      notify("Room type created.");
+      if (editingRoomType) {
+        await apiFetch(`/room-types/${editingRoomType.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: rtName.trim(),
+            description: rtDesc.trim(),
+            baseRate: Number(rtRate),
+            bedConfig: rtBed.trim(),
+            maxAdults: Number(rtAdults) || 2,
+            maxChildren: Number(rtChildren) || 0,
+            sizeSqm: Number(rtSize) || 26,
+          }),
+        });
+        setEditingRoomType(null);
+        setRtModalOpen(false);
+        await Promise.all([reloadRoomTypes(), reloadRooms()]);
+        notify(`Updated room type ${rtName.trim()}.`);
+      } else {
+        await apiFetch("/room-types", {
+          method: "POST",
+          body: JSON.stringify({
+            code: rtCode.trim().toUpperCase(),
+            name: rtName.trim(),
+            description: rtDesc.trim(),
+            baseRate: Number(rtRate),
+            bedConfig: rtBed.trim(),
+            maxAdults: Number(rtAdults) || 2,
+            maxChildren: Number(rtChildren) || 0,
+            sizeSqm: Number(rtSize) || 26,
+            amenities: ["High-Speed Wi-Fi", "Air Conditioning", "Private Bath"],
+          }),
+        });
+        setRtCode("");
+        setRtName("");
+        setRtDesc("");
+        setRtModalOpen(false);
+        await reloadRoomTypes();
+        notify("Room type created.");
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to create room type");
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : editingRoomType
+            ? "Failed to update room type"
+            : "Failed to create room type"
+      );
     }
   };
 
@@ -355,7 +407,7 @@ export default function RoomsPage() {
             <>
               <button
                 type="button"
-                onClick={() => setRtModalOpen(true)}
+                onClick={openCreateRoomType}
                 className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low"
               >
                 + Room Type
@@ -441,7 +493,7 @@ export default function RoomsPage() {
               <div className="flex justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setRtModalOpen(true)}
+                  onClick={openCreateRoomType}
                   className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
                 >
                   1. Create First Room Type
@@ -634,7 +686,7 @@ export default function RoomsPage() {
               {canManage && (
                 <button
                   type="button"
-                  onClick={() => setRtModalOpen(true)}
+                  onClick={openCreateRoomType}
                   className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
                 >
                   + Create Room Type
@@ -669,13 +721,22 @@ export default function RoomsPage() {
                       <span className="text-body-sm text-light-on-surface-variant">/nt</span>
                     </span>
                     {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRoomType(rt)}
-                        className="font-label text-label-sm text-light-error hover:underline"
-                      >
-                        Delete
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openEditRoomType(rt)}
+                          className="font-label text-label-sm text-light-primary hover:underline"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRoomType(rt)}
+                          className="font-label text-label-sm text-light-error hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -685,18 +746,26 @@ export default function RoomsPage() {
         </div>
       )}
 
-      {/* Modal: Create Room Type */}
-      <Modal open={rtModalOpen} onClose={() => setRtModalOpen(false)} title="Create Room Type">
-        <form onSubmit={handleCreateRoomType} className="space-y-3">
+      {/* Modal: Create / Edit Room Type */}
+      <Modal
+        open={rtModalOpen}
+        onClose={() => {
+          setRtModalOpen(false);
+          setEditingRoomType(null);
+        }}
+        title={editingRoomType ? `Edit Room Type — ${editingRoomType.code}` : "Create Room Type"}
+      >
+        <form onSubmit={handleSaveRoomType} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Code</span>
               <input
                 required
+                disabled={Boolean(editingRoomType)}
                 value={rtCode}
                 onChange={(e) => setRtCode(e.target.value.toUpperCase())}
                 placeholder="DLX_K"
-                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm disabled:opacity-60 disabled:bg-slate-100"
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -722,7 +791,7 @@ export default function RoomsPage() {
               className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
             />
           </label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Bed Config</span>
               <input
@@ -738,6 +807,16 @@ export default function RoomsPage() {
                 min="1"
                 value={rtAdults}
                 onChange={(e) => setRtAdults(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Max Children</span>
+              <input
+                type="number"
+                min="0"
+                value={rtChildren}
+                onChange={(e) => setRtChildren(e.target.value)}
                 className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
               />
             </label>
@@ -763,11 +842,18 @@ export default function RoomsPage() {
             />
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setRtModalOpen(false)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+            <button
+              type="button"
+              onClick={() => {
+                setRtModalOpen(false);
+                setEditingRoomType(null);
+              }}
+              className="rounded border border-light-outline-variant px-4 py-2 text-label-md"
+            >
               Cancel
             </button>
             <button type="submit" className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md">
-              Create Room Type
+              {editingRoomType ? "Save Changes" : "Create Room Type"}
             </button>
           </div>
         </form>
