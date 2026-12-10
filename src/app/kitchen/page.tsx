@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { PosKotPanel } from "@/components/PosKotPanel";
 import { apiFetch } from "@/lib/api";
 
 interface BillLineItem {
@@ -67,7 +68,7 @@ interface KitchenDashboard {
   }>;
 }
 
-type ViewKey = "scanner" | "stock";
+type ViewKey = "scanner" | "stock" | "pos" | "kot";
 
 export default function KitchenManagementPage() {
   const { selectedProperty, openSalesModal } = useAppContext();
@@ -319,6 +320,24 @@ export default function KitchenManagementPage() {
             }`}
           >
             Stock, Waste &amp; Watchdog ({inventory.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("pos")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
+              view === "pos" ? "bg-[#0D3B2E] text-white" : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Restaurant &amp; Bar POS
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("kot")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
+              view === "kot" ? "bg-[#0D3B2E] text-white" : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            KOT Display &amp; Recipes
           </button>
         </div>
       </div>
@@ -747,6 +766,15 @@ export default function KitchenManagementPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* VIEW 3 & 4: RESTAURANT POS, KOT & DISH RECIPES */}
+      {(view === "pos" || view === "kot") && (
+        <PosKotPanel
+          initialSection={view === "kot" ? "kot" : "pos"}
+          inventory={inventory}
+          onInventoryChanged={loadKitchen}
+        />
       )}
 
       {/* Modal: Log Usage / Waste */}
