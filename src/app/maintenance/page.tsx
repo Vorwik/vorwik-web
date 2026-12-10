@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
@@ -43,6 +44,8 @@ export default function MaintenancePage() {
   const { data: rooms } = useServiceData<RoomRef[]>("/rooms", []);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [roomNumber, setRoomNumber] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -203,7 +206,7 @@ export default function MaintenancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant text-body-sm">
-              {visible.map((t) => (
+              {visible.slice((page - 1) * pageSize, page * pageSize).map((t) => (
                 <tr key={t.id} className="hover:bg-light-surface-container-low/50">
                   <td className="py-3 px-4 font-mono text-mono-sm">{t.id}</td>
                   <td className="py-3 px-4 font-mono text-mono-sm font-semibold">{t.roomNumber}</td>
@@ -250,6 +253,14 @@ export default function MaintenancePage() {
             </tbody>
           </table>
         )}
+        <Pagination
+          totalItems={visible.length}
+          currentPage={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="tickets"
+        />
       </div>
 
       <Modal

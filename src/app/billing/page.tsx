@@ -5,6 +5,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
 interface LiveChargeItem {
@@ -54,6 +55,8 @@ export default function BillingPage() {
   const { data: folios, loading, reload } = useServiceData<LiveFolio[]>("/folios", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [activeWindow, setActiveWindow] = useState<"all" | "1" | "2">("all");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -389,7 +392,7 @@ export default function BillingPage() {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((f) => {
+                  filtered.slice((page - 1) * pageSize, page * pageSize).map((f) => {
                     const isSel = f.id === selected?.id;
                     return (
                       <tr
@@ -425,6 +428,14 @@ export default function BillingPage() {
               </tbody>
             </table>
           )}
+          <Pagination
+            totalItems={filtered.length}
+            currentPage={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="folios"
+          />
         </div>
 
         {/* Active Folio & Split Window Detail */}

@@ -5,6 +5,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { formatRoomLabel, RoomPicker } from "@/components/RoomPicker";
 import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
@@ -38,13 +39,21 @@ interface SelectedGroupRoom {
   nightlyRate: number;
 }
 
-export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
+export function GroupDayUsePanel({
+  onChanged,
+  embedded = false,
+}: {
+  onChanged?: () => void;
+  embedded?: boolean;
+}) {
   const { selectedProperty } = useAppContext();
   const { data: liveRooms } = useServiceData<LiveRoom[]>("/rooms", []);
   const { data: liveGuests } = useServiceData<Guest[]>("/guests", []);
   const currency = selectedProperty.currencyCode || "USD";
 
   const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groupPage, setGroupPage] = useState(1);
+  const [groupPageSize, setGroupPageSize] = useState(8);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
 
@@ -352,7 +361,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   }
 
   return (
-    <section className="mt-6 rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+    <section className={`${embedded ? "mt-0" : "mt-6"} rounded-2xl bg-white border border-slate-200 p-5 space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">Group Check-In, Day-Use Rooms &amp; Reinstatements</h2>
@@ -379,8 +388,9 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
       {groups.length === 0 ? (
         <p className="text-xs text-slate-500">No multi-room group blocks yet. Click &ldquo;+ Group Booking&rdquo; to create a linked group.</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {groups.map((g) => (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {groups.slice((groupPage - 1) * groupPageSize, groupPage * groupPageSize).map((g) => (
             <div key={g.groupCode} className="rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
@@ -408,6 +418,20 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
               )}
             </div>
           ))}
+          </div>
+          {groups.length > groupPageSize && (
+            <div className="rounded-lg border border-slate-200 overflow-hidden">
+              <Pagination
+                totalItems={groups.length}
+                currentPage={groupPage}
+                pageSize={groupPageSize}
+                onPageChange={setGroupPage}
+                onPageSizeChange={setGroupPageSize}
+                pageSizeOptions={[8, 16, 24]}
+                itemLabel="group blocks"
+              />
+            </div>
+          )}
         </div>
       )}
 

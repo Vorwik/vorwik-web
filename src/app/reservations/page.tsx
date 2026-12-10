@@ -8,6 +8,7 @@ import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
@@ -46,6 +47,9 @@ export default function ReservationsPage() {
     reload,
   } = useServiceData<Reservation[]>("/reservations", []);
 
+  const [activeTab, setActiveTab] = useState<"primary" | "group">("primary");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [selectedId, setSelectedId] = useState<string>("");
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Statuses");
@@ -129,6 +133,15 @@ export default function ReservationsPage() {
 
   const selected =
     reservations.find((r) => r.id === selectedId) ?? filtered[0] ?? reservations[0] ?? null;
+
+  useEffect(() => {
+    setPage(1);
+  }, [localSearch, globalSearch, statusFilter, channelFilter, paymentFilter]);
+
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize]
+  );
 
   const handleExportCsv = () => {
     const header = ["ID", "Guest", "Room", "Type", "Dates", "Channel", "Payment", "Booking"];
@@ -256,6 +269,42 @@ export default function ReservationsPage() {
         </div>
       </div>
 
+      {/* Reservation Type Tabs: Primary vs Group & Day-Use */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("primary")}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-label text-label-md border transition-colors ${
+            activeTab === "primary"
+              ? "bg-light-primary text-light-on-primary border-light-primary"
+              : "bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            calendar_month
+          </span>
+          <span>Primary Reservations ({reservations.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("group")}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-label text-label-md border transition-colors ${
+            activeTab === "group"
+              ? "bg-light-primary text-light-on-primary border-light-primary"
+              : "bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            groups
+          </span>
+          <span>Group &amp; Day-Use Bookings</span>
+        </button>
+      </div>
+
+      {activeTab === "group" ? (
+        <GroupDayUsePanel embedded onChanged={reload} />
+      ) : (
+        <>
       {/* Filter Bar */}
       <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
         <div className="flex flex-wrap items-center gap-gutter-sm flex-1">
@@ -345,7 +394,7 @@ export default function ReservationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {filtered.map((res) => {
+              {paginated.map((res) => {
                 const isSelected = res.id === selected?.id;
                 return (
                   <tr
@@ -406,6 +455,14 @@ export default function ReservationsPage() {
               )}
             </tbody>
           </table>
+          <Pagination
+            totalItems={filtered.length}
+            currentPage={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="reservations"
+          />
         </div>
 
         {/* Contextual Reservation Detail Panel */}
@@ -707,7 +764,8 @@ export default function ReservationsPage() {
           </div>
         </Modal>
       )}
-      <GroupDayUsePanel onChanged={reload} />
+        </>
+      )}
     </>
   );
 }

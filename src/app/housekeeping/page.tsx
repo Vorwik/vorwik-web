@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { LinenLaundryPanel } from "@/components/LinenLaundryPanel";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
@@ -21,6 +22,8 @@ export default function HousekeepingPage() {
   } = useServiceData<HousekeepingTask[]>("/housekeeping", []);
 
   const [activeTab, setActiveTab] = useState<TabKey>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
 
   const [newRoom, setNewRoom] = useState("");
@@ -222,7 +225,7 @@ export default function HousekeepingPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {filtered.map((task) => (
+              {filtered.slice((page - 1) * pageSize, page * pageSize).map((task) => (
                 <tr key={task.id} className="hover:bg-light-surface-container-low/60">
                   <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
                     {task.room}
@@ -302,6 +305,14 @@ export default function HousekeepingPage() {
               ))}
             </tbody>
           </table>
+          <Pagination
+            totalItems={filtered.length}
+            currentPage={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="tasks"
+          />
         </div>
       </div>
 

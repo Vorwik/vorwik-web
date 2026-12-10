@@ -7,6 +7,7 @@ import { useBackend } from "@/components/BackendProvider";
 import { DiningBuffetPanel } from "@/components/DiningBuffetPanel";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
@@ -214,6 +215,10 @@ export default function ReputationIntelligencePage() {
   const [onlyUncertain, setOnlyUncertain] = useState(false);
   const [deptFilter, setDeptFilter] = useState("");
   const [taskStatusFilter, setTaskStatusFilter] = useState("");
+  const [revPage, setRevPage] = useState(1);
+  const [revPageSize, setRevPageSize] = useState(10);
+  const [taskPage, setTaskPage] = useState(1);
+  const [taskPageSize, setTaskPageSize] = useState(10);
 
   // Modals
   const [manualOpen, setManualOpen] = useState(false);
@@ -889,7 +894,7 @@ export default function ReputationIntelligencePage() {
             </div>
           ) : (
             <div className="space-y-4">
-              {reviews.map((rev) => {
+              {reviews.slice((revPage - 1) * revPageSize, revPage * revPageSize).map((rev) => {
                 const latestDraft = rev.responseDrafts[0];
                 return (
                   <div key={rev.id} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
@@ -999,6 +1004,19 @@ export default function ReputationIntelligencePage() {
                   </div>
                 );
               })}
+              {reviews.length > revPageSize && (
+                <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                  <Pagination
+                    totalItems={reviews.length}
+                    currentPage={revPage}
+                    pageSize={revPageSize}
+                    onPageChange={setRevPage}
+                    onPageSizeChange={setRevPageSize}
+                    pageSizeOptions={[10, 20, 40]}
+                    itemLabel="reviews"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1039,7 +1057,7 @@ export default function ReputationIntelligencePage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {tasks.map((t) => (
+              {tasks.slice((taskPage - 1) * taskPageSize, taskPage * taskPageSize).map((t) => (
                 <div key={t.id} className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1093,6 +1111,19 @@ export default function ReputationIntelligencePage() {
                   </button>
                 </div>
               ))}
+              {tasks.length > taskPageSize && (
+                <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                  <Pagination
+                    totalItems={tasks.length}
+                    currentPage={taskPage}
+                    pageSize={taskPageSize}
+                    onPageChange={setTaskPage}
+                    onPageSizeChange={setTaskPageSize}
+                    pageSizeOptions={[10, 20, 40]}
+                    itemLabel="recovery tasks"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

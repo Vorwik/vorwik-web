@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { apiFetch } from "@/lib/api";
 
 type OccupancyStatus = "Occupied" | "Reserved" | "Available" | "Out of Order";
@@ -84,6 +85,8 @@ export default function RoomsPage() {
   } = useServiceData<RoomTypeItem[]>("/room-types", []);
 
   const [tab, setTab] = useState<"rooms" | "types">("rooms");
+  const [roomPage, setRoomPage] = useState(1);
+  const [roomPageSize, setRoomPageSize] = useState(18);
   const [selectedId, setSelectedId] = useState<string>("");
   const [floorFilter, setFloorFilter] = useState("All Floors");
   const [occupancyFilter, setOccupancyFilter] = useState("All");
@@ -488,7 +491,7 @@ export default function RoomsPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filtered.map((room) => {
+                {filtered.slice((roomPage - 1) * roomPageSize, roomPage * roomPageSize).map((room) => {
                   const isSel = selected?.id === room.id;
                   return (
                     <button
@@ -531,6 +534,19 @@ export default function RoomsPage() {
                   );
                 })}
               </div>
+              {filtered.length > roomPageSize && (
+                <div className="rounded-lg border border-light-outline-variant overflow-hidden">
+                  <Pagination
+                    totalItems={filtered.length}
+                    currentPage={roomPage}
+                    pageSize={roomPageSize}
+                    onPageChange={setRoomPage}
+                    onPageSizeChange={setRoomPageSize}
+                    pageSizeOptions={[12, 18, 30, 60]}
+                    itemLabel="rooms"
+                  />
+                </div>
+              )}
             </div>
 
             {selected && (

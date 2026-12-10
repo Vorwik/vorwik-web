@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { type Guest } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { apiFetch } from "@/lib/api";
 
@@ -19,6 +20,8 @@ export default function GuestsPage() {
   } = useServiceData<Guest[]>("/guests", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [localSearch, setLocalSearch] = useState("");
   const [segment, setSegment] = useState("All Segments");
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -52,6 +55,15 @@ export default function GuestsPage() {
   }, [guests, localSearch, globalSearch, segment]);
 
   const selected = guests.find((g) => g.id === selectedId) ?? filtered[0] ?? guests[0] ?? null;
+
+  useEffect(() => {
+    setPage(1);
+  }, [localSearch, globalSearch, segment]);
+
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize]
+  );
 
   const handleAddGuest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,7 +206,7 @@ export default function GuestsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((guest) => {
+                paginated.map((guest) => {
                   const isSelected = guest.id === selected?.id;
                   return (
                     <tr
@@ -234,6 +246,14 @@ export default function GuestsPage() {
               )}
             </tbody>
           </table>
+          <Pagination
+            totalItems={filtered.length}
+            currentPage={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="guests"
+          />
         </div>
 
         {/* Contextual Guest Profile Panel */}
