@@ -218,6 +218,10 @@ export default function ReputationIntelligencePage() {
   // Modals
   const [manualOpen, setManualOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"guided" | "paste">("guided");
+  const [importRows, setImportRows] = useState<
+    Array<{ id: string; guestName: string; rating: number; source: string; comment: string }>
+  >([{ id: "row-1", guestName: "", rating: 5, source: "google_takeout_import", comment: "" }]);
   const [importText, setImportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [mGuestName, setMGuestName] = useState("");
@@ -357,36 +361,57 @@ export default function ReputationIntelligencePage() {
 
   async function submitBatchImport(e: React.FormEvent) {
     e.preventDefault();
-    const lines = importText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
     const parsed: Array<{ externalId: string; guestName: string; rating: number; comment: string }> = [];
-    lines.forEach((ln, idx) => {
-      // Accepts CSV or pipe: "Guest Name, 5, Great stay!" or "5 | Great stay!"
-      const parts = ln.includes("|") ? ln.split("|") : ln.split(",");
-      if (parts.length >= 3) {
-        const rat = Math.min(5, Math.max(1, Number(parts[1].trim()) || 5));
-        const cmt = parts.slice(2).join(",").trim();
+    let batchSource = "google_takeout_import";
+
+    if (importMode === "guided") {
+      importRows.forEach((row, idx) => {
+        const cmt = row.comment.trim();
+        if (!cmt) return;
+        const gName = row.guestName.trim() || "Google Reviewer";
+        const rat = Math.min(5, Math.max(1, Number(row.rating) || 5));
+        if (idx === 0 && row.source) batchSource = row.source;
         parsed.push({
-          externalId: `imp-${parts[0].trim().toLowerCase().slice(0, 20)}-${rat}-${cmt.length}-${idx}`,
-          guestName: parts[0].trim() || "Google Reviewer",
+          externalId: `imp-${gName.toLowerCase().slice(0, 20)}-${rat}-${cmt.length}-${idx}`,
+          guestName: gName,
           rating: rat,
           comment: cmt,
         });
-      } else if (parts.length === 2) {
-        const rat = Math.min(5, Math.max(1, Number(parts[0].trim()) || 5));
-        parsed.push({
-          externalId: `imp-g-${rat}-${parts[1].trim().length}-${idx}`,
-          guestName: "Google Reviewer",
-          rating: rat,
-          comment: parts[1].trim(),
-        });
+      });
+      if (parsed.length === 0) {
+        setError("Please enter at least one review comment.");
+        return;
       }
-    });
-    if (parsed.length === 0) {
-      setError("Format each line as: Guest Name, Rating (1-5), Review Comment");
-      return;
+    } else {
+      const lines = importText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      lines.forEach((ln, idx) => {
+        const parts = ln.includes("|") ? ln.split("|") : ln.split(",");
+        if (parts.length >= 3) {
+          const rat = Math.min(5, Math.max(1, Number(parts[1].trim()) || 5));
+          const cmt = parts.slice(2).join(",").trim();
+          parsed.push({
+            externalId: `imp-${parts[0].trim().toLowerCase().slice(0, 20)}-${rat}-${cmt.length}-${idx}`,
+            guestName: parts[0].trim() || "Google Reviewer",
+            rating: rat,
+            comment: cmt,
+          });
+        } else if (parts.length === 2) {
+          const rat = Math.min(5, Math.max(1, Number(parts[0].trim()) || 5));
+          parsed.push({
+            externalId: `imp-g-${rat}-${parts[1].trim().length}-${idx}`,
+            guestName: "Google Reviewer",
+            rating: rat,
+            comment: parts[1].trim(),
+          });
+        }
+      });
+      if (parsed.length === 0) {
+        setError("Format each line as: Guest Name, Rating (1-5), Review Comment");
+        return;
+      }
     }
     setImporting(true);
     try {
@@ -396,15 +421,16 @@ export default function ReputationIntelligencePage() {
           method: "POST",
           body: JSON.stringify({
             propertyId: selectedProperty.uuid || undefined,
-            source: "google_takeout_import",
+            source: batchSource,
             reviews: parsed,
           }),
         }
       );
       setImportOpen(false);
       setImportText("");
+      setImportRows([{ id: `row-${Date.now()}`, guestName: "", rating: 5, source: "google_takeout_import", comment: "" }]);
       notify(
-        `Imported ${res.importedCount} Google review(s), skipped ${res.skippedDuplicates} duplicate(s), created ${res.recoveryTasksCreated} recovery task(s).`
+        `Imported ${res.importedCount} review(s), skipped ${res.skippedDuplicates} duplicate(s), created ${res.recoveryTasksCreated} recovery task(s).`
       );
       loadAll();
     } catch (err) {
@@ -1276,27 +1302,149 @@ export default function ReputationIntelligencePage() {
         </div>
       )}
 
-      {/* MODAL: Zero-Approval Google Reviews Import */}
-      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import Exported Google Reviews (Zero API Approval)">
+      {/* MODAL: Zero-Approval External Reviews Import */}
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import Google &amp; External Reviews">
         <form onSubmit={submitBatchImport} className="space-y-4">
-          <p className="text-xs text-slate-600">
-            Paste exported Google reviews (one per line) as <strong>Guest Name, Rating (1-5), Comment</strong>.
-            VORWIK runs multilingual AI analysis, creates recovery tasks, and drafts human-approved replies automatically.
-          </p>
-          <textarea
-            rows={6}
-            required
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
-            placeholder={"Sarah M., 5, Spotless rooms and amazing Sri Lankan breakfast!\nDavid K., 2, Friendly staff but Wi-Fi was slow and bathroom smelled."}
-            className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono"
-          />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-600">
+              Add one or more external reviews using searchable guest profiles &amp; dropdowns — VORWIK runs multilingual AI analysis, creates recovery tasks, and drafts replies automatically.
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setImportMode("guided")}
+              className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                importMode === "guided" ? "bg-[#0d3b2e] text-white" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Guided Form ({importRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode("paste")}
+              className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                importMode === "paste" ? "bg-[#0d3b2e] text-white" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Bulk Paste (Optional)
+            </button>
+          </div>
+
+          {importMode === "guided" ? (
+            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+              {importRows.map((row, idx) => (
+                <div key={row.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-500">Review #{idx + 1}</span>
+                    {importRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setImportRows((prev) => prev.filter((r) => r.id !== row.id))}
+                        className="text-xs font-semibold text-red-600 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-5">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Guest Profile / Name</label>
+                      <GuestPicker
+                        compact
+                        value={row.guestName}
+                        onChange={(name) =>
+                          setImportRows((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, guestName: name } : r))
+                          )
+                        }
+                        placeholder="Search guest or type name..."
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Rating</label>
+                      <select
+                        value={row.rating}
+                        onChange={(e) =>
+                          setImportRows((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, rating: Number(e.target.value) } : r))
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      >
+                        <option value={5}>★★★★★ (5)</option>
+                        <option value={4}>★★★★☆ (4)</option>
+                        <option value={3}>★★★☆☆ (3)</option>
+                        <option value={2}>★★☆☆☆ (2)</option>
+                        <option value={1}>★☆☆☆☆ (1)</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Platform</label>
+                      <select
+                        value={row.source}
+                        onChange={(e) =>
+                          setImportRows((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, source: e.target.value } : r))
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      >
+                        <option value="google_takeout_import">Google Reviews</option>
+                        <option value="tripadvisor_import">TripAdvisor</option>
+                        <option value="booking_com_import">Booking.com</option>
+                        <option value="direct_email">Direct / Email</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Review Comment</label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={row.comment}
+                      onChange={(e) =>
+                        setImportRows((prev) =>
+                          prev.map((r) => (r.id === row.id ? { ...r, comment: e.target.value } : r))
+                        )
+                      }
+                      placeholder="Paste or type what the guest wrote..."
+                      className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
+                    />
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setImportRows((prev) => [
+                    ...prev,
+                    { id: `row-${Date.now()}-${prev.length}`, guestName: "", rating: 5, source: "google_takeout_import", comment: "" },
+                  ])
+                }
+                className="w-full rounded-lg border border-dashed border-slate-300 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                + Add Another Review
+              </button>
+            </div>
+          ) : (
+            <textarea
+              rows={6}
+              required
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder={"Sarah M., 5, Spotless rooms and amazing Sri Lankan breakfast!\nDavid K., 2, Friendly staff but Wi-Fi was slow and bathroom smelled."}
+              className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono"
+            />
+          )}
+
           <button
             type="submit"
             disabled={importing}
             className="w-full py-2.5 rounded-xl bg-[#0d3b2e] text-white text-sm font-semibold disabled:opacity-50"
           >
-            {importing ? "Importing & Analyzing..." : "Import & Analyze Google Reviews"}
+            {importing ? "Importing & Analyzing..." : `Import & Analyze (${importMode === "guided" ? importRows.filter((r) => r.comment.trim()).length : "Batch"})`}
           </button>
         </form>
       </Modal>
