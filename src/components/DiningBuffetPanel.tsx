@@ -108,6 +108,39 @@ export function DiningBuffetPanel({
       .catch(() => setQrDataUrl(""));
   }, [diningUrl]);
 
+  async function fileToOptimizedDataUrl(file: File): Promise<{ dataUrl: string; mimeType: string }> {
+    const rawDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read file."));
+      reader.readAsDataURL(file);
+    });
+    // Compress large images (>1.2MB) to stay well under serverless payload limits and speed up Gemini Vision OCR
+    if (file.type.startsWith("image/") && file.size > 1_200_000) {
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = rawDataUrl;
+        });
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return { dataUrl: canvas.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" };
+        }
+      } catch {
+        // Fallback to raw data URL if canvas resize fails
+      }
+    }
+    return { dataUrl: rawDataUrl, mimeType: file.type || "image/jpeg" };
+  }
+
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -115,12 +148,7 @@ export function DiningBuffetPanel({
     setParseWarning("");
     setError("");
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Could not read file."));
-        reader.readAsDataURL(file);
-      });
+      const { dataUrl, mimeType } = await fileToOptimizedDataUrl(file);
       const res = await apiFetch<{
         provider: string;
         dishes: Array<{
@@ -136,7 +164,7 @@ export function DiningBuffetPanel({
         method: "POST",
         body: JSON.stringify({
           imageBase64: dataUrl,
-          mimeType: file.type || "image/jpeg",
+          mimeType,
           defaultSession,
         }),
       });
@@ -147,6 +175,7 @@ export function DiningBuffetPanel({
       setError(err instanceof Error ? err.message : "Menu AI scan failed.");
     } finally {
       setParsing(false);
+      e.target.value = "";
     }
   }
 
