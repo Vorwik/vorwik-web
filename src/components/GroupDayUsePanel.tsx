@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
@@ -9,9 +10,11 @@ import { Pagination } from "@/components/Pagination";
 import { formatRoomLabel, RoomPicker } from "@/components/RoomPicker";
 import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
+import { openWhatsAppLink } from "@/lib/whatsapp";
 
 interface GroupSummary {
   groupCode: string;
+  groupName?: string;
   checkInDate: string | null;
   checkOutDate: string | null;
   roomsCount: number;
@@ -20,6 +23,42 @@ interface GroupSummary {
   totalAmount: number;
   roomNumbers: string[];
   reservationCodes: string[];
+}
+
+interface GroupRoomDetail {
+  id: string;
+  code: string;
+  guestName: string;
+  email: string;
+  phone: string;
+  roomNumber: string;
+  roomType: string;
+  checkInDate: string | null;
+  checkOutDate: string | null;
+  nights: number;
+  nightlyRate: number;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  currency: string;
+  paymentStatus: string;
+  bookingStatus: string;
+}
+
+interface GroupDetail {
+  groupCode: string;
+  groupName: string;
+  checkInDate: string | null;
+  checkOutDate: string | null;
+  nights: number;
+  currency: string;
+  roomsCount: number;
+  checkedInCount: number;
+  pendingCount: number;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  rooms: GroupRoomDetail[];
 }
 
 interface LiveRoom {
@@ -82,6 +121,27 @@ export function GroupDayUsePanel({
   const [reinstateOpen, setReinstateOpen] = useState(false);
   const [rsCode, setRsCode] = useState("");
   const [rsReason, setRsReason] = useState("");
+
+  // Group Details Popup state
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [groupDetail, setGroupDetail] = useState<GroupDetail | null>(null);
+
+  async function openGroupDetails(groupCode: string) {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setError("");
+    const pq = selectedProperty.uuid ? `?property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
+    try {
+      const data = await apiFetch<GroupDetail>(`/reservations/groups/${encodeURIComponent(groupCode)}${pq}`);
+      setGroupDetail(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load group details.");
+      setDetailOpen(false);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
 
   const notify = (m: string) => {
     setToast(m);
@@ -336,6 +396,9 @@ export function GroupDayUsePanel({
       });
       notify(`Checked in ${res.checkedInCount} room(s) for Group ${groupCode}.`);
       loadGroups();
+      if (detailOpen && groupDetail?.groupCode === groupCode) {
+        openGroupDetails(groupCode);
+      }
       onChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Group check-in failed.");
@@ -391,31 +454,58 @@ export function GroupDayUsePanel({
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {groups.slice((groupPage - 1) * groupPageSize, groupPage * groupPageSize).map((g) => (
-            <div key={g.groupCode} className="rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+            <div
+              key={g.groupCode}
+              onClick={() => openGroupDetails(g.groupCode)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openGroupDetails(g.groupCode);
+                }
+              }}
+              className="rounded-xl border border-slate-200 hover:border-[#0D3B2E]/50 hover:bg-slate-50/70 transition-colors p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs font-bold text-[#0D3B2E]">{g.groupCode}</span>
+                  {g.groupName && g.groupName !== g.groupCode && (
+                    <span className="text-xs font-semibold text-slate-900 truncate">{g.groupName}</span>
+                  )}
                   <span className="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 text-[11px] font-semibold">
                     {g.roomsCount} rooms ({g.roomNumbers.join(", ")})
                   </span>
                 </div>
                 <div className="text-xs text-slate-600">
-                  {g.checkInDate} &rarr; {g.checkOutDate} · {g.checkedInCount}/{g.roomsCount} checked in
+                  {g.checkInDate} &rarr; {g.checkOutDate} · {g.checkedInCount}/{g.roomsCount} checked in ·{" "}
+                  <span className="font-mono font-semibold text-slate-800">
+                    {currency} {g.totalAmount.toLocaleString("en-US")}
+                  </span>
                 </div>
               </div>
-              {g.pendingCount > 0 ? (
+              <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={() => bulkCheckIn(g.groupCode)}
-                  className="rounded-lg bg-[#0D3B2E] text-white px-3 py-1.5 text-xs font-semibold shrink-0"
+                  onClick={() => openGroupDetails(g.groupCode)}
+                  className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
                 >
-                  1-Click Group Check-In ({g.pendingCount})
+                  View Details
                 </button>
-              ) : (
-                <span className="rounded-full bg-[#ECFDF5] text-[#065F46] px-2.5 py-1 text-[11px] font-semibold">
-                  All Checked In
-                </span>
-              )}
+                {g.pendingCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => bulkCheckIn(g.groupCode)}
+                    className="rounded-lg bg-[#0D3B2E] text-white px-3 py-1.5 text-xs font-semibold"
+                  >
+                    1-Click Check-In ({g.pendingCount})
+                  </button>
+                ) : (
+                  <span className="rounded-full bg-[#ECFDF5] text-[#065F46] px-2.5 py-1 text-[11px] font-semibold">
+                    All Checked In
+                  </span>
+                )}
+              </div>
             </div>
           ))}
           </div>
@@ -740,6 +830,209 @@ export function GroupDayUsePanel({
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Group Reservation Details (Left/Right on Desktop, Single Column on Mobile) */}
+      <Modal
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        size="xl"
+        title={groupDetail ? `${groupDetail.groupName} · ${groupDetail.groupCode}` : "Group Reservation Details"}
+        subtitle={
+          groupDetail
+            ? `${groupDetail.checkInDate || "—"} → ${groupDetail.checkOutDate || "—"} · ${groupDetail.nights} ${groupDetail.nights === 1 ? "night" : "nights"} · ${groupDetail.roomsCount} linked rooms`
+            : "Loading linked rooms and guest breakdown..."
+        }
+      >
+        {detailLoading || !groupDetail ? (
+          <div className="py-12 text-center text-sm text-slate-500">Loading group reservation details...</div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT COLUMN: Group Summary, Financials & Actions */}
+            <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                <div>
+                  <div className="font-mono text-xs font-bold text-[#0D3B2E]">{groupDetail.groupCode}</div>
+                  <div className="text-sm font-bold text-slate-900">{groupDetail.groupName}</div>
+                </div>
+                {groupDetail.pendingCount === 0 ? (
+                  <span className="rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] px-2.5 py-1 text-[11px] font-semibold">
+                    All Checked In
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1 text-[11px] font-semibold">
+                    {groupDetail.pendingCount} Pending
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="text-[11px] text-slate-500">Rooms</div>
+                  <div className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+                    {groupDetail.checkedInCount}/{groupDetail.roomsCount}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Checked in</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="text-[11px] text-slate-500">Stay Length</div>
+                  <div className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+                    {groupDetail.nights} nt{groupDetail.nights === 1 ? "" : "s"}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {groupDetail.checkInDate} → {groupDetail.checkOutDate}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="text-[11px] text-slate-500">Group Total</div>
+                  <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                    {groupDetail.currency} {groupDetail.totalAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-emerald-700">
+                    Paid: {groupDetail.currency} {groupDetail.paidAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="text-[11px] text-slate-500">Balance Due</div>
+                  <div className={`font-mono text-base font-bold tabular-nums ${groupDetail.balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                    {groupDetail.currency} {groupDetail.balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Across {groupDetail.roomsCount} folios</div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-1">
+                {groupDetail.pendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => bulkCheckIn(groupDetail.groupCode)}
+                    className="w-full rounded-xl bg-[#0D3B2E] hover:bg-[#145240] text-white py-2.5 text-xs font-semibold"
+                  >
+                    1-Click Group Check-In ({groupDetail.pendingCount} Remaining)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const roomLines = groupDetail.rooms
+                      .map(
+                        (r) =>
+                          `• ${formatRoomLabel(r.roomNumber)} (${r.roomType}) — ${r.guestName} [${r.code}]`
+                      )
+                      .join("\n");
+                    const msg = [
+                      `*${selectedProperty.name} — Group Booking Summary*`,
+                      `Group: *${groupDetail.groupName}* (${groupDetail.groupCode})`,
+                      `Dates: ${groupDetail.checkInDate} to ${groupDetail.checkOutDate} (${groupDetail.nights} nights)`,
+                      `Total: ${groupDetail.currency} ${groupDetail.totalAmount.toLocaleString("en-US")}`,
+                      ``,
+                      `*Rooms (${groupDetail.roomsCount}):*`,
+                      roomLines,
+                    ].join("\n");
+                    const leadPhone = groupDetail.rooms.find((r) => r.phone)?.phone || "";
+                    openWhatsAppLink(leadPhone, msg, groupDetail.groupName);
+                  }}
+                  className="w-full rounded-xl bg-[#066839] hover:bg-[#05522d] text-white py-2.5 text-xs font-semibold"
+                >
+                  WhatsApp Group Summary
+                </button>
+                <Link
+                  href="/billing"
+                  onClick={() => setDetailOpen(false)}
+                  className="w-full text-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 py-2 text-xs font-semibold"
+                >
+                  Open Linked Folios in Billing
+                </Link>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Linked Rooms Breakdown */}
+            <div className="lg:col-span-7 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">
+                  Linked Rooms &amp; Guests ({groupDetail.rooms.length})
+                </span>
+                <span className="text-[11px] text-slate-500">Individual reservation codes &amp; folios</span>
+              </div>
+
+              <div className="max-h-[380px] overflow-y-auto space-y-2.5 pr-1">
+                {groupDetail.rooms.map((rm) => (
+                  <div
+                    key={rm.id}
+                    className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2 shadow-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-bold text-[#0D3B2E]">
+                          {formatRoomLabel(rm.roomNumber)}
+                        </span>
+                        <span className="text-xs text-slate-500">{rm.roomType}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                          {rm.code}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            rm.bookingStatus === "Checked In"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : rm.bookingStatus === "Cancelled"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {rm.bookingStatus}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            rm.paymentStatus === "Paid"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {rm.paymentStatus}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 truncate">{rm.guestName}</div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {rm.email && rm.email !== "group@guest.local" ? rm.email : "Group guest"}
+                          {rm.phone ? ` · ${rm.phone}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <div className="text-right">
+                          <div className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                            {rm.currency} {rm.totalAmount.toLocaleString("en-US")}
+                          </div>
+                          <div className="text-[10px] text-slate-500 font-mono tabular-nums">
+                            {rm.currency} {rm.nightlyRate}/nt × {rm.nights}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openWhatsAppLink(
+                              rm.phone,
+                              `Hello ${rm.guestName},\nYour room *${formatRoomLabel(rm.roomNumber)}* (${rm.roomType}) at *${selectedProperty.name}* (${rm.code}) is ${rm.bookingStatus} for ${rm.checkInDate} to ${rm.checkOutDate}.`,
+                              rm.guestName
+                            )
+                          }
+                          className="rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800"
+                        >
+                          WhatsApp
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Modal: Reinstate */}
