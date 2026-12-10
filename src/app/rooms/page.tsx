@@ -32,6 +32,8 @@ interface RoomTypeItem {
   name: string;
   description: string;
   baseRate: number;
+  minRateFloor?: number;
+  maxRateCeiling?: number;
   maxAdults: number;
   maxChildren: number;
   bedConfig: string;
@@ -115,6 +117,8 @@ export default function RoomsPage() {
   const [rtCode, setRtCode] = useState("");
   const [rtName, setRtName] = useState("");
   const [rtRate, setRtRate] = useState("150");
+  const [rtFloor, setRtFloor] = useState("0");
+  const [rtCeiling, setRtCeiling] = useState("100000");
   const [rtBed, setRtBed] = useState("King Bed");
   const [rtAdults, setRtAdults] = useState("2");
   const [rtChildren, setRtChildren] = useState("1");
@@ -253,6 +257,8 @@ export default function RoomsPage() {
     setRtName("");
     setRtDesc("");
     setRtRate("120");
+    setRtFloor("0");
+    setRtCeiling("100000");
     setRtBed("Queen Bed");
     setRtAdults("2");
     setRtChildren("1");
@@ -266,6 +272,8 @@ export default function RoomsPage() {
     setRtName(rt.name);
     setRtDesc(rt.description || "");
     setRtRate(String(rt.baseRate));
+    setRtFloor(String(rt.minRateFloor ?? 0));
+    setRtCeiling(String(rt.maxRateCeiling ?? 100000));
     setRtBed(rt.bedConfig || "Queen Bed");
     setRtAdults(String(rt.maxAdults ?? 2));
     setRtChildren(String(rt.maxChildren ?? 0));
@@ -283,6 +291,8 @@ export default function RoomsPage() {
             name: rtName.trim(),
             description: rtDesc.trim(),
             baseRate: Number(rtRate),
+            minRateFloor: Number(rtFloor) || 0,
+            maxRateCeiling: Number(rtCeiling) || 100000,
             bedConfig: rtBed.trim(),
             maxAdults: Number(rtAdults) || 2,
             maxChildren: Number(rtChildren) || 0,
@@ -301,6 +311,8 @@ export default function RoomsPage() {
             name: rtName.trim(),
             description: rtDesc.trim(),
             baseRate: Number(rtRate),
+            minRateFloor: Number(rtFloor) || 0,
+            maxRateCeiling: Number(rtCeiling) || 100000,
             bedConfig: rtBed.trim(),
             maxAdults: Number(rtAdults) || 2,
             maxChildren: Number(rtChildren) || 0,
@@ -719,6 +731,9 @@ export default function RoomsPage() {
                     <span className="font-mono text-title-md text-light-on-surface">
                       {currency} {rt.baseRate.toFixed(2)}
                       <span className="text-body-sm text-light-on-surface-variant">/nt</span>
+                      <span className="block text-[11px] text-light-on-surface-variant">
+                        Guardrail: {currency} {(rt.minRateFloor ?? 0).toFixed(0)}–{(rt.maxRateCeiling ?? 100000).toFixed(0)}
+                      </span>
                     </span>
                     {canManage && (
                       <div className="flex items-center gap-3">
@@ -777,6 +792,30 @@ export default function RoomsPage() {
                 step="0.01"
                 value={rtRate}
                 onChange={(e) => setRtRate(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Min Rate Floor ({currency})</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={rtFloor}
+                onChange={(e) => setRtFloor(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Max Rate Ceiling ({currency})</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={rtCeiling}
+                onChange={(e) => setRtCeiling(e.target.value)}
                 className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
               />
             </label>

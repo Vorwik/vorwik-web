@@ -48,6 +48,8 @@ export default function ReservationsPage() {
     reload,
   } = useServiceData<Reservation[]>("/reservations", []);
   const { data: liveRoomTypes } = useServiceData<Array<{ id: string; name: string }>>("/room-types", []);
+  const { data: mealPlans } = useServiceData<Array<{ code: string; name: string; adultSupplement: number }>>("/meal-plans", []);
+  const { data: corporateAccounts } = useServiceData<Array<{ contractCode: string; companyName: string; discountPct: number }>>("/corporate-accounts", []);
 
   const [activeTab, setActiveTab] = useState<"primary" | "group">("primary");
   const [page, setPage] = useState(1);
@@ -74,6 +76,8 @@ export default function ReservationsPage() {
   const [checkInDate, setCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
+  const [mealPlanCode, setMealPlanCode] = useState("RO");
+  const [corporateCode, setCorporateCode] = useState("");
   const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
 
   // Fetch date-range unavailable rooms whenever New Reservation modal is open
@@ -195,6 +199,8 @@ export default function ReservationsPage() {
             checkInDate,
             nights,
             channel,
+            mealPlanCode: mealPlanCode || "RO",
+            corporateCode: corporateCode || null,
           }),
         });
         await reload();
@@ -229,6 +235,8 @@ export default function ReservationsPage() {
       setEmail("");
       setPhone("");
       setRoomNumber("");
+      setMealPlanCode("RO");
+      setCorporateCode("");
       setNewModalOpen(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not create reservation.");
@@ -795,6 +803,45 @@ export default function ReservationsPage() {
               ))}
             </select>
           </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Meal Plan</span>
+              <select
+                value={mealPlanCode}
+                onChange={(e) => setMealPlanCode(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                {(mealPlans.length > 0
+                  ? mealPlans
+                  : [
+                      { code: "RO", name: "Room Only", adultSupplement: 0 },
+                      { code: "BB", name: "Bed & Breakfast", adultSupplement: 18 },
+                      { code: "HB", name: "Half Board", adultSupplement: 40 },
+                      { code: "FB", name: "Full Board", adultSupplement: 65 },
+                    ]
+                ).map((mp) => (
+                  <option key={mp.code} value={mp.code}>
+                    {mp.code} — {mp.name} {mp.adultSupplement > 0 ? `(+${currency} ${mp.adultSupplement}/nt)` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Corporate Contract (Optional)</span>
+              <select
+                value={corporateCode}
+                onChange={(e) => setCorporateCode(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="">None (Standard Guest Rate)</option>
+                {corporateAccounts.map((ca) => (
+                  <option key={ca.contractCode} value={ca.contractCode}>
+                    {ca.companyName} ({ca.contractCode} · -{ca.discountPct}%)
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {actionError && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
               {actionError}

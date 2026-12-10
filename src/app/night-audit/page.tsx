@@ -204,6 +204,26 @@ export default function NightAuditAndShiftsPage() {
     }
   };
 
+  const handleMarkSingleNoShow = async (code: string, nightlyRate: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/front-desk/${encodeURIComponent(code)}/no-show`, {
+        method: "POST",
+        body: JSON.stringify({
+          feeAmount: chargePenalty ? nightlyRate : 0,
+          reason: "Unarrived guest flagged during Night Audit review",
+        }),
+      });
+      await loadAll();
+      setNotice(`Marked ${code} as No-Show and released room dates.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark No-Show");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -282,8 +302,18 @@ export default function NightAuditAndShiftsPage() {
                       />
                       <strong>{p.code}</strong> · {p.guestName} ({p.roomNumber})
                     </span>
-                    <span className="font-mono text-mono-sm">
-                      {currency} {p.nightlyRate.toFixed(2)}
+                    <span className="flex items-center gap-2">
+                      <span className="font-mono text-mono-sm">
+                        {currency} {p.nightlyRate.toFixed(2)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleMarkSingleNoShow(p.code, p.nightlyRate)}
+                        className="rounded border border-red-300 bg-red-50 text-red-900 px-2 py-0.5 text-[11px] font-label hover:bg-red-100 disabled:opacity-50"
+                      >
+                        No-Show Now
+                      </button>
                     </span>
                   </label>
                 ))}

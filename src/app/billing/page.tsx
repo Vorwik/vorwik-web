@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { CorporateArPanel } from "@/components/CorporateArPanel";
 import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
@@ -55,6 +56,7 @@ export default function BillingPage() {
   const { data: folios, loading, reload } = useServiceData<LiveFolio[]>("/folios", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
+  const [billingTab, setBillingTab] = useState<"folios" | "ar">("folios");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -317,7 +319,7 @@ export default function BillingPage() {
           </p>
         </div>
 
-        {selected && canWrite && (
+        {selected && canWrite && billingTab === "folios" && (
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -350,6 +352,42 @@ export default function BillingPage() {
           </div>
         )}
       </div>
+
+      {/* Mode Switcher: Folios vs Corporate AR & Aging */}
+      <div className="inline-flex rounded-lg border border-light-outline-variant bg-light-surface-container-low p-1 gap-1">
+        <button
+          type="button"
+          onClick={() => setBillingTab("folios")}
+          className={`px-3.5 py-1.5 rounded-md font-label text-label-sm ${
+            billingTab === "folios"
+              ? "bg-light-primary text-light-on-primary"
+              : "text-light-on-surface-variant hover:text-light-on-surface"
+          }`}
+        >
+          Guest &amp; Split Folios
+        </button>
+        <button
+          type="button"
+          onClick={() => setBillingTab("ar")}
+          className={`px-3.5 py-1.5 rounded-md font-label text-label-sm ${
+            billingTab === "ar"
+              ? "bg-light-primary text-light-on-primary"
+              : "text-light-on-surface-variant hover:text-light-on-surface"
+          }`}
+        >
+          Corporate AR &amp; Aging
+        </button>
+      </div>
+
+      {billingTab === "ar" ? (
+        <CorporateArPanel
+          onSelectFolioCode={(folioCode) => {
+            setSelectedId(folioCode);
+            setBillingTab("folios");
+          }}
+        />
+      ) : (
+        <>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -905,6 +943,8 @@ export default function BillingPage() {
         </form>
       </Modal>
       <FolioCorrectionsPanel onChanged={reload} />
+        </>
+      )}
     </div>
   );
 }

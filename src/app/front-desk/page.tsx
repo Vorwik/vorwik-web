@@ -245,6 +245,33 @@ export default function FrontDeskPage() {
     }
   };
 
+  const handleMarkNoShow = async (item: LiveFrontDeskItem) => {
+    const feeRaw = window.prompt(
+      `Mark ${item.guestName} (${item.id}) as No-Show and release Room ${item.room || "TBD"}?\nOptional No-Show Fee (${currency}, leave 0 for no charge):`,
+      "0"
+    );
+    if (feeRaw === null) return;
+    const feeAmount = Math.max(0, Number(feeRaw) || 0);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/front-desk/${encodeURIComponent(item.id)}/no-show`, {
+        method: "POST",
+        body: JSON.stringify({
+          feeAmount,
+          reason: "Guest did not arrive by cutoff",
+        }),
+      });
+      await reload();
+      setNotice(
+        `Marked ${item.guestName} (${item.id}) as No-Show. Room dates released` +
+          (feeAmount > 0 ? ` & fee ${currency} ${feeAmount.toFixed(2)} posted.` : ".")
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark No-Show");
+    }
+  };
+
   const handleSettleDeskPayment = async (item: LiveFrontDeskItem) => {
     setError(null);
     try {
@@ -540,6 +567,13 @@ export default function FrontDeskPage() {
                       className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
                     >
                       Check In &amp; Capture ID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMarkNoShow(item)}
+                      className="rounded border border-red-300 bg-red-50 text-red-900 px-3 py-1.5 font-label text-label-sm hover:bg-red-100"
+                    >
+                      Mark No-Show
                     </button>
                   </>
                 )}
