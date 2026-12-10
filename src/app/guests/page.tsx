@@ -322,7 +322,7 @@ export default function GuestsPage() {
               </div>
 
               <Link
-                href="/reservations"
+                href={`/reservations?new=1&guestName=${encodeURIComponent(selected.name)}&email=${encodeURIComponent(selected.email || "")}&phone=${encodeURIComponent(selected.phone || "")}&channel=${encodeURIComponent(selected.tier === "Corporate" ? "Corporate" : "Direct")}`}
                 className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
               >
                 New Reservation for Guest

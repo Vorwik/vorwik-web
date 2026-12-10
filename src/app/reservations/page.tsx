@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
@@ -54,10 +54,33 @@ export default function ReservationsPage() {
 
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
-  const [roomType, setRoomType] = useState("");
+  const [roomType, setRoomType] = useState("Deluxe King");
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
+
+  // Auto-open and pre-fill New Reservation modal when navigated from Guest Directory ("New Reservation for Guest")
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const shouldOpen = params.get("new") === "1" || Boolean(params.get("guestName"));
+    if (!shouldOpen) return;
+
+    const qName = params.get("guestName") || "";
+    const qEmail = params.get("email") || "";
+    const qPhone = params.get("phone") || "";
+    const qChannel = params.get("channel") as Reservation["channel"] | null;
+
+    if (qName) setGuestName(qName);
+    if (qEmail) setEmail(qEmail);
+    if (qPhone) setPhone(qPhone);
+    if (qChannel && ["Direct", "Booking.com", "Corporate", "Expedia"].includes(qChannel)) {
+      setChannel(qChannel);
+    }
+    setNewModalOpen(true);
+    window.history.replaceState({}, "", "/reservations");
+  }, []);
 
   const filtered = useMemo(() => {
     const q = (localSearch || globalSearch).trim().toLowerCase();
@@ -115,8 +138,9 @@ export default function ReservationsPage() {
         body: JSON.stringify({
           guestName: guestName.trim(),
           email: email.trim() || "guest@example.com",
+          phone: phone.trim(),
           roomNumber,
-          roomType,
+          roomType: roomType || "Deluxe King",
           nights,
           channel,
         }),
@@ -130,9 +154,9 @@ export default function ReservationsPage() {
         guestName: guestName.trim(),
         guestsLabel: "2 Adults",
         email: email.trim() || "guest@example.com",
-        phone: "+41 79 000 00 00",
+        phone: phone.trim() || "+41 79 000 00 00",
         roomNumber,
-        roomType,
+        roomType: roomType || "Deluxe King",
         datesShort: `Dec 02 – 0${Math.min(9, 2 + nights)}`,
         datesFull: `Dec 02 – Dec 0${Math.min(9, 2 + nights)}`,
         nights,
@@ -149,6 +173,7 @@ export default function ReservationsPage() {
     }
     setGuestName("");
     setEmail("");
+    setPhone("");
     setNewModalOpen(false);
   };
 
@@ -520,6 +545,16 @@ export default function ReservationsPage() {
               />
             </label>
           </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp</span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+94 77 123 4567"
+              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+            />
+          </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
