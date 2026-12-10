@@ -181,7 +181,16 @@ export default function NightAuditAndShiftsPage() {
         headers,
         credentials: "include",
       });
-      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      if (!res.ok) {
+        let msg = `Export failed (${res.status})`;
+        try {
+          const errBody = await res.json();
+          if (errBody?.detail) msg = String(errBody.detail);
+        } catch {
+          /* ignore */
+        }
+        throw new Error(msg);
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
