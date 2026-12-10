@@ -27,6 +27,8 @@ interface RoomPickerProps {
   rooms?: PickerRoom[];
   /** Optional filter predicate (e.g. exclude current room or OOO rooms). */
   filterRoom?: (room: PickerRoom) => boolean;
+  /** Room numbers unavailable for the chosen date range (disabled & cannot be picked). */
+  unavailableRoomNumbers?: Set<string>;
   /** Show an "Available only" toggle inside the dropdown. */
   showAvailableToggle?: boolean;
   /** Default state of the "Available only" toggle. */
@@ -44,6 +46,7 @@ export function RoomPicker({
   onChange,
   rooms: externalRooms,
   filterRoom,
+  unavailableRoomNumbers,
   showAvailableToggle = false,
   defaultOnlyAvailable = false,
   placeholder = "Search room #, type, or floor...",
@@ -104,11 +107,22 @@ export function RoomPicker({
     [allRooms, value]
   );
 
+  const isRoomUnavailable = useCallback(
+    (r: PickerRoom) => {
+      if (unavailableRoomNumbers && unavailableRoomNumbers.has(r.number)) return true;
+      if (unavailableRoomNumbers && r.occupancy === "Out of Order") return true;
+      return false;
+    },
+    [unavailableRoomNumbers]
+  );
+
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allRooms.filter((r) => {
       if (filterRoom && !filterRoom(r)) return false;
-      if (onlyAvailable && r.occupancy && r.occupancy !== "Available") return false;
+      if (onlyAvailable && (isRoomUnavailable(r) || (r.occupancy && r.occupancy !== "Available"))) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.number.toLowerCase().includes(q) ||
@@ -119,7 +133,7 @@ export function RoomPicker({
         (r.housekeeping || "").toLowerCase().includes(q)
       );
     });
-  }, [allRooms, filterRoom, onlyAvailable, query]);
+  }, [allRooms, filterRoom, onlyAvailable, isRoomUnavailable, query]);
 
   const inputPadding = compact ? "pl-8 pr-7 py-1.5 text-xs" : "pl-9 pr-8 py-2 text-sm";
 
@@ -174,19 +188,23 @@ export function RoomPicker({
               ) : (
                 filteredRooms.map((room) => {
                   const isSelected = room.number.toLowerCase() === value.trim().toLowerCase();
-                  const isAvailable = room.occupancy === "Available";
+                  const unavail = isRoomUnavailable(room);
+                  const isAvailable = !unavail && room.occupancy === "Available";
                   return (
                     <button
                       key={room.id || room.number}
                       type="button"
+                      disabled={unavail}
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        handleSelect(room);
+                        if (!unavail) handleSelect(room);
                       }}
                       className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
-                        isSelected
-                          ? "bg-[#ECFDF5] text-[#065F46]"
-                          : "hover:bg-slate-50 text-slate-800"
+                        unavail
+                          ? "bg-slate-50 text-slate-400 opacity-60 cursor-not-allowed"
+                          : isSelected
+                            ? "bg-[#ECFDF5] text-[#065F46]"
+                            : "hover:bg-slate-50 text-slate-800"
                       }`}
                     >
                       <div className="min-w-0">
@@ -204,18 +222,22 @@ export function RoomPicker({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {room.occupancy && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              isAvailable
-                                ? "bg-emerald-100 text-emerald-800"
-                                : room.occupancy === "Out of Order"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {room.occupancy}
+                        {unavail ? (
+                          <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-semibold">
+                            {room.occupancy === "Out of Order" ? "Out of Order" : "Booked / Occupied"}
                           </span>
+                        ) : (
+                          room.occupancy && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                isAvailable
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
+                              {room.occupancy}
+                            </span>
+                          )
                         )}
                         {room.baseRate != null && room.baseRate > 0 && (
                           <span className="font-mono text-[11px] text-slate-600 tabular-nums">
@@ -264,9 +286,12 @@ export function RoomPicker({
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               setOpen(false);
-            } else if (e.key === "Enter" && open && filteredRooms.length > 0) {
-              e.preventDefault();
-              handleSelect(filteredRooms[0]);
+            } else if (e.key === "Enter" && open) {
+              const firstSelectable = filteredRooms.find((r) => !isRoomUnavailable(r));
+              if (firstSelectable) {
+                e.preventDefault();
+                handleSelect(firstSelectable);
+              }
             }
           }}
           placeholder={placeholder}

@@ -61,6 +61,28 @@ export default function ReservationsPage() {
   const [roomType, setRoomType] = useState("Deluxe King");
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
+  const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
+
+  // Fetch date-range unavailable rooms whenever New Reservation modal is open
+  useEffect(() => {
+    if (!newModalOpen) return;
+    let cancelled = false;
+    const ci = new Date().toISOString().slice(0, 10);
+    const co = new Date(Date.now() + Math.max(1, nights) * 86400_000).toISOString().slice(0, 10);
+    const pq = selectedProperty.uuid ? `&property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
+    apiFetch<{ unavailableRoomNumbers?: string[] }>(
+      `/availability/quote?check_in=${encodeURIComponent(ci)}&check_out=${encodeURIComponent(co)}${pq}`
+    )
+      .then((res) => {
+        if (!cancelled) setNewUnavailableRooms(new Set(res.unavailableRoomNumbers || []));
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [newModalOpen, nights, selectedProperty.uuid]);
 
   // Auto-open and pre-fill New Reservation modal when navigated from Guest Directory ("New Reservation for Guest")
   useEffect(() => {
@@ -574,6 +596,7 @@ export default function ReservationsPage() {
                   setRoomNumber(num);
                   if (rm?.type) setRoomType(rm.type);
                 }}
+                unavailableRoomNumbers={newUnavailableRooms}
                 showAvailableToggle
                 placeholder="Search room # or type..."
               />

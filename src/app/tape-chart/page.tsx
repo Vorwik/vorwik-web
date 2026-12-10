@@ -565,6 +565,15 @@ export default function TapeChartPage() {
               value={bkRoom}
               onChange={(num) => setBkRoom(num)}
               rooms={chart?.rooms ?? []}
+              unavailableRoomNumbers={
+                bkQuote
+                  ? new Set(
+                      (chart?.rooms ?? [])
+                        .filter((r) => !(bkQuote.availableRooms || []).some((a: { number: string }) => a.number === r.number))
+                        .map((r) => r.number)
+                    )
+                  : undefined
+              }
               filterRoom={(r) => r.occupancy !== "Out of Order"}
               showAvailableToggle
               placeholder="Search room # or type..."

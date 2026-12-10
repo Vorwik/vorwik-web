@@ -749,6 +749,7 @@ export default function FrontDeskPage() {
                 value={walkInRoom}
                 onChange={(num) => setWalkInRoom(num)}
                 rooms={rooms}
+                unavailableRoomNumbers={new Set(rooms.filter((r) => r.occupancy !== "Available").map((r) => r.number))}
                 filterRoom={(r) => r.occupancy !== "Out of Order"}
                 showAvailableToggle
                 placeholder="Search available room..."

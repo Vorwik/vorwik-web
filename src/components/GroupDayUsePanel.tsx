@@ -66,6 +66,8 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [selectedRooms, setSelectedRooms] = useState<SelectedGroupRoom[]>([]);
   const [customRoomNum, setCustomRoomNum] = useState("");
+  const [grpUnavailable, setGrpUnavailable] = useState<Set<string>>(new Set());
+  const [duUnavailable, setDuUnavailable] = useState<Set<string>>(new Set());
 
   // Reinstate Modal state
   const [reinstateOpen, setReinstateOpen] = useState(false);
@@ -91,10 +93,86 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
     loadGroups();
   }, [loadGroups]);
 
+  // Live date-range availability check for Group Booking modal
+  useEffect(() => {
+    if (!groupOpen || !grpIn || !grpOut || grpOut <= grpIn) return;
+    let cancelled = false;
+    const pq = selectedProperty.uuid ? `&property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
+    apiFetch<{ availableRooms?: Array<{ number: string }>; unavailableRoomNumbers?: string[] }>(
+      `/availability/quote?check_in=${encodeURIComponent(grpIn)}&check_out=${encodeURIComponent(grpOut)}${pq}`
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const availSet = new Set((res.availableRooms || []).map((r) => r.number));
+        const unavail = new Set<string>(res.unavailableRoomNumbers || []);
+        liveRooms.forEach((rm) => {
+          if (availSet.size > 0 && !availSet.has(rm.number)) unavail.add(rm.number);
+          if (rm.occupancy === "Out of Order") unavail.add(rm.number);
+        });
+        setGrpUnavailable(unavail);
+        // Auto-remove any previously selected room that is unavailable for the new date range
+        setSelectedRooms((prev) => prev.filter((item) => !unavail.has(item.roomNumber)));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // Fallback: at minimum block rooms currently Occupied (if range includes today) or Out of Order
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const includesToday = grpIn <= todayStr && todayStr < grpOut;
+        const unavail = new Set<string>();
+        liveRooms.forEach((rm) => {
+          if (rm.occupancy === "Out of Order" || (includesToday && rm.occupancy === "Occupied")) {
+            unavail.add(rm.number);
+          }
+        });
+        setGrpUnavailable(unavail);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [groupOpen, grpIn, grpOut, selectedProperty.uuid, liveRooms]);
+
+  // Live date-range availability check for Day-Use modal
+  useEffect(() => {
+    if (!dayUseOpen || !duDate) return;
+    let cancelled = false;
+    const nextDay = new Date(new Date(duDate).getTime() + 86400_000).toISOString().slice(0, 10);
+    const pq = selectedProperty.uuid ? `&property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
+    apiFetch<{ availableRooms?: Array<{ number: string }>; unavailableRoomNumbers?: string[] }>(
+      `/availability/quote?check_in=${encodeURIComponent(duDate)}&check_out=${encodeURIComponent(nextDay)}${pq}`
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const availSet = new Set((res.availableRooms || []).map((r) => r.number));
+        const unavail = new Set<string>(res.unavailableRoomNumbers || []);
+        liveRooms.forEach((rm) => {
+          if (availSet.size > 0 && !availSet.has(rm.number)) unavail.add(rm.number);
+          if (rm.occupancy === "Out of Order") unavail.add(rm.number);
+        });
+        setDuUnavailable(unavail);
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dayUseOpen, duDate, selectedProperty.uuid, liveRooms]);
+
+  const isRoomBlockedForGroupDates = useCallback(
+    (room: LiveRoom) => {
+      if (grpUnavailable.has(room.number)) return true;
+      if (room.occupancy === "Out of Order") return true;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      if (grpIn <= todayStr && todayStr < grpOut && room.occupancy === "Occupied") return true;
+      return false;
+    },
+    [grpUnavailable, grpIn, grpOut]
+  );
+
   const filteredRooms = useMemo(() => {
     const q = roomSearch.trim().toLowerCase();
     return liveRooms.filter((r) => {
-      if (onlyAvailable && r.occupancy !== "Available") return false;
+      if (onlyAvailable && isRoomBlockedForGroupDates(r)) return false;
       if (!q) return true;
       return (
         r.number.toLowerCase().includes(q) ||
@@ -104,7 +182,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
         r.occupancy.toLowerCase().includes(q)
       );
     });
-  }, [liveRooms, roomSearch, onlyAvailable]);
+  }, [liveRooms, roomSearch, onlyAvailable, isRoomBlockedForGroupDates]);
 
   const selectedRoomNumbers = useMemo(
     () => new Set(selectedRooms.map((r) => r.roomNumber)),
@@ -124,6 +202,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   );
 
   function toggleRoomSelection(room: LiveRoom) {
+    if (isRoomBlockedForGroupDates(room)) return;
     setSelectedRooms((prev) => {
       const exists = prev.some((item) => item.roomNumber === room.number);
       if (exists) {
@@ -144,6 +223,10 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   function addCustomRoom() {
     const num = customRoomNum.trim();
     if (!num) return;
+    if (grpUnavailable.has(num)) {
+      setError(`${formatRoomLabel(num)} is already occupied or blocked for ${grpIn} to ${grpOut}.`);
+      return;
+    }
     if (selectedRoomNumbers.has(num)) {
       setCustomRoomNum("");
       return;
@@ -353,6 +436,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
                 }
               }}
               rooms={liveRooms}
+              unavailableRoomNumbers={duUnavailable}
               showAvailableToggle
               placeholder="Search room #, type, or floor..."
             />
@@ -531,27 +615,32 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
                 ) : (
                   filteredRooms.map((room) => {
                     const isSelected = selectedRoomNumbers.has(room.number);
-                    const isAvailable = room.occupancy === "Available";
+                    const isBlocked = isRoomBlockedForGroupDates(room);
                     return (
                       <button
                         key={room.id}
                         type="button"
+                        disabled={isBlocked}
                         onClick={() => toggleRoomSelection(room)}
                         className={`w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors ${
-                          isSelected
-                            ? "bg-[#ECFDF5] text-[#065F46]"
-                            : "hover:bg-slate-100/80 text-slate-800"
+                          isBlocked
+                            ? "bg-slate-50 text-slate-400 opacity-60 cursor-not-allowed"
+                            : isSelected
+                              ? "bg-[#ECFDF5] text-[#065F46]"
+                              : "hover:bg-slate-100/80 text-slate-800"
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] ${
-                              isSelected
-                                ? "bg-[#0D3B2E] border-[#0D3B2E] text-white"
-                                : "border-slate-300 bg-white"
+                              isBlocked
+                                ? "bg-slate-200 border-slate-300 text-slate-400"
+                                : isSelected
+                                  ? "bg-[#0D3B2E] border-[#0D3B2E] text-white"
+                                  : "border-slate-300 bg-white"
                             }`}
                           >
-                            {isSelected ? "✓" : ""}
+                            {isBlocked ? "–" : isSelected ? "✓" : ""}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -564,17 +653,15 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              isAvailable
-                                ? "bg-emerald-100 text-emerald-800"
-                                : room.occupancy === "Out of Order"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {room.occupancy}
-                          </span>
+                          {isBlocked ? (
+                            <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-semibold">
+                              {room.occupancy === "Out of Order" ? "Out of Order" : "Occupied / Booked"}
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-semibold">
+                              Available
+                            </span>
+                          )}
                           <span className="font-mono text-xs font-semibold tabular-nums">
                             {currency} {Number(room.baseRate || 120).toLocaleString("en-US")}
                           </span>
