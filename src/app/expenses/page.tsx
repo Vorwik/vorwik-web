@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import { Modal } from "@/components/Modal";
+import { Pagination } from "@/components/Pagination";
 import { apiFetch } from "@/lib/api";
 
 interface ExpenseItem {
@@ -155,6 +157,17 @@ export default function ExpensesAndPayrollPage() {
   const [empSalary, setEmpSalary] = useState("");
   const [empAllowance, setEmpAllowance] = useState("0");
   const [empBank, setEmpBank] = useState("");
+  const [profileSearch, setProfileSearch] = useState("");
+  const [profileDeptFilter, setProfileDeptFilter] = useState("All");
+  const [profilePage, setProfilePage] = useState(1);
+  const [profilePageSize, setProfilePageSize] = useState(15);
+  const [editingProfile, setEditingProfile] = useState<PayrollProfile | null>(null);
+  const [editEmpName, setEditEmpName] = useState("");
+  const [editEmpRole, setEditEmpRole] = useState("");
+  const [editEmpDept, setEditEmpDept] = useState("Front Desk");
+  const [editEmpSalary, setEditEmpSalary] = useState("");
+  const [editEmpAllowance, setEditEmpAllowance] = useState("");
+  const [editEmpBank, setEditEmpBank] = useState("");
 
   // Generate Payroll form
   const [scPool, setScPool] = useState("0");
@@ -837,51 +850,262 @@ export default function ExpensesAndPayrollPage() {
             </form>
           )}
 
-          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest divide-y divide-light-outline-variant">
-            {profiles.length === 0 ? (
-              <div className="p-8 text-center text-body-sm text-light-on-surface-variant">
-                No staff salary profiles yet. Add your team above to run monthly payroll in 1 click.
-              </div>
-            ) : (
-              profiles.map((p) => (
-                <div key={p.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="font-label text-label-md">
-                      {p.employeeName} · <span className="text-light-on-surface-variant">{p.roleTitle}</span>
-                    </div>
-                    <div className="text-xs text-light-on-surface-variant">
-                      {p.department}
-                      {p.bankDetails ? ` · Bank: ${p.bankDetails}` : ""}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right font-mono text-sm">
-                      <div className="font-bold text-light-primary">
-                        {curr} {p.baseSalary.toLocaleString()} / mo
-                      </div>
-                      {p.defaultAllowance > 0 && (
-                        <div className="text-xs text-light-on-surface-variant">
-                          +{curr} {p.defaultAllowance.toLocaleString()} allowance
-                        </div>
-                      )}
-                    </div>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiFetch(`/payroll/profiles/${p.id}`, { method: "DELETE" });
-                          await loadAll();
-                        }}
-                        className="text-xs text-light-error hover:underline"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3.5 flex flex-wrap items-center gap-2.5">
+            <label className="relative flex items-center flex-1 min-w-[200px]">
+              <span className="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none" aria-hidden="true">
+                search
+              </span>
+              <input
+                type="search"
+                value={profileSearch}
+                onChange={(e) => {
+                  setProfileSearch(e.target.value);
+                  setProfilePage(1);
+                }}
+                placeholder="Search employee name, role, department, or bank..."
+                className="w-full rounded-lg bg-light-surface-container-low border border-light-outline-variant pl-9 pr-3 py-1.5 text-xs text-light-on-surface placeholder:text-light-outline focus:border-accent focus:ring-1 focus:ring-accent"
+              />
+            </label>
+            <select
+              aria-label="Filter by department"
+              value={profileDeptFilter}
+              onChange={(e) => {
+                setProfileDeptFilter(e.target.value);
+                setProfilePage(1);
+              }}
+              className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-xs text-light-on-surface"
+            >
+              <option value="All">All Departments</option>
+              {Array.from(new Set([...DEPARTMENTS, ...profiles.map((p) => p.department)])).map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            {(profileSearch.trim() || profileDeptFilter !== "All") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileSearch("");
+                  setProfileDeptFilter("All");
+                  setProfilePage(1);
+                }}
+                className="rounded-lg border border-light-outline-variant bg-white hover:bg-light-surface-container-low px-2.5 py-1.5 font-label text-xs text-light-primary"
+              >
+                Clear
+              </button>
             )}
           </div>
+
+          {(() => {
+            const q = profileSearch.trim().toLowerCase();
+            const filteredProfiles = profiles.filter((p) => {
+              if (profileDeptFilter !== "All" && p.department !== profileDeptFilter) return false;
+              if (!q) return true;
+              return (
+                p.employeeName.toLowerCase().includes(q) ||
+                p.roleTitle.toLowerCase().includes(q) ||
+                p.department.toLowerCase().includes(q) ||
+                (p.bankDetails || "").toLowerCase().includes(q)
+              );
+            });
+            const pagedProfiles = filteredProfiles.slice(
+              (profilePage - 1) * profilePageSize,
+              profilePage * profilePageSize
+            );
+            return (
+              <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-hidden">
+                <div className="divide-y divide-light-outline-variant">
+                  {filteredProfiles.length === 0 ? (
+                    <div className="p-8 text-center text-body-sm text-light-on-surface-variant">
+                      {profiles.length === 0
+                        ? "No staff salary profiles yet. Add your team above to run monthly payroll in 1 click."
+                        : "No staff profiles match your search or department filter."}
+                    </div>
+                  ) : (
+                    pagedProfiles.map((p) => (
+                      <div key={p.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="font-label text-label-md">
+                            {p.employeeName} · <span className="text-light-on-surface-variant">{p.roleTitle}</span>
+                          </div>
+                          <div className="text-xs text-light-on-surface-variant">
+                            {p.department}
+                            {p.bankDetails ? ` · Bank: ${p.bankDetails}` : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right font-mono text-sm">
+                            <div className="font-bold text-light-primary">
+                              {curr} {p.baseSalary.toLocaleString()} / mo
+                            </div>
+                            {p.defaultAllowance > 0 && (
+                              <div className="text-xs text-light-on-surface-variant">
+                                +{curr} {p.defaultAllowance.toLocaleString()} allowance
+                              </div>
+                            )}
+                          </div>
+                          {canEdit && (
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingProfile(p);
+                                  setEditEmpName(p.employeeName);
+                                  setEditEmpRole(p.roleTitle);
+                                  setEditEmpDept(p.department);
+                                  setEditEmpSalary(String(p.baseSalary));
+                                  setEditEmpAllowance(String(p.defaultAllowance || 0));
+                                  setEditEmpBank(p.bankDetails || "");
+                                }}
+                                className="text-xs font-semibold text-light-primary hover:underline"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await apiFetch(`/payroll/profiles/${p.id}`, { method: "DELETE" });
+                                  await loadAll();
+                                }}
+                                className="text-xs text-light-error hover:underline"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <Pagination
+                  totalItems={filteredProfiles.length}
+                  currentPage={profilePage}
+                  pageSize={profilePageSize}
+                  onPageChange={setProfilePage}
+                  onPageSizeChange={setProfilePageSize}
+                  itemLabel="staff"
+                />
+              </div>
+            );
+          })()}
+
+          <Modal
+            open={Boolean(editingProfile)}
+            onClose={() => setEditingProfile(null)}
+            title={editingProfile ? `Edit Staff Profile — ${editingProfile.employeeName}` : "Edit Staff Profile"}
+          >
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editingProfile) return;
+                setBusy(true);
+                setError(null);
+                try {
+                  await apiFetch(`/payroll/profiles/${editingProfile.id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      employeeName: editEmpName.trim(),
+                      roleTitle: editEmpRole.trim(),
+                      department: editEmpDept,
+                      baseSalary: Number(editEmpSalary) || 0,
+                      defaultAllowance: Number(editEmpAllowance) || 0,
+                      bankDetails: editEmpBank.trim(),
+                    }),
+                  });
+                  setEditingProfile(null);
+                  await loadAll();
+                  setNotice(`Updated payroll profile for ${editEmpName.trim()}.`);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not update staff profile");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Employee Full Name</span>
+                  <input
+                    required
+                    value={editEmpName}
+                    onChange={(e) => setEditEmpName(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Role Title</span>
+                  <input
+                    required
+                    value={editEmpRole}
+                    onChange={(e) => setEditEmpRole(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Department</span>
+                  <select
+                    value={editEmpDept}
+                    onChange={(e) => setEditEmpDept(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                  >
+                    {Array.from(new Set([...DEPARTMENTS, editEmpDept])).map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Base Monthly Salary ({curr})</span>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editEmpSalary}
+                    onChange={(e) => setEditEmpSalary(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Monthly Allowance ({curr})</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editEmpAllowance}
+                    onChange={(e) => setEditEmpAllowance(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-xs text-light-on-surface-variant">Bank / Account Details</span>
+                  <input
+                    value={editEmpBank}
+                    onChange={(e) => setEditEmpBank(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile(null)}
+                  className="rounded border border-light-outline-variant px-4 py-2 font-label text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded bg-light-primary text-light-on-primary px-5 py-2 font-label text-xs disabled:opacity-50"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </Modal>
         </div>
       )}
     </div>
