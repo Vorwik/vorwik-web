@@ -225,6 +225,26 @@ export default function FrontDeskPage() {
     }
   };
 
+  const handleUndoCheckIn = async (item: LiveFrontDeskItem) => {
+    const reason = window.prompt(
+      `Undo check-in for ${item.guestName} (${item.id}) and revert to Confirmed?\nEnter audit reason:`,
+      "Accidental check-in"
+    );
+    if (!reason || reason.trim().length < 4) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/reservations/${encodeURIComponent(item.id)}/reinstate`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      await reload();
+      setNotice(`Reverted ${item.guestName} (${item.id}) back to Confirmed (Arrivals).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not undo check-in");
+    }
+  };
+
   const handleSettleDeskPayment = async (item: LiveFrontDeskItem) => {
     setError(null);
     try {
@@ -548,6 +568,13 @@ export default function FrontDeskPage() {
                         Settle {currency} {item.balance.toFixed(2)}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleUndoCheckIn(item)}
+                      className="rounded border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-label text-label-sm hover:bg-amber-100"
+                    >
+                      Undo Check-In
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleCheckOut(item, false)}

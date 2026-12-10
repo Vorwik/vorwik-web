@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
@@ -57,6 +57,21 @@ export default function BillingPage() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+
+  // Auto-select matching folio when linked from Reservations ("Open Guest Folio & Record Payment")
+  useEffect(() => {
+    if (typeof window === "undefined" || folios.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const resCode = params.get("res");
+    if (!resCode) return;
+    const match = folios.find(
+      (f) => f.reservationId.toLowerCase() === resCode.trim().toLowerCase()
+    );
+    if (match) {
+      setSelectedId(match.id);
+      window.history.replaceState({}, "", "/billing");
+    }
+  }, [folios]);
   const [activeWindow, setActiveWindow] = useState<"all" | "1" | "2">("all");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

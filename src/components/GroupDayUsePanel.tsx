@@ -1012,6 +1012,33 @@ export function GroupDayUsePanel({
                             {rm.currency} {rm.nightlyRate}/nt × {rm.nights}
                           </div>
                         </div>
+                        {rm.bookingStatus === "Checked In" && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const reason = window.prompt(
+                                `Undo check-in for ${formatRoomLabel(rm.roomNumber)} (${rm.code})? Enter audit reason:`,
+                                "Accidental check-in"
+                              );
+                              if (!reason || reason.trim().length < 4) return;
+                              try {
+                                await apiFetch(`/reservations/${encodeURIComponent(rm.code)}/reinstate`, {
+                                  method: "POST",
+                                  body: JSON.stringify({ reason: reason.trim() }),
+                                });
+                                notify(`Reverted ${rm.code} (${formatRoomLabel(rm.roomNumber)}) to Confirmed.`);
+                                openGroupDetails(groupDetail.groupCode);
+                                loadGroups();
+                                onChanged?.();
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : "Could not undo check-in.");
+                              }
+                            }}
+                            className="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900"
+                          >
+                            Undo Check-In
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>

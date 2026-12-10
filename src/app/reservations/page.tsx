@@ -57,6 +57,10 @@ export default function ReservationsPage() {
   const [paymentFilter, setPaymentFilter] = useState("All Payments");
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [modifyModalOpen, setModifyModalOpen] = useState(false);
+  const [revertModalOpen, setRevertModalOpen] = useState(false);
+  const [revertReason, setRevertReason] = useState("Accidental check-in");
+  const [revertBusy, setRevertBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState("");
 
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
@@ -231,6 +235,32 @@ export default function ReservationsPage() {
     }
   };
 
+  const handleRevertToConfirmed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || revertReason.trim().length < 4) return;
+    setRevertBusy(true);
+    try {
+      if (isLive) {
+        await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/reinstate`, {
+          method: "POST",
+          body: JSON.stringify({ reason: revertReason.trim() }),
+        });
+        await reload();
+      } else {
+        setReservations((prev) =>
+          prev.map((r) =>
+            r.id === selected.id ? { ...r, bookingStatus: "Confirmed", overviewStatus: "Confirmed" } : r
+          )
+        );
+      }
+      setRevertModalOpen(false);
+      setActionNotice(`Reverted ${selected.id} back to Confirmed (audited).`);
+      setTimeout(() => setActionNotice(""), 4000);
+    } finally {
+      setRevertBusy(false);
+    }
+  };
+
   const roomCharges = selected ? selected.nights * selected.nightlyRate : 0;
   const balanceDue = selected
     ? Math.max(0, roomCharges + selected.taxAmount - selected.paidAmount)
@@ -268,6 +298,12 @@ export default function ReservationsPage() {
           </button>
         </div>
       </div>
+
+      {actionNotice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          {actionNotice}
+        </div>
+      )}
 
       {/* Reservation Type Tabs: Primary vs Group & Day-Use */}
       <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-3">
@@ -577,11 +613,29 @@ export default function ReservationsPage() {
                   WhatsApp Confirmation &amp; Check-In Link
                 </button>
                 <Link
-                  href="/billing"
+                  href={`/billing?res=${encodeURIComponent(selected.id)}`}
                   className="w-full text-center rounded bg-light-primary text-light-on-primary py-2 font-label text-label-md hover:opacity-90"
                 >
-                  Open Guest Folio
+                  Open Guest Folio &amp; Record Payment
                 </Link>
+                {selected.bookingStatus !== "Confirmed" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevertReason(
+                        selected.bookingStatus === "Checked In"
+                          ? "Accidental check-in"
+                          : "Guest re-confirmed stay"
+                      );
+                      setRevertModalOpen(true);
+                    }}
+                    className="w-full rounded border border-amber-300 bg-amber-50 text-amber-900 py-2 font-label text-label-md hover:bg-amber-100"
+                  >
+                    {selected.bookingStatus === "Checked In"
+                      ? "Undo Check-In (Revert to Confirmed)"
+                      : "Reinstate to Confirmed"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setModifyModalOpen(true)}
@@ -716,6 +770,60 @@ export default function ReservationsPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Undo Check-In / Reinstate Modal */}
+      {selected && (
+        <Modal
+          open={revertModalOpen}
+          onClose={() => setRevertModalOpen(false)}
+          title={
+            selected.bookingStatus === "Checked In"
+              ? `Undo Check-In — ${selected.id}`
+              : `Reinstate Booking — ${selected.id}`
+          }
+          subtitle={`${selected.guestName} · ${selected.roomNumber} (${selected.bookingStatus} → Confirmed)`}
+        >
+          <form onSubmit={handleRevertToConfirmed} className="space-y-4">
+            <p className="text-xs text-light-on-surface-variant">
+              This reverts the booking back to <strong>Confirmed</strong>
+              {selected.bookingStatus === "Checked In"
+                ? " and releases the room's Occupied status back to Reserved"
+                : ""}
+              . An audit record is saved automatically.
+            </p>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface">
+                Mandatory Audit Reason
+              </span>
+              <input
+                type="text"
+                required
+                minLength={4}
+                value={revertReason}
+                onChange={(e) => setRevertReason(e.target.value)}
+                placeholder="e.g. Accidental check-in by front desk"
+                className="rounded-lg border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRevertModalOpen(false)}
+                className="rounded-lg border border-light-outline-variant px-4 py-2 font-label text-label-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={revertBusy || revertReason.trim().length < 4}
+                className="rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 font-label text-label-sm disabled:opacity-50"
+              >
+                {revertBusy ? "Reverting..." : "Confirm Revert to Confirmed"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Modify Stay Modal */}
       {selected && (
