@@ -489,7 +489,8 @@ export default function ReservationsPage() {
                         totalAmount: total,
                         checkinUrl,
                         mapUrl: activeProperty?.mapUrl || "",
-                      })
+                      }),
+                      selected.guestName
                     );
                   }}
                   className="w-full rounded bg-[#066839] text-white py-2 font-label text-label-md hover:opacity-90"

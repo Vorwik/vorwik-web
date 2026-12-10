@@ -19,9 +19,32 @@ export function buildWhatsAppUrl(phone: string | null | undefined, message: stri
   return clean ? `https://wa.me/${clean}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
-export function openWhatsAppLink(phone: string | null | undefined, message: string): void {
+export const WHATSAPP_MODAL_EVENT = "vorwik:whatsapp-send";
+
+export interface WhatsAppModalPayload {
+  phone: string;
+  message: string;
+  recipientLabel?: string;
+}
+
+export function openWhatsAppLink(
+  phone: string | null | undefined,
+  message: string,
+  recipientLabel?: string
+): void {
   if (typeof window === "undefined") return;
-  window.open(buildWhatsAppUrl(phone, message), "_blank", "noopener,noreferrer");
+  const event = new CustomEvent<WhatsAppModalPayload>(WHATSAPP_MODAL_EVENT, {
+    cancelable: true,
+    detail: {
+      phone: (phone || "").trim(),
+      message,
+      recipientLabel,
+    },
+  });
+  const handled = !window.dispatchEvent(event);
+  if (!handled) {
+    window.open(buildWhatsAppUrl(phone, message), "_blank", "noopener,noreferrer");
+  }
 }
 
 export function buildBookingConfirmationMessage(params: {

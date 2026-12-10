@@ -302,7 +302,8 @@ export default function FrontDeskPage() {
           checkInDate: item.checkInDate || selectedProperty.businessDate || "soon",
           checkinUrl: `${origin}/checkin/${tok}`,
           mapUrl: activeProperty?.mapUrl || "",
-        })
+        }),
+        item.guestName
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate check-in link");
@@ -322,7 +323,8 @@ export default function FrontDeskPage() {
           googleReviewUrl: activeProperty?.googleReviewUrl || "",
           returningPromoCode: activeProperty?.returningPromoCode || "",
           propertySlug: activeProperty?.slug || selectedProperty.slug,
-        })
+        }),
+        item.guestName
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open review link");

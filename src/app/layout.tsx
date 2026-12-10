@@ -3,6 +3,7 @@ import "./globals.css";
 import { BackendProvider } from "@/components/BackendProvider";
 import { AppShell } from "@/components/AppShell";
 import { WebAnalyticsTracker } from "@/components/WebAnalyticsTracker";
+import { WhatsAppSendModal } from "@/components/WhatsAppSendModal";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -134,6 +135,7 @@ export default function RootLayout({
       <body className="bg-light-surface text-light-on-surface antialiased font-body">
         <BackendProvider>
           <WebAnalyticsTracker />
+          <WhatsAppSendModal />
           <AppShell>{children}</AppShell>
         </BackendProvider>
         <Analytics />
