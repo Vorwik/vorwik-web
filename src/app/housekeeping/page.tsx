@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { type HousekeepingTask } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { HousekeepingCompleteModal, type AmenityUsedPayload } from "@/components/HousekeepingCompleteModal";
 import { LinenLaundryPanel } from "@/components/LinenLaundryPanel";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
@@ -20,11 +21,15 @@ export default function HousekeepingPage() {
     isLive,
     reload,
   } = useServiceData<HousekeepingTask[]>("/housekeeping", []);
+  const { data: amenityLogs, reload: reloadAmenities } = useServiceData<
+    Array<{ id: string; roomNumber: string; itemName: string; qtyUsed: number; loggedBy: string; createdAt: string }>
+  >("/housekeeping/amenities", []);
 
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [completeTarget, setCompleteTarget] = useState<HousekeepingTask | null>(null);
 
   const [newRoom, setNewRoom] = useState("");
   const [newRoomType, setNewRoomType] = useState("Standard Room");
@@ -51,10 +56,16 @@ export default function HousekeepingPage() {
   const inspectedCount = tasks.filter((t) => t.status === "Inspected").length;
   const maintCount = tasks.filter((t) => t.status === "Maintenance").length;
 
-  const handleMarkComplete = async (id: string) => {
+  const handleMarkComplete = async (
+    id: string,
+    payload?: { photoBase64: string | null; amenitiesUsed: AmenityUsedPayload[] }
+  ) => {
     if (isLive) {
-      await apiFetch(`/housekeeping/${id}/complete`, { method: "POST" });
-      await reload();
+      await apiFetch(`/housekeeping/${id}/complete`, {
+        method: "POST",
+        body: JSON.stringify(payload || {}),
+      });
+      await Promise.all([reload(), reloadAmenities()]);
     } else {
       setTasks((prev) =>
         prev.map((t) =>
@@ -274,7 +285,19 @@ export default function HousekeepingPage() {
                   </td>
                   <td className="px-gutter-md py-3 text-right">
                     {task.status === "Inspected" ? (
-                      <span className="font-label text-label-sm text-success">Completed</span>
+                      <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-success">
+                        <span>Completed</span>
+                        {(task as HousekeepingTask & { completionPhotoUrl?: string }).completionPhotoUrl && (
+                          <a
+                            href={(task as HousekeepingTask & { completionPhotoUrl?: string }).completionPhotoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded bg-emerald-100 text-emerald-900 px-1.5 py-0.5 text-[10px]"
+                          >
+                            Photo ✓
+                          </a>
+                        )}
+                      </span>
                     ) : task.status === "Dirty" ? (
                       <button
                         type="button"
@@ -286,7 +309,7 @@ export default function HousekeepingPage() {
                     ) : task.status === "Maintenance" ? (
                       <button
                         type="button"
-                        onClick={() => handleMarkComplete(task.id)}
+                        onClick={() => setCompleteTarget(task)}
                         className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
                       >
                         Resolve
@@ -294,7 +317,7 @@ export default function HousekeepingPage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleMarkComplete(task.id)}
+                        onClick={() => setCompleteTarget(task)}
                         className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm hover:opacity-90"
                       >
                         Mark Complete
@@ -404,7 +427,32 @@ export default function HousekeepingPage() {
           </div>
         </form>
       </Modal>
+      {amenityLogs.length > 0 && (
+        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 space-y-2">
+          <h3 className="font-headline text-title-sm text-light-on-surface">
+            Recent Room Amenity &amp; Minibar Restock Audit ({amenityLogs.length})
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {amenityLogs.slice(0, 12).map((a) => (
+              <span
+                key={a.id}
+                className="rounded-lg border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1 text-xs"
+              >
+                <strong>RM {a.roomNumber}</strong>: {a.qtyUsed}× {a.itemName}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <LinenLaundryPanel />
+      <HousekeepingCompleteModal
+        open={Boolean(completeTarget)}
+        taskLabel={completeTarget ? `${completeTarget.id} · Room ${completeTarget.room}` : ""}
+        onClose={() => setCompleteTarget(null)}
+        onConfirm={async (payload) => {
+          if (completeTarget) await handleMarkComplete(completeTarget.id, payload);
+        }}
+      />
     </>
   );
 }

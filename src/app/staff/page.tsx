@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { StaffRosterPanel } from "@/components/StaffRosterPanel";
 import { apiFetch } from "@/lib/api";
 
 type StaffRole = "Owner" | "Administrator" | "Manager" | "Receptionist" | "Housekeeping" | "Accountant";
@@ -65,7 +66,7 @@ export default function StaffPage() {
     []
   );
 
-  const [tab, setTab] = useState<"staff" | "audit">("staff");
+  const [tab, setTab] = useState<"staff" | "roster" | "audit">("staff");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
   const [generatedInvite, setGeneratedInvite] = useState<{ name: string; email: string; url: string } | null>(null);
@@ -178,6 +179,17 @@ export default function StaffPage() {
         >
           Team Members ({staff.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setTab("roster")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            tab === "roster"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Weekly Shift Roster
+        </button>
         {canAudit && (
           <button
             type="button"
@@ -228,7 +240,9 @@ export default function StaffPage() {
         </div>
       )}
 
-      {tab === "staff" ? (
+      {tab === "roster" ? (
+        <StaffRosterPanel />
+      ) : tab === "staff" ? (
         <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
           {loading ? (
             <div className="p-8 text-center text-light-on-surface-variant">Loading team directory...</div>

@@ -9,6 +9,7 @@ import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
+import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 import {
   buildCheckoutReviewMessage,
@@ -754,6 +755,8 @@ export default function FrontDeskPage() {
                 />
               </label>
             </div>
+
+            <CompanionGuestsPanel reservationCode={checkInTarget.id} />
 
             {error && (
               <div className="rounded bg-light-error-container text-light-on-error-container px-3 py-2 text-body-sm">

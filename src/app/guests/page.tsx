@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type Guest } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { GuestDuplicateMergeModal } from "@/components/GuestDuplicateMergeModal";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
@@ -27,6 +28,8 @@ export default function GuestsPage() {
   const [localSearch, setLocalSearch] = useState("");
   const [segment, setSegment] = useState("All Segments");
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
+  const [guestNotice, setGuestNotice] = useState("");
 
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
@@ -135,17 +138,32 @@ export default function GuestsPage() {
             history, and billing records
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAddModalOpen(true)}
-          className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            person_add
-          </span>
-          <span>Add Guest Profile</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDupOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+          >
+            Find Duplicates &amp; Merge
+          </button>
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center gap-gutter-sm rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              person_add
+            </span>
+            <span>Add Guest Profile</span>
+          </button>
+        </div>
       </div>
+
+      {guestNotice && (
+        <div className="rounded border border-emerald-200 bg-emerald-50 px-4 py-2 text-body-sm text-emerald-900">
+          {guestNotice}
+        </div>
+      )}
 
       {/* Search & Segment Filters */}
       <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
@@ -455,6 +473,15 @@ export default function GuestsPage() {
           </div>
         </form>
       </Modal>
+      <GuestDuplicateMergeModal
+        open={dupOpen}
+        onClose={() => setDupOpen(false)}
+        currency={currency}
+        onMerged={(msg) => {
+          setGuestNotice(msg);
+          void reload();
+        }}
+      />
     </>
   );
 }

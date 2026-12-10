@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
 import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
@@ -676,6 +677,7 @@ export default function ReservationsPage() {
                   Modify Stay Dates
                 </button>
               </div>
+              <CompanionGuestsPanel reservationCode={selected.id} />
             </>
           )}
         </aside>
