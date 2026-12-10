@@ -103,11 +103,16 @@ export function LinenLaundryPanel() {
 
   async function submitSendBatch(e: React.FormEvent) {
     e.preventDefault();
+    const overflow = linen.find((x) => (sendQtys[x.id] || 0) > x.inHouseDirty);
+    if (overflow) {
+      setError(`Cannot send ${sendQtys[overflow.id]} ${overflow.itemName} — only ${overflow.inHouseDirty} dirty available.`);
+      return;
+    }
     const lines = linen
       .filter((x) => (sendQtys[x.id] || 0) > 0)
-      .map((x) => ({ linenItemId: x.id, itemName: x.itemName, qty: sendQtys[x.id] }));
+      .map((x) => ({ linenItemId: x.id, itemName: x.itemName, qty: Math.min(x.inHouseDirty, sendQtys[x.id]) }));
     if (lines.length === 0) {
-      setError("Enter quantity > 0 for at least one linen item.");
+      setError("Enter quantity > 0 for at least one linen item with dirty stock.");
       return;
     }
     setError("");
@@ -289,15 +294,35 @@ export function LinenLaundryPanel() {
           </div>
           <div className="space-y-2 max-h-52 overflow-y-auto">
             {linen.map((x) => (
-              <div key={x.id} className="flex items-center justify-between text-xs border-b border-slate-100 pb-1.5">
-                <span className="font-medium text-slate-800">{x.itemName} (Dirty: {x.inHouseDirty})</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={sendQtys[x.id] || 0}
-                  onChange={(e) => setSendQtys({ ...sendQtys, [x.id]: Number(e.target.value) })}
-                  className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
-                />
+              <div key={x.id} className="flex items-center justify-between gap-2 text-xs border-b border-slate-100 pb-1.5">
+                <span className={`font-medium ${x.inHouseDirty === 0 ? "text-slate-400" : "text-slate-800"}`}>
+                  {x.itemName}{" "}
+                  <span className="text-[11px] font-mono text-slate-500">(Dirty: {x.inHouseDirty})</span>
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {x.inHouseDirty > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSendQtys({ ...sendQtys, [x.id]: x.inHouseDirty })}
+                      className="rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                    >
+                      Max
+                    </button>
+                  )}
+                  <input
+                    type="number"
+                    min={0}
+                    max={x.inHouseDirty}
+                    disabled={x.inHouseDirty === 0}
+                    value={Math.min(x.inHouseDirty, sendQtys[x.id] || 0)}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value) || 0;
+                      const clamped = Math.min(x.inHouseDirty, Math.max(0, raw));
+                      setSendQtys({ ...sendQtys, [x.id]: clamped });
+                    }}
+                    className="w-20 rounded border border-slate-300 px-2 py-1 text-xs font-mono text-right disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -315,9 +340,14 @@ export function LinenLaundryPanel() {
               <input
                 type="number"
                 min={0}
-                value={retQtys[x.linenItemId] ?? x.qty}
-                onChange={(e) => setRetQtys({ ...retQtys, [x.linenItemId]: Number(e.target.value) })}
-                className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+                max={x.qty}
+                value={Math.min(x.qty, retQtys[x.linenItemId] ?? x.qty)}
+                onChange={(e) => {
+                  const raw = Number(e.target.value) || 0;
+                  const clamped = Math.min(x.qty, Math.max(0, raw));
+                  setRetQtys({ ...retQtys, [x.linenItemId]: clamped });
+                }}
+                className="w-20 rounded border border-slate-300 px-2 py-1 text-xs font-mono text-right"
               />
             </div>
           ))}
