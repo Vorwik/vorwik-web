@@ -5,6 +5,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { formatRoomLabel, RoomPicker } from "@/components/RoomPicker";
 import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
 
@@ -51,7 +52,6 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   const [dayUseOpen, setDayUseOpen] = useState(false);
   const [duGuest, setDuGuest] = useState("");
   const [duRoom, setDuRoom] = useState("");
-  const [duRoomSearch, setDuRoomSearch] = useState("");
   const [duDate, setDuDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [duStart, setDuStart] = useState("10:00");
   const [duEnd, setDuEnd] = useState("17:00");
@@ -100,22 +100,11 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
         r.number.toLowerCase().includes(q) ||
         r.type.toLowerCase().includes(q) ||
         `floor ${r.floor}`.includes(q) ||
+        `f${r.floor}`.includes(q) ||
         r.occupancy.toLowerCase().includes(q)
       );
     });
   }, [liveRooms, roomSearch, onlyAvailable]);
-
-  const filteredDayUseRooms = useMemo(() => {
-    const q = duRoomSearch.trim().toLowerCase();
-    return liveRooms.filter((r) => {
-      if (!q) return true;
-      return (
-        r.number.toLowerCase().includes(q) ||
-        r.type.toLowerCase().includes(q) ||
-        `floor ${r.floor}`.includes(q)
-      );
-    });
-  }, [liveRooms, duRoomSearch]);
 
   const selectedRoomNumbers = useMemo(
     () => new Set(selectedRooms.map((r) => r.roomNumber)),
@@ -145,7 +134,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
         {
           roomNumber: room.number,
           roomType: room.type || "Deluxe",
-          guestName: grpName.trim() ? `${grpName.trim()} - Rm ${room.number}` : "",
+          guestName: grpName.trim() ? `${grpName.trim()} - ${formatRoomLabel(room.number)}` : "",
           nightlyRate: Number(room.baseRate) > 0 ? Number(room.baseRate) : 120,
         },
       ];
@@ -164,7 +153,7 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
       {
         roomNumber: num,
         roomType: "Deluxe",
-        guestName: grpName.trim() ? `${grpName.trim()} - Rm ${num}` : "",
+        guestName: grpName.trim() ? `${grpName.trim()} - ${formatRoomLabel(num)}` : "",
         nightlyRate: 120,
       },
     ]);
@@ -204,7 +193,6 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
       setDayUseOpen(false);
       setDuGuest("");
       setDuRoom("");
-      setDuRoomSearch("");
       notify(`Day-Use booking ${res.code} created (${duStart}–${duEnd}).`);
       onChanged?.();
     } catch (err) {
@@ -343,222 +331,151 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
       {/* Modal: Day-Use */}
       <Modal open={dayUseOpen} onClose={() => setDayUseOpen(false)} title="Create Day-Use Room Booking">
         <form onSubmit={submitDayUse} className="space-y-3">
-          <GuestPicker
-            required
-            value={duGuest}
-            onChange={(name) => setDuGuest(name)}
-            guests={liveGuests}
-            placeholder="Search guest profile or type full name..."
-          />
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-600">Search &amp; Pick Room</label>
-            <input
-              type="search"
-              value={duRoomSearch}
-              onChange={(e) => setDuRoomSearch(e.target.value)}
-              placeholder="Search room #, type, or floor..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-slate-600">Guest</span>
+            <GuestPicker
+              required
+              value={duGuest}
+              onChange={(name) => setDuGuest(name)}
+              guests={liveGuests}
+              placeholder="Search guest profile or type full name..."
             />
-            {liveRooms.length > 0 && (
-              <div className="max-h-28 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/50">
-                {filteredDayUseRooms.slice(0, 20).map((rm) => {
-                  const picked = duRoom === rm.number;
-                  return (
-                    <button
-                      key={rm.id}
-                      type="button"
-                      onClick={() => {
-                        setDuRoom(rm.number);
-                        if (rm.baseRate && Number(rm.baseRate) > 0) {
-                          setDuRate(String(Math.round(Number(rm.baseRate) * 0.5)));
-                        }
-                      }}
-                      className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between hover:bg-emerald-50 ${
-                        picked ? "bg-emerald-100/80 font-semibold text-[#0D3B2E]" : "text-slate-700"
-                      }`}
-                    >
-                      <span>
-                        Rm {rm.number} · {rm.type} <span className="text-slate-400">(F{rm.floor})</span>
-                      </span>
-                      <span className="text-[11px]">{rm.occupancy}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <input type="text" required value={duRoom} onChange={(e) => setDuRoom(e.target.value)} placeholder="Selected Room #" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="date" required value={duDate} onChange={(e) => setDuDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="time" value={duStart} onChange={(e) => setDuStart(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="time" value={duEnd} onChange={(e) => setDuEnd(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-slate-600">Room</span>
+            <RoomPicker
+              required
+              value={duRoom}
+              onChange={(num, rm) => {
+                setDuRoom(num);
+                if (rm?.baseRate && Number(rm.baseRate) > 0) {
+                  setDuRate(String(Math.round(Number(rm.baseRate) * 0.5)));
+                }
+              }}
+              rooms={liveRooms}
+              showAvailableToggle
+              placeholder="Search room #, type, or floor..."
+            />
           </div>
-          <input type="number" step="0.01" required value={duRate} onChange={(e) => setDuRate(e.target.value)} placeholder="Day-Use Rate" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="grid grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">Date</span>
+              <input type="date" required value={duDate} onChange={(e) => setDuDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">Start</span>
+              <input type="time" value={duStart} onChange={(e) => setDuStart(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">End</span>
+              <input type="time" value={duEnd} onChange={(e) => setDuEnd(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-slate-600">Day-Use Rate ({currency})</span>
+            <input type="number" step="0.01" required value={duRate} onChange={(e) => setDuRate(e.target.value)} placeholder="Day-Use Rate" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+          </label>
           <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0D3B2E] text-white text-sm font-semibold">Create Day-Use Booking</button>
         </form>
       </Modal>
 
-      {/* Modal: Group Booking with Searchable Room Picker */}
-      <Modal open={groupOpen} onClose={() => setGroupOpen(false)} title="Create Multi-Room Group Booking">
-        <form onSubmit={submitGroup} className="space-y-3">
-          <input
-            type="text"
-            required
-            value={grpName}
-            onChange={(e) => setGrpName(e.target.value)}
-            placeholder="Group / Tour Name (e.g. Silva Wedding)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Check-In</span>
-              <input type="date" required value={grpIn} onChange={(e) => setGrpIn(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Check-Out</span>
-              <input type="date" required value={grpOut} onChange={(e) => setGrpOut(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            </label>
-          </div>
-
-          {/* Searchable Room Picker */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-slate-700">
-                Search &amp; Select Rooms ({liveRooms.length} property rooms)
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={onlyAvailable}
-                  onChange={(e) => setOnlyAvailable(e.target.checked)}
-                  className="rounded border-slate-300 text-[#0D3B2E] focus:ring-[#0D3B2E]"
-                />
-                Available only
-              </label>
-            </div>
-
-            <div className="relative">
-              <span className="material-symbols-outlined text-[16px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
-                search
-              </span>
-              <input
-                type="search"
-                value={roomSearch}
-                onChange={(e) => setRoomSearch(e.target.value)}
-                placeholder="Search by room #, type, floor, or status (e.g. 101, Deluxe, Floor 2)..."
-                className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs"
-              />
-            </div>
-
-            {/* Matching Rooms List */}
-            <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
-              {filteredRooms.length === 0 ? (
-                <div className="p-3 text-center text-xs text-slate-500">
-                  {liveRooms.length === 0
-                    ? "No rooms configured yet. Add a custom room number below."
-                    : "No rooms match your search."}
-                </div>
-              ) : (
-                filteredRooms.map((room) => {
-                  const isSelected = selectedRoomNumbers.has(room.number);
-                  const isAvailable = room.occupancy === "Available";
-                  return (
-                    <button
-                      key={room.id}
-                      type="button"
-                      onClick={() => toggleRoomSelection(room)}
-                      className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
-                        isSelected
-                          ? "bg-[#ECFDF5] text-[#065F46]"
-                          : "hover:bg-slate-100/80 text-slate-800"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] ${
-                            isSelected
-                              ? "bg-[#0D3B2E] border-[#0D3B2E] text-white"
-                              : "border-slate-300 bg-white"
-                          }`}
-                        >
-                          {isSelected ? "✓" : ""}
-                        </span>
-                        <span className="font-mono text-xs font-bold shrink-0">Rm {room.number}</span>
-                        <span className="text-xs text-slate-600 truncate">{room.type}</span>
-                        <span className="text-[11px] text-slate-400 shrink-0">F{room.floor}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            isAvailable
-                              ? "bg-emerald-100 text-emerald-800"
-                              : room.occupancy === "Out of Order"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
-                          {room.occupancy}
-                        </span>
-                        <span className="font-mono text-xs font-semibold tabular-nums">
-                          {currency} {Number(room.baseRate || 120).toLocaleString("en-US")}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Quick custom room fallback */}
-            <div className="flex items-center gap-2">
+      {/* Modal: Multi-Room Group Booking — Spacious Left/Right Split Layout */}
+      <Modal
+        open={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        size="xl"
+        title="Create Multi-Room Group Booking"
+        subtitle="Select rooms on the right, then assign guest profiles and nightly rates on the left"
+      >
+        <form onSubmit={submitGroup} className="space-y-4">
+          {/* Top Bar: Group Name & Stay Dates */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <label className="md:col-span-6 flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">Group / Tour Name</span>
               <input
                 type="text"
-                value={customRoomNum}
-                onChange={(e) => setCustomRoomNum(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addCustomRoom();
-                  }
-                }}
-                placeholder="Or type custom room # (e.g. 205)..."
-                className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                required
+                value={grpName}
+                onChange={(e) => setGrpName(e.target.value)}
+                placeholder="e.g. Silva Wedding, Colombo Corp Retreat"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <button
-                type="button"
-                onClick={addCustomRoom}
-                className="rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-              >
-                + Add
-              </button>
-            </div>
+            </label>
+            <label className="md:col-span-3 flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">Check-In</span>
+              <input type="date" required value={grpIn} onChange={(e) => setGrpIn(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+            </label>
+            <label className="md:col-span-3 flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-600">Check-Out</span>
+              <input type="date" required value={grpOut} onChange={(e) => setGrpOut(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+            </label>
           </div>
 
-          {/* Selected Rooms Assignment Table */}
-          {selectedRooms.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">
+          {/* Two-Column Desktop Split: Left = Selected Rooms, Right = Search & Pick Rooms */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT COLUMN: Selected Rooms & Guest Assignment */}
+            <div className="lg:col-span-6 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                <span className="text-xs font-bold text-slate-800">
                   Selected Rooms ({selectedRooms.length})
                 </span>
-                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[#0D3B2E] tabular-nums">
                   {grpNights} {grpNights === 1 ? "night" : "nights"} · Est. {currency}{" "}
                   {grpEstimatedTotal.toLocaleString("en-US")}
                 </span>
               </div>
-              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">
-                {selectedRooms.map((item) => (
-                  <div
-                    key={item.roomNumber}
-                    className="grid grid-cols-12 gap-1.5 items-center rounded-lg border border-slate-200 bg-slate-50/70 p-2"
-                  >
-                    <div className="col-span-3 min-w-0">
-                      <div className="font-mono text-xs font-bold text-[#0D3B2E] truncate">
-                        Rm {item.roomNumber}
+
+              {selectedRooms.length === 0 ? (
+                <div className="py-12 px-4 text-center rounded-lg border border-dashed border-slate-300 bg-white/70">
+                  <span className="material-symbols-outlined text-[28px] text-slate-400">bed</span>
+                  <p className="text-xs font-semibold text-slate-600 mt-1">No rooms selected yet</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Pick one or more rooms from the searchable list on the right.
+                  </p>
+                </div>
+              ) : (
+                <div className="max-h-[340px] overflow-y-auto space-y-2.5 pr-1">
+                  {selectedRooms.map((item) => (
+                    <div
+                      key={item.roomNumber}
+                      className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5 shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-xs font-bold text-[#0D3B2E]">
+                            {formatRoomLabel(item.roomNumber)}
+                          </span>
+                          <span className="ml-2 text-xs text-slate-500">{item.roomType}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 font-mono">{currency}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="1"
+                              value={item.nightlyRate}
+                              onChange={(e) =>
+                                updateSelectedRoom(item.roomNumber, {
+                                  nightlyRate: Number(e.target.value) || 0,
+                                })
+                              }
+                              aria-label={`Nightly rate for ${item.roomNumber}`}
+                              className="w-20 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-mono text-right"
+                            />
+                            <span className="text-[10px] text-slate-400">/nt</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeSelectedRoom(item.roomNumber)}
+                            aria-label={`Remove ${item.roomNumber}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 text-sm font-bold"
+                          >
+                            ×
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-500 truncate">{item.roomType}</div>
-                    </div>
-                    <div className="col-span-5">
+
                       <GuestPicker
                         compact
                         value={item.guestName}
@@ -566,44 +483,151 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
                           updateSelectedRoom(item.roomNumber, { guestName: name })
                         }
                         guests={liveGuests}
-                        placeholder="Guest profile / name"
+                        placeholder="Search guest profile or type guest name..."
                       />
                     </div>
-                    <input
-                      type="number"
-                      min={0}
-                      step="1"
-                      value={item.nightlyRate}
-                      onChange={(e) =>
-                        updateSelectedRoom(item.roomNumber, {
-                          nightlyRate: Number(e.target.value) || 0,
-                        })
-                      }
-                      aria-label={`Nightly rate for room ${item.roomNumber}`}
-                      className="col-span-3 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-right"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeSelectedRoom(item.roomNumber)}
-                      aria-label={`Remove room ${item.roomNumber}`}
-                      className="col-span-1 flex items-center justify-center text-slate-400 hover:text-red-600 text-sm font-bold"
-                    >
-                      ×
-                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT COLUMN: Search & Select Rooms */}
+            <div className="lg:col-span-6 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-800">
+                  Available Property Rooms ({liveRooms.length})
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyAvailable}
+                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0D3B2E] focus:ring-[#0D3B2E]"
+                  />
+                  Available only
+                </label>
+              </div>
+
+              <div className="relative">
+                <span className="material-symbols-outlined text-[17px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                  search
+                </span>
+                <input
+                  type="search"
+                  value={roomSearch}
+                  onChange={(e) => setRoomSearch(e.target.value)}
+                  placeholder="Search room #, type, floor, or status..."
+                  className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="max-h-[260px] overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/30">
+                {filteredRooms.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-500">
+                    {liveRooms.length === 0
+                      ? "No rooms configured yet. Add a custom room number below."
+                      : "No rooms match your search."}
                   </div>
-                ))}
+                ) : (
+                  filteredRooms.map((room) => {
+                    const isSelected = selectedRoomNumbers.has(room.number);
+                    const isAvailable = room.occupancy === "Available";
+                    return (
+                      <button
+                        key={room.id}
+                        type="button"
+                        onClick={() => toggleRoomSelection(room)}
+                        className={`w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors ${
+                          isSelected
+                            ? "bg-[#ECFDF5] text-[#065F46]"
+                            : "hover:bg-slate-100/80 text-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] ${
+                              isSelected
+                                ? "bg-[#0D3B2E] border-[#0D3B2E] text-white"
+                                : "border-slate-300 bg-white"
+                            }`}
+                          >
+                            {isSelected ? "✓" : ""}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold">
+                                {formatRoomLabel(room.number)}
+                              </span>
+                              <span className="text-[11px] text-slate-400">F{room.floor}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">{room.type}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              isAvailable
+                                ? "bg-emerald-100 text-emerald-800"
+                                : room.occupancy === "Out of Order"
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {room.occupancy}
+                          </span>
+                          <span className="font-mono text-xs font-semibold tabular-nums">
+                            {currency} {Number(room.baseRate || 120).toLocaleString("en-US")}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Quick custom room fallback */}
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={customRoomNum}
+                  onChange={(e) => setCustomRoomNum(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomRoom();
+                    }
+                  }}
+                  placeholder="Or type custom room # (e.g. 205)..."
+                  className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={addCustomRoom}
+                  className="rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  + Add
+                </button>
               </div>
             </div>
-          )}
+          </div>
 
-          <button
-            type="submit"
-            disabled={selectedRooms.length === 0}
-            className="w-full py-2.5 rounded-xl bg-[#0D3B2E] text-white text-sm font-semibold disabled:opacity-50"
-          >
-            Create Linked Group ({selectedRooms.length}{" "}
-            {selectedRooms.length === 1 ? "Room" : "Rooms"})
-          </button>
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setGroupOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={selectedRooms.length === 0}
+              className="px-6 py-2.5 rounded-xl bg-[#0D3B2E] hover:bg-[#145240] text-white text-sm font-semibold disabled:opacity-50"
+            >
+              Create Linked Group ({selectedRooms.length}{" "}
+              {selectedRooms.length === 1 ? "Room" : "Rooms"})
+            </button>
+          </div>
         </form>
       </Modal>
 

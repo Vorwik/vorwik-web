@@ -7,10 +7,17 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
+  size?: "md" | "lg" | "xl";
   children: React.ReactNode;
 }
 
-export function Modal({ open, onClose, title, subtitle, children }: ModalProps) {
+const SIZE_CLASSES: Record<NonNullable<ModalProps["size"]>, string> = {
+  md: "max-w-lg",
+  lg: "max-w-2xl",
+  xl: "max-w-4xl",
+};
+
+export function Modal({ open, onClose, title, subtitle, size = "md", children }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -31,7 +38,7 @@ export function Modal({ open, onClose, title, subtitle, children }: ModalProps) 
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-lg flex flex-col gap-gutter-md"
+        className={`w-full ${SIZE_CLASSES[size]} max-h-[90vh] overflow-y-auto rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-lg flex flex-col gap-gutter-md`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md">

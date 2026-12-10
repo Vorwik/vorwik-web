@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useServiceData } from "@/components/BackendProvider";
 
 export interface PickerRoom {
@@ -11,6 +12,12 @@ export interface PickerRoom {
   floor?: number;
   occupancy?: string;
   housekeeping?: string;
+}
+
+export function formatRoomLabel(roomNumber: string): string {
+  const trimmed = (roomNumber || "").trim();
+  if (!trimmed) return "";
+  return /^\d/.test(trimmed) ? `Rm ${trimmed}` : trimmed;
 }
 
 interface RoomPickerProps {
@@ -46,24 +53,51 @@ export function RoomPicker({
   compact = false,
   className = "",
 }: RoomPickerProps) {
-  // Always call hook unconditionally; skip network use if externalRooms is provided
   const { data: fetchedRooms } = useServiceData<PickerRoom[]>("/rooms", []);
   const allRooms = externalRooms ?? fetchedRooms;
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyAvailable, setOnlyAvailable] = useState(defaultOnlyAvailable);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 240 && rect.top > spaceBelow;
+    setCoords({
+      top: openUp ? rect.top - 6 : rect.bottom + 4,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 260) - 8)),
+      width: Math.max(rect.width, 260),
+      openUp,
+    });
+  }, []);
 
   useEffect(() => {
+    if (!open) return;
+    updatePosition();
     function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     }
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+      document.removeEventListener("mousedown", handleOutside);
+    };
+  }, [open, updatePosition]);
 
   const selectedRoom = useMemo(
     () => allRooms.find((r) => r.number.toLowerCase() === value.trim().toLowerCase()),
@@ -87,7 +121,7 @@ export function RoomPicker({
     });
   }, [allRooms, filterRoom, onlyAvailable, query]);
 
-  const inputPadding = compact ? "pl-7 pr-7 py-1.5 text-xs" : "pl-8 pr-8 py-2 text-sm";
+  const inputPadding = compact ? "pl-8 pr-7 py-1.5 text-xs" : "pl-9 pr-8 py-2 text-sm";
 
   function handleSelect(room: PickerRoom) {
     onChange(room.number, room);
@@ -95,12 +129,116 @@ export function RoomPicker({
     setOpen(false);
   }
 
+  const dropdownContent =
+    open && !disabled && coords && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={dropdownRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              transform: coords.openUp ? "translateY(-100%)" : undefined,
+              zIndex: 100,
+            }}
+            className="rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+          >
+            {showAvailableToggle && (
+              <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {filteredRooms.length} room{filteredRooms.length === 1 ? "" : "s"}
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyAvailable}
+                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0D3B2E] focus:ring-[#0D3B2E]"
+                  />
+                  Available only
+                </label>
+              </div>
+            )}
+
+            <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+              {filteredRooms.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                  {allRooms.length === 0
+                    ? "No rooms configured yet — type any room #."
+                    : query.trim()
+                      ? `No matching room — press Tab or keep "${query.trim()}"`
+                      : "No rooms match this filter."}
+                </div>
+              ) : (
+                filteredRooms.map((room) => {
+                  const isSelected = room.number.toLowerCase() === value.trim().toLowerCase();
+                  const isAvailable = room.occupancy === "Available";
+                  return (
+                    <button
+                      key={room.id || room.number}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelect(room);
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "hover:bg-slate-50 text-slate-800"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold">
+                            {formatRoomLabel(room.number)}
+                          </span>
+                          {room.floor != null && (
+                            <span className="text-[10px] text-slate-400">F{room.floor}</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {room.type}
+                          {room.housekeeping ? ` · ${room.housekeeping}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {room.occupancy && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              isAvailable
+                                ? "bg-emerald-100 text-emerald-800"
+                                : room.occupancy === "Out of Order"
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {room.occupancy}
+                          </span>
+                        )}
+                        {room.baseRate != null && room.baseRate > 0 && (
+                          <span className="font-mono text-[11px] text-slate-600 tabular-nums">
+                            {room.baseRate}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <div className="relative flex items-center">
         <span
           className={`material-symbols-outlined ${
-            compact ? "text-[15px] left-2" : "text-[16px] left-2.5"
+            compact ? "text-[16px] left-2.5" : "text-[18px] left-2.5"
           } text-light-outline absolute pointer-events-none`}
           aria-hidden="true"
         >
@@ -179,92 +317,7 @@ export function RoomPicker({
         </div>
       )}
 
-      {/* Searchable Dropdown */}
-      {open && !disabled && (
-        <div className="absolute z-50 mt-1 w-full min-w-[240px] rounded-xl border border-light-outline-variant bg-white shadow-lg overflow-hidden">
-          {showAvailableToggle && (
-            <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100">
-              <span className="text-[11px] font-semibold text-slate-500">
-                {filteredRooms.length} room{filteredRooms.length === 1 ? "" : "s"}
-              </span>
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={onlyAvailable}
-                  onChange={(e) => setOnlyAvailable(e.target.checked)}
-                  className="rounded border-slate-300 text-[#0D3B2E] focus:ring-[#0D3B2E]"
-                />
-                Available only
-              </label>
-            </div>
-          )}
-
-          <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
-            {filteredRooms.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-slate-500 text-center">
-                {allRooms.length === 0
-                  ? "No rooms configured yet — type any room #."
-                  : query.trim()
-                    ? `No matching room — press Tab or keep "${query.trim()}"`
-                    : "No rooms match this filter."}
-              </div>
-            ) : (
-              filteredRooms.map((room) => {
-                const isSelected = room.number.toLowerCase() === value.trim().toLowerCase();
-                const isAvailable = room.occupancy === "Available";
-                return (
-                  <button
-                    key={room.id || room.number}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleSelect(room);
-                    }}
-                    className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
-                      isSelected
-                        ? "bg-[#ECFDF5] text-[#065F46]"
-                        : "hover:bg-slate-50 text-slate-800"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold">Rm {room.number}</span>
-                        {room.floor != null && (
-                          <span className="text-[10px] text-slate-400">F{room.floor}</span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {room.type}
-                        {room.housekeeping ? ` · ${room.housekeeping}` : ""}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {room.occupancy && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            isAvailable
-                              ? "bg-emerald-100 text-emerald-800"
-                              : room.occupancy === "Out of Order"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
-                          {room.occupancy}
-                        </span>
-                      )}
-                      {room.baseRate != null && room.baseRate > 0 && (
-                        <span className="font-mono text-[11px] text-slate-600 tabular-nums">
-                          {room.baseRate}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {dropdownContent}
     </div>
   );
 }

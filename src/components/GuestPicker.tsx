@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useServiceData } from "@/components/BackendProvider";
 import { type Guest } from "@/data/mockData";
 
@@ -33,17 +34,45 @@ export function GuestPicker({
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 240 && rect.top > spaceBelow;
+    setCoords({
+      top: openUp ? rect.top - 6 : rect.bottom + 4,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 280) - 8)),
+      width: Math.max(rect.width, 280),
+      openUp,
+    });
+  }, []);
 
   useEffect(() => {
+    if (!open) return;
+    updatePosition();
     function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     }
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+      document.removeEventListener("mousedown", handleOutside);
+    };
+  }, [open, updatePosition]);
 
   const matchedGuest = useMemo(
     () => allGuests.find((g) => g.name.toLowerCase() === value.trim().toLowerCase()),
@@ -65,7 +94,7 @@ export function GuestPicker({
       .slice(0, 25);
   }, [allGuests, query]);
 
-  const inputPadding = compact ? "pl-7 pr-7 py-1.5 text-xs" : "pl-8 pr-8 py-2 text-sm";
+  const inputPadding = compact ? "pl-8 pr-7 py-1.5 text-xs" : "pl-9 pr-8 py-2 text-sm";
 
   function handleSelect(guest: Guest) {
     onChange(guest.name, guest);
@@ -73,12 +102,95 @@ export function GuestPicker({
     setOpen(false);
   }
 
+  const dropdownContent =
+    open && !disabled && coords && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={dropdownRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              transform: coords.openUp ? "translateY(-100%)" : undefined,
+              zIndex: 100,
+            }}
+            className="rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+          >
+            <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-500">
+                {filteredGuests.length} guest profile{filteredGuests.length === 1 ? "" : "s"}
+              </span>
+              <span className="text-[10px] text-slate-400">Pick profile or type new</span>
+            </div>
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+              {filteredGuests.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                  {query.trim()
+                    ? `New guest "${query.trim()}" — keep typing or press Tab`
+                    : "No guest profiles yet — type a guest name."}
+                </div>
+              ) : (
+                filteredGuests.map((guest) => {
+                  const isSelected = guest.name.toLowerCase() === value.trim().toLowerCase();
+                  return (
+                    <button
+                      key={guest.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelect(guest);
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "hover:bg-slate-50 text-slate-800"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-7 h-7 rounded-full bg-[#0D3B2E] text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+                          {guest.initials || guest.name.slice(0, 2).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-semibold truncate">{guest.name}</span>
+                            {guest.tier === "VIP" && (
+                              <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
+                                VIP
+                              </span>
+                            )}
+                            {guest.tier === "Corporate" && (
+                              <span className="rounded-full bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
+                                Corp
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {guest.email || "No email"}
+                            {guest.phone ? ` · ${guest.phone}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                        {guest.stays}×
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <div className="relative flex items-center">
         <span
           className={`material-symbols-outlined ${
-            compact ? "text-[15px] left-2" : "text-[16px] left-2.5"
+            compact ? "text-[16px] left-2.5" : "text-[18px] left-2.5"
           } text-light-outline absolute pointer-events-none`}
           aria-hidden="true"
         >
@@ -150,73 +262,7 @@ export function GuestPicker({
         </div>
       )}
 
-      {/* Searchable Guest Profile Dropdown */}
-      {open && !disabled && (
-        <div className="absolute z-50 mt-1 w-full min-w-[260px] rounded-xl border border-light-outline-variant bg-white shadow-lg overflow-hidden">
-          <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500">
-              {filteredGuests.length} guest profile{filteredGuests.length === 1 ? "" : "s"}
-            </span>
-            <span className="text-[10px] text-slate-400">Pick profile or type new</span>
-          </div>
-          <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
-            {filteredGuests.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-slate-500 text-center">
-                {query.trim()
-                  ? `New guest "${query.trim()}" — keep typing or press Tab`
-                  : "No guest profiles yet — type a guest name."}
-              </div>
-            ) : (
-              filteredGuests.map((guest) => {
-                const isSelected = guest.name.toLowerCase() === value.trim().toLowerCase();
-                return (
-                  <button
-                    key={guest.id}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleSelect(guest);
-                    }}
-                    className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
-                      isSelected
-                        ? "bg-[#ECFDF5] text-[#065F46]"
-                        : "hover:bg-slate-50 text-slate-800"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-[#0D3B2E] text-white flex items-center justify-center text-[11px] font-bold shrink-0">
-                        {guest.initials || guest.name.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold truncate">{guest.name}</span>
-                          {guest.tier === "VIP" && (
-                            <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
-                              VIP
-                            </span>
-                          )}
-                          {guest.tier === "Corporate" && (
-                            <span className="rounded-full bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
-                              Corp
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {guest.email || "No email"}
-                          {guest.phone ? ` · ${guest.phone}` : ""}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                      {guest.stays}×
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {dropdownContent}
     </div>
   );
 }
