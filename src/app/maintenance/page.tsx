@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
 interface MaintenanceTicket {
@@ -259,21 +260,16 @@ export default function MaintenancePage() {
       >
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Room</span>
-              <select
+              <RoomPicker
                 required
                 value={roomNumber}
-                onChange={(e) => setRoomNumber(e.target.value)}
-                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
-              >
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.number}>
-                    {r.number} ({r.type})
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(num) => setRoomNumber(num)}
+                rooms={rooms}
+                placeholder="Search room # or type..."
+              />
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Priority</span>
               <select

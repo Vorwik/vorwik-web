@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { LinenLaundryPanel } from "@/components/LinenLaundryPanel";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
 type TabKey = "all" | "cleaning" | "inspections" | "maintenance";
@@ -312,15 +313,18 @@ export default function HousekeepingPage() {
       >
         <form onSubmit={handleAddTask} className="flex flex-col gap-gutter-md">
           <div className="grid grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
-              <input
+              <RoomPicker
                 required
                 value={newRoom}
-                onChange={(e) => setNewRoom(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+                onChange={(num, rm) => {
+                  setNewRoom(num);
+                  if (rm?.type) setNewRoomType(rm.type);
+                }}
+                placeholder="Search room #..."
               />
-            </label>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">
                 Room Type

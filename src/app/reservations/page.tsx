@@ -7,6 +7,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
@@ -556,14 +557,19 @@ export default function ReservationsPage() {
             />
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
-              <input
+              <RoomPicker
+                required
                 value={roomNumber}
-                onChange={(e) => setRoomNumber(e.target.value)}
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+                onChange={(num, rm) => {
+                  setRoomNumber(num);
+                  if (rm?.type) setRoomType(rm.type);
+                }}
+                showAvailableToggle
+                placeholder="Search room # or type..."
               />
-            </label>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Nights</span>
               <input

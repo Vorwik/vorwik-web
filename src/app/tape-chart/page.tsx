@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 import { getPeakHolidayForDate } from "@/lib/holidayCalendar";
 
@@ -556,6 +557,18 @@ export default function TapeChartPage() {
         subtitle="Backed by btree_gist double-booking lock & live dynamic Decimal pricing"
       >
         <form onSubmit={handleCreateBooking} className="space-y-3">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Room</span>
+            <RoomPicker
+              required
+              value={bkRoom}
+              onChange={(num) => setBkRoom(num)}
+              rooms={chart?.rooms ?? []}
+              filterRoom={(r) => r.occupancy !== "Out of Order"}
+              showAvailableToggle
+              placeholder="Search room # or type..."
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Check-In</span>
@@ -737,21 +750,15 @@ export default function TapeChartPage() {
               <form onSubmit={handleMoveRoom} className="space-y-2 border-t border-light-outline-variant pt-3">
                 <div className="font-label text-label-md">Atomic Room Move</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <select
+                  <RoomPicker
                     required
                     value={moveRoomTarget}
-                    onChange={(e) => setMoveRoomTarget(e.target.value)}
-                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
-                  >
-                    <option value="">Select new room...</option>
-                    {(chart?.rooms ?? [])
-                      .filter((r) => r.number !== selectedStay.roomNumber && r.occupancy !== "Out of Order")
-                      .map((r) => (
-                        <option key={r.uuid} value={r.number}>
-                          {r.number} ({r.type} · {r.housekeeping})
-                        </option>
-                      ))}
-                  </select>
+                    onChange={(num) => setMoveRoomTarget(num)}
+                    rooms={chart?.rooms ?? []}
+                    filterRoom={(r) => r.number !== selectedStay.roomNumber && r.occupancy !== "Out of Order"}
+                    showAvailableToggle
+                    placeholder="Search new room..."
+                  />
                   <input
                     required
                     value={moveReason}

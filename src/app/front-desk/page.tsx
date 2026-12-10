@@ -6,6 +6,7 @@ import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { ConciergePanel } from "@/components/ConciergePanel";
 import { FrontDeskDeskTools } from "@/components/FrontDeskDeskTools";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 import {
@@ -739,22 +740,18 @@ export default function FrontDeskPage() {
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Room</span>
-              <select
+              <RoomPicker
+                required
                 value={walkInRoom}
-                onChange={(e) => setWalkInRoom(e.target.value)}
-                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
-              >
-                {rooms
-                  .filter((r) => r.occupancy !== "Out of Order")
-                  .map((r) => (
-                    <option key={r.id} value={r.number}>
-                      {r.number} ({r.type} · {r.housekeeping})
-                    </option>
-                  ))}
-              </select>
-            </label>
+                onChange={(num) => setWalkInRoom(num)}
+                rooms={rooms}
+                filterRoom={(r) => r.occupancy !== "Out of Order"}
+                showAvailableToggle
+                placeholder="Search available room..."
+              />
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Nights</span>
               <input

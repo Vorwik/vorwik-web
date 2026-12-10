@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
+import { useServiceData } from "@/components/BackendProvider";
+import { RoomPicker, type PickerRoom } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
 interface LogbookEntry {
@@ -62,6 +64,7 @@ type ToolTab = "logbook" | "traces" | "lost_found" | "loans";
 
 export function FrontDeskDeskTools() {
   const { selectedProperty } = useAppContext();
+  const { data: propertyRooms } = useServiceData<PickerRoom[]>("/rooms", []);
   const [tab, setTab] = useState<ToolTab>("logbook");
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
@@ -292,13 +295,15 @@ export function FrontDeskDeskTools() {
               <option>Incident</option>
               <option>Maintenance</option>
             </select>
-            <input
-              type="text"
-              value={lbRoom}
-              onChange={(e) => setLbRoom(e.target.value)}
-              placeholder="Room (opt)"
-              className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white"
-            />
+            <div className="md:col-span-2">
+              <RoomPicker
+                compact
+                value={lbRoom}
+                onChange={(num) => setLbRoom(num)}
+                rooms={propertyRooms}
+                placeholder="Room (opt)"
+              />
+            </div>
             <input
               type="text"
               required
@@ -351,7 +356,15 @@ export function FrontDeskDeskTools() {
         <div className="space-y-4">
           <form onSubmit={addTrace} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <input type="text" required value={trTitle} onChange={(e) => setTrTitle(e.target.value)} placeholder="Reminder (e.g. Birthday cake at 6pm)" className="md:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
-            <input type="text" value={trRoom} onChange={(e) => setTrRoom(e.target.value)} placeholder="Room" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
+            <div className="md:col-span-2">
+              <RoomPicker
+                compact
+                value={trRoom}
+                onChange={(num) => setTrRoom(num)}
+                rooms={propertyRooms}
+                placeholder="Room"
+              />
+            </div>
             <input type="text" value={trGuest} onChange={(e) => setTrGuest(e.target.value)} placeholder="Guest name" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <select value={trDept} onChange={(e) => setTrDept(e.target.value)} className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white">
               <option>Front Desk</option>
@@ -405,7 +418,15 @@ export function FrontDeskDeskTools() {
         <div className="space-y-4">
           <form onSubmit={addLostFound} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <input type="text" required value={lfName} onChange={(e) => setLfName(e.target.value)} placeholder="Item (e.g. Black iPhone Charger)" className="md:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
-            <input type="text" value={lfRoom} onChange={(e) => setLfRoom(e.target.value)} placeholder="Room #" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
+            <div className="md:col-span-2">
+              <RoomPicker
+                compact
+                value={lfRoom}
+                onChange={(num) => setLfRoom(num)}
+                rooms={propertyRooms}
+                placeholder="Room #"
+              />
+            </div>
             <input type="text" value={lfLoc} onChange={(e) => setLfLoc(e.target.value)} placeholder="Location found" className="md:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <button type="submit" className="md:col-span-2 rounded-lg bg-[#0D3B2E] text-white py-2 text-xs font-semibold">
               + Log Item
@@ -447,7 +468,16 @@ export function FrontDeskDeskTools() {
         <div className="space-y-4">
           <form onSubmit={addLoanItem} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <input type="text" required value={lnName} onChange={(e) => setLnName(e.target.value)} placeholder="Item (Umbrella, Baby Cot, Adapter)" className="md:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
-            <input type="text" required value={lnRoom} onChange={(e) => setLnRoom(e.target.value)} placeholder="Room # *" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
+            <div className="md:col-span-2">
+              <RoomPicker
+                compact
+                required
+                value={lnRoom}
+                onChange={(num) => setLnRoom(num)}
+                rooms={propertyRooms}
+                placeholder="Room # *"
+              />
+            </div>
             <input type="text" value={lnGuest} onChange={(e) => setLnGuest(e.target.value)} placeholder="Guest name" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <input type="number" step="0.01" min={0} value={lnDeposit} onChange={(e) => setLnDeposit(e.target.value)} placeholder="Deposit" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <button type="submit" className="md:col-span-2 rounded-lg bg-[#0D3B2E] text-white py-2 text-xs font-semibold">

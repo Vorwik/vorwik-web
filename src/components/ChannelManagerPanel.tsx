@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
+import { RoomPicker } from "@/components/RoomPicker";
 
 interface ChannelConnection {
   id: string;
@@ -249,25 +250,16 @@ export function ChannelManagerPanel() {
           onSubmit={handleConnect}
           className="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
         >
-          <label className="md:col-span-3 flex flex-col gap-1">
+          <div className="md:col-span-3 flex flex-col gap-1">
             <span className="font-label text-label-sm">Room</span>
-            <select
+            <RoomPicker
               required
               value={roomNumber}
-              onChange={(e) => setRoomNumber(e.target.value)}
-              className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2 text-body-sm"
-            >
-              {rooms.length === 0 ? (
-                <option value="">No active rooms</option>
-              ) : (
-                rooms.map((rm) => (
-                  <option key={rm.number} value={rm.number}>
-                    {rm.number} ({rm.type})
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
+              onChange={(num) => setRoomNumber(num)}
+              rooms={rooms}
+              placeholder="Search room #..."
+            />
+          </div>
           <label className="md:col-span-3 flex flex-col gap-1">
             <span className="font-label text-label-sm">OTA Channel</span>
             <select

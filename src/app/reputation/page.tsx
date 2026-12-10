@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { DiningBuffetPanel } from "@/components/DiningBuffetPanel";
 import { Modal } from "@/components/Modal";
+import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 
 interface AspectItem {
@@ -1315,12 +1316,10 @@ export default function ReputationIntelligencePage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Room Number</label>
-              <input
-                type="text"
+              <RoomPicker
                 value={mRoom}
-                onChange={(e) => setMRoom(e.target.value)}
-                placeholder="e.g. 204"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                onChange={(num) => setMRoom(num)}
+                placeholder="Search room # (optional)..."
               />
             </div>
           </div>
