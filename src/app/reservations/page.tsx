@@ -40,12 +40,14 @@ function bookingBadge(status: Reservation["bookingStatus"]) {
 export default function ReservationsPage() {
   const { globalSearch, selectedProperty } = useAppContext();
   const { activeProperty } = useBackend();
+  const currency = selectedProperty.currencyCode || "USD";
   const {
     data: reservations,
     setData: setReservations,
     isLive,
     reload,
   } = useServiceData<Reservation[]>("/reservations", []);
+  const { data: liveRoomTypes } = useServiceData<Array<{ id: string; name: string }>>("/room-types", []);
 
   const [activeTab, setActiveTab] = useState<"primary" | "group">("primary");
   const [page, setPage] = useState(1);
@@ -61,12 +63,15 @@ export default function ReservationsPage() {
   const [revertReason, setRevertReason] = useState("Accidental check-in");
   const [revertBusy, setRevertBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
 
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
-  const [roomType, setRoomType] = useState("Deluxe King");
+  const [roomType, setRoomType] = useState("Standard Queen");
+  const [checkInDate, setCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
   const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
@@ -75,11 +80,13 @@ export default function ReservationsPage() {
   useEffect(() => {
     if (!newModalOpen) return;
     let cancelled = false;
-    const ci = new Date().toISOString().slice(0, 10);
-    const co = new Date(Date.now() + Math.max(1, nights) * 86400_000).toISOString().slice(0, 10);
+    const ciDate = checkInDate || new Date().toISOString().slice(0, 10);
+    const coDate = new Date(new Date(ciDate).getTime() + Math.max(1, nights) * 86400_000)
+      .toISOString()
+      .slice(0, 10);
     const pq = selectedProperty.uuid ? `&property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
     apiFetch<{ unavailableRoomNumbers?: string[] }>(
-      `/availability/quote?check_in=${encodeURIComponent(ci)}&check_out=${encodeURIComponent(co)}${pq}`
+      `/availability/quote?check_in=${encodeURIComponent(ciDate)}&check_out=${encodeURIComponent(coDate)}${pq}`
     )
       .then((res) => {
         if (!cancelled) setNewUnavailableRooms(new Set(res.unavailableRoomNumbers || []));
@@ -90,7 +97,7 @@ export default function ReservationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [newModalOpen, nights, selectedProperty.uuid]);
+  }, [newModalOpen, checkInDate, nights, selectedProperty.uuid]);
 
   // Auto-open and pre-fill New Reservation modal when navigated from Guest Directory ("New Reservation for Guest")
   useEffect(() => {
@@ -172,50 +179,62 @@ export default function ReservationsPage() {
   const handleCreateReservation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guestName.trim()) return;
-    if (isLive) {
-      const created = await apiFetch<Reservation>("/reservations", {
-        method: "POST",
-        idempotent: true,
-        body: JSON.stringify({
+    setActionError("");
+    setCreateBusy(true);
+    try {
+      if (isLive) {
+        const created = await apiFetch<Reservation>("/reservations", {
+          method: "POST",
+          idempotent: true,
+          body: JSON.stringify({
+            guestName: guestName.trim(),
+            email: email.trim() || "guest@example.com",
+            phone: phone.trim(),
+            roomNumber,
+            roomType: roomType || liveRoomTypes[0]?.name || "Standard Queen",
+            checkInDate,
+            nights,
+            channel,
+          }),
+        });
+        await reload();
+        setSelectedId(created.id);
+        setActionNotice(`Reservation ${created.id} created for ${guestName.trim()}.`);
+        setTimeout(() => setActionNotice(""), 4000);
+      } else {
+        const nextNum = 8850 + reservations.length;
+        const newRes: Reservation = {
+          id: `VRV-${nextNum}`,
           guestName: guestName.trim(),
+          guestsLabel: "2 Adults",
           email: email.trim() || "guest@example.com",
           phone: phone.trim(),
           roomNumber,
-          roomType: roomType || "Deluxe King",
+          roomType: roomType || "Standard Queen",
+          datesShort: checkInDate,
+          datesFull: `${checkInDate} (${nights} nights)`,
           nights,
+          nightlyRate: 260,
+          taxAmount: nights * 20,
+          paidAmount: 0,
           channel,
-        }),
-      });
-      await reload();
-      setSelectedId(created.id);
-    } else {
-      const nextNum = 8850 + reservations.length;
-      const newRes: Reservation = {
-        id: `VRV-${nextNum}`,
-        guestName: guestName.trim(),
-        guestsLabel: "2 Adults",
-        email: email.trim() || "guest@example.com",
-        phone: phone.trim() || "+41 79 000 00 00",
-        roomNumber,
-        roomType: roomType || "Deluxe King",
-        datesShort: `Dec 02 – 0${Math.min(9, 2 + nights)}`,
-        datesFull: `Dec 02 – Dec 0${Math.min(9, 2 + nights)}`,
-        nights,
-        nightlyRate: 260,
-        taxAmount: nights * 20,
-        paidAmount: 0,
-        channel,
-        paymentStatus: "Pending",
-        bookingStatus: "Confirmed",
-        overviewStatus: "Confirmed",
-      };
-      setReservations([newRes, ...reservations]);
-      setSelectedId(newRes.id);
+          paymentStatus: "Pending",
+          bookingStatus: "Confirmed",
+          overviewStatus: "Confirmed",
+        };
+        setReservations([newRes, ...reservations]);
+        setSelectedId(newRes.id);
+      }
+      setGuestName("");
+      setEmail("");
+      setPhone("");
+      setRoomNumber("");
+      setNewModalOpen(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not create reservation.");
+    } finally {
+      setCreateBusy(false);
     }
-    setGuestName("");
-    setEmail("");
-    setPhone("");
-    setNewModalOpen(false);
   };
 
   const handleExtendStay = async (delta: number) => {
@@ -302,6 +321,11 @@ export default function ReservationsPage() {
       {actionNotice && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
           {actionNotice}
+        </div>
+      )}
+      {actionError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+          {actionError}
         </div>
       )}
 
@@ -396,7 +420,7 @@ export default function ReservationsPage() {
           </select>
         </div>
         <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-          Dec 01 – Dec 07, 2026
+          Showing {filtered.length} of {reservations.length}
         </span>
       </div>
 
@@ -551,16 +575,16 @@ export default function ReservationsPage() {
               <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
                 <div className="flex justify-between font-body text-body-sm">
                   <span className="text-light-on-surface-variant">
-                    Room Charges ({selected.nights} × ${selected.nightlyRate})
+                    Room Charges ({selected.nights} × {currency} {selected.nightlyRate})
                   </span>
                   <span className="font-mono text-light-on-surface tabular-nums">
-                    ${roomCharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    {currency} {roomCharges.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="flex justify-between font-body text-body-sm">
                   <span className="text-light-on-surface-variant">City Tax &amp; VAT</span>
                   <span className="font-mono text-light-on-surface tabular-nums">
-                    ${selected.taxAmount.toFixed(2)}
+                    {currency} {selected.taxAmount.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex justify-between font-label text-label-md pt-gutter-xs border-t border-light-outline-variant">
@@ -570,7 +594,7 @@ export default function ReservationsPage() {
                       balanceDue === 0 ? "text-success" : "text-warning"
                     }`}
                   >
-                    ${balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    {currency} {balanceDue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>
@@ -687,16 +711,28 @@ export default function ReservationsPage() {
               />
             </label>
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp</span>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+94 77 123 4567"
-              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
-            />
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Check-In Date</span>
+              <input
+                type="date"
+                required
+                value={checkInDate}
+                onChange={(e) => setCheckInDate(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp</span>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+94 77 123 4567"
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+              />
+            </label>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
             <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Room</span>
@@ -746,13 +782,24 @@ export default function ReservationsPage() {
               onChange={(e) => setRoomType(e.target.value)}
               className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
             >
-              <option>Deluxe King</option>
-              <option>Harbor Suite</option>
-              <option>Junior Suite</option>
-              <option>Superior Twin</option>
-              <option>Standard Queen</option>
+              {Array.from(
+                new Set([
+                  ...(liveRoomTypes.map((rt) => rt.name)),
+                  ...(roomType ? [roomType] : []),
+                  ...(liveRoomTypes.length === 0 ? ["Standard Queen", "Deluxe King", "Harbor Suite"] : []),
+                ])
+              ).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
+          {actionError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              {actionError}
+            </div>
+          )}
           <div className="flex justify-end gap-gutter-sm pt-2">
             <button
               type="button"
@@ -763,9 +810,10 @@ export default function ReservationsPage() {
             </button>
             <button
               type="submit"
-              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
+              disabled={createBusy}
+              className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-50"
             >
-              Create Reservation
+              {createBusy ? "Creating..." : "Create Reservation"}
             </button>
           </div>
         </form>

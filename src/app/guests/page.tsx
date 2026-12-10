@@ -11,13 +11,15 @@ import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { apiFetch } from "@/lib/api";
 
 export default function GuestsPage() {
-  const { globalSearch } = useAppContext();
+  const { globalSearch, selectedProperty } = useAppContext();
+  const currency = selectedProperty.currencyCode || "USD";
   const {
     data: guests,
     setData: setGuests,
     isLive,
     reload,
   } = useServiceData<Guest[]>("/guests", []);
+  const [guestError, setGuestError] = useState("");
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [page, setPage] = useState(1);
@@ -68,52 +70,57 @@ export default function GuestsPage() {
   const handleAddGuest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    if (isLive) {
-      const created = await apiFetch<Guest>("/guests", {
-        method: "POST",
-        body: JSON.stringify({
+    setGuestError("");
+    try {
+      if (isLive) {
+        const created = await apiFetch<Guest>("/guests", {
+          method: "POST",
+          body: JSON.stringify({
+            name: newName.trim(),
+            email: newEmail.trim() || "guest@example.com",
+            phone: newPhone.trim(),
+            city: newCity,
+            tier: newTier,
+            idType: newIdType,
+            idNumber: newIdNumber,
+            nationality: newNationality,
+            address: newAddress,
+          }),
+        });
+        await reload();
+        setSelectedId(created.id);
+      } else {
+        const parts = newName.trim().split(/\s+/);
+        const initials = parts
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() ?? "")
+          .join("");
+        const created: Guest = {
+          id: `G-0${guests.length + 1}`,
+          initials: initials || "GS",
           name: newName.trim(),
-          email: newEmail.trim() || "guest@example.com",
-          phone: newPhone.trim() || "+41 79 000 00 00",
-          city: newCity,
           tier: newTier,
-          idType: newIdType,
-          idNumber: newIdNumber,
-          nationality: newNationality,
-          address: newAddress,
-        }),
-      });
-      await reload();
-      setSelectedId(created.id);
-    } else {
-      const parts = newName.trim().split(/\s+/);
-      const initials = parts
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase() ?? "")
-        .join("");
-      const created: Guest = {
-        id: `G-0${guests.length + 1}`,
-        initials: initials || "GS",
-        name: newName.trim(),
-        tier: newTier,
-        location: `${newCity} · ${newTier}`,
-        status: "Upcoming",
-        email: newEmail.trim() || "guest@example.com",
-        phone: newPhone.trim() || "+41 79 000 00 00",
-        stays: 1,
-        lastVisit: "Dec 01, 2026",
-        lifetimeSpend: 0,
-        preferences: ["Standard Pillows"],
-        staffNote: "Newly created guest profile.",
-        recentStays: [],
-      };
-      setGuests([created, ...guests]);
-      setSelectedId(created.id);
+          location: `${newCity} · ${newTier}`,
+          status: "Upcoming",
+          email: newEmail.trim() || "guest@example.com",
+          phone: newPhone.trim(),
+          stays: 1,
+          lastVisit: new Date().toISOString().slice(0, 10),
+          lifetimeSpend: 0,
+          preferences: ["Standard Pillows"],
+          staffNote: "Newly created guest profile.",
+          recentStays: [],
+        };
+        setGuests([created, ...guests]);
+        setSelectedId(created.id);
+      }
+      setNewName("");
+      setNewEmail("");
+      setNewPhone("");
+      setAddModalOpen(false);
+    } catch (err) {
+      setGuestError(err instanceof Error ? err.message : "Could not create guest profile.");
     }
-    setNewName("");
-    setNewEmail("");
-    setNewPhone("");
-    setAddModalOpen(false);
   };
 
   return (
@@ -238,7 +245,7 @@ export default function GuestsPage() {
                         {guest.lastVisit}
                       </td>
                       <td className="px-gutter-md py-3 text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
-                        ${guest.lifetimeSpend.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        {currency} {guest.lifetimeSpend.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   );
@@ -426,6 +433,11 @@ export default function GuestsPage() {
               className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
             />
           </label>
+          {guestError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              {guestError}
+            </div>
+          )}
           <div className="flex justify-end gap-gutter-sm pt-2">
             <button
               type="button"

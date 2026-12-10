@@ -21,3 +21,8 @@
   direction: ltr;
   vertical-align: middle;
 }
+
+/* Prevent @tailwindcss/forms chevron icon from overlapping select option text */
+select {
+  padding-right: 2.25rem !important;
+}
