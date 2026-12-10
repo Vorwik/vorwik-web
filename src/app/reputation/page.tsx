@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { DiningBuffetPanel } from "@/components/DiningBuffetPanel";
+import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
@@ -1306,12 +1307,10 @@ export default function ReputationIntelligencePage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Guest Name</label>
-              <input
-                type="text"
+              <GuestPicker
                 value={mGuestName}
-                onChange={(e) => setMGuestName(e.target.value)}
-                placeholder="e.g. Nimal Perera"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                onChange={(name) => setMGuestName(name)}
+                placeholder="Search guest profile or type name..."
               />
             </div>
             <div>

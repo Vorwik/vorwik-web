@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
@@ -593,16 +594,22 @@ export default function TapeChartPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Guest Full Name</span>
-              <input
+              <GuestPicker
                 required
-                placeholder="e.g. Amaya Fernando"
                 value={bkGuest}
-                onChange={(e) => setBkGuest(e.target.value)}
-                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                onChange={(name, guest) => {
+                  setBkGuest(name);
+                  if (guest) {
+                    if (guest.email) setBkEmail(guest.email);
+                    if (guest.phone) setBkPhone(guest.phone);
+                    if (guest.tier === "Corporate") setBkChannel("Corporate");
+                  }
+                }}
+                placeholder="Search guest profile or type name..."
               />
-            </label>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Email</span>
               <input

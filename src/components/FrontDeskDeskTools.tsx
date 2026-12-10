@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { GuestPicker } from "@/components/GuestPicker";
 import { RoomPicker, type PickerRoom } from "@/components/RoomPicker";
+import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
 
 interface LogbookEntry {
@@ -65,6 +67,7 @@ type ToolTab = "logbook" | "traces" | "lost_found" | "loans";
 export function FrontDeskDeskTools() {
   const { selectedProperty } = useAppContext();
   const { data: propertyRooms } = useServiceData<PickerRoom[]>("/rooms", []);
+  const { data: propertyGuests } = useServiceData<Guest[]>("/guests", []);
   const [tab, setTab] = useState<ToolTab>("logbook");
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
@@ -365,7 +368,15 @@ export function FrontDeskDeskTools() {
                 placeholder="Room"
               />
             </div>
-            <input type="text" value={trGuest} onChange={(e) => setTrGuest(e.target.value)} placeholder="Guest name" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
+            <div className="md:col-span-2">
+              <GuestPicker
+                compact
+                value={trGuest}
+                onChange={(name) => setTrGuest(name)}
+                guests={propertyGuests}
+                placeholder="Guest name"
+              />
+            </div>
             <select value={trDept} onChange={(e) => setTrDept(e.target.value)} className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white">
               <option>Front Desk</option>
               <option>Housekeeping</option>
@@ -478,7 +489,15 @@ export function FrontDeskDeskTools() {
                 placeholder="Room # *"
               />
             </div>
-            <input type="text" value={lnGuest} onChange={(e) => setLnGuest(e.target.value)} placeholder="Guest name" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
+            <div className="md:col-span-2">
+              <GuestPicker
+                compact
+                value={lnGuest}
+                onChange={(name) => setLnGuest(name)}
+                guests={propertyGuests}
+                placeholder="Guest name"
+              />
+            </div>
             <input type="number" step="0.01" min={0} value={lnDeposit} onChange={(e) => setLnDeposit(e.target.value)} placeholder="Deposit" className="md:col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <button type="submit" className="md:col-span-2 rounded-lg bg-[#0D3B2E] text-white py-2 text-xs font-semibold">
               + Lend Item

@@ -5,6 +5,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { ConciergePanel } from "@/components/ConciergePanel";
 import { FrontDeskDeskTools } from "@/components/FrontDeskDeskTools";
+import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
@@ -729,16 +730,15 @@ export default function FrontDeskPage() {
       {/* Walk-In Modal */}
       <Modal open={walkInOpen} onClose={() => setWalkInOpen(false)} title="Express Walk-In Check-In">
         <form onSubmit={handleWalkInSubmit} className="space-y-3">
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm">Guest Full Name</span>
-            <input
+            <GuestPicker
               required
               value={walkInGuest}
-              onChange={(e) => setWalkInGuest(e.target.value)}
-              placeholder="e.g. Kavindu Jayasinghe"
-              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              onChange={(name) => setWalkInGuest(name)}
+              placeholder="Search guest profile or type full name..."
             />
-          </label>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm">Room</span>

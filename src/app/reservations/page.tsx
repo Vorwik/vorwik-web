@@ -6,6 +6,7 @@ import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
+import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
@@ -523,18 +524,24 @@ export default function ReservationsPage() {
       >
         <form onSubmit={handleCreateReservation} className="flex flex-col gap-gutter-md">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">
                 Guest Name
               </span>
-              <input
+              <GuestPicker
                 required
                 value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                placeholder="e.g. Julian Meyer"
-                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface focus:border-accent focus:ring-1 focus:ring-accent"
+                onChange={(name, guest) => {
+                  setGuestName(name);
+                  if (guest) {
+                    if (guest.email) setEmail(guest.email);
+                    if (guest.phone) setPhone(guest.phone);
+                    if (guest.tier === "Corporate") setChannel("Corporate");
+                  }
+                }}
+                placeholder="Search guest profile or type name..."
               />
-            </label>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Email</span>
               <input

@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
 
 interface GroupSummary {
@@ -38,6 +40,7 @@ interface SelectedGroupRoom {
 export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
   const { selectedProperty } = useAppContext();
   const { data: liveRooms } = useServiceData<LiveRoom[]>("/rooms", []);
+  const { data: liveGuests } = useServiceData<Guest[]>("/guests", []);
   const currency = selectedProperty.currencyCode || "USD";
 
   const [groups, setGroups] = useState<GroupSummary[]>([]);
@@ -340,7 +343,13 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
       {/* Modal: Day-Use */}
       <Modal open={dayUseOpen} onClose={() => setDayUseOpen(false)} title="Create Day-Use Room Booking">
         <form onSubmit={submitDayUse} className="space-y-3">
-          <input type="text" required value={duGuest} onChange={(e) => setDuGuest(e.target.value)} placeholder="Guest Full Name" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <GuestPicker
+            required
+            value={duGuest}
+            onChange={(name) => setDuGuest(name)}
+            guests={liveGuests}
+            placeholder="Search guest profile or type full name..."
+          />
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-600">Search &amp; Pick Room</label>
             <input
@@ -549,15 +558,17 @@ export function GroupDayUsePanel({ onChanged }: { onChanged?: () => void }) {
                       </div>
                       <div className="text-[10px] text-slate-500 truncate">{item.roomType}</div>
                     </div>
-                    <input
-                      type="text"
-                      value={item.guestName}
-                      onChange={(e) =>
-                        updateSelectedRoom(item.roomNumber, { guestName: e.target.value })
-                      }
-                      placeholder="Guest name (optional)"
-                      className="col-span-5 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                    />
+                    <div className="col-span-5">
+                      <GuestPicker
+                        compact
+                        value={item.guestName}
+                        onChange={(name) =>
+                          updateSelectedRoom(item.roomNumber, { guestName: name })
+                        }
+                        guests={liveGuests}
+                        placeholder="Guest profile / name"
+                      />
+                    </div>
                     <input
                       type="number"
                       min={0}
