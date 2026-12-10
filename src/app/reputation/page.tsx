@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import { DiningBuffetPanel } from "@/components/DiningBuffetPanel";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
 
@@ -170,7 +171,7 @@ interface PrivacyPolicy {
   privacyNotice: string;
 }
 
-type TabKey = "overview" | "reviews" | "recovery" | "collect";
+type TabKey = "overview" | "reviews" | "recovery" | "dining" | "collect";
 
 const SENTIMENT_BADGE: Record<string, string> = {
   positive: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -508,6 +509,7 @@ export default function ReputationIntelligencePage() {
             ["overview", "Overview & Analytics"],
             ["reviews", `Reviews & Responses (${reviews.length})`],
             ["recovery", `Recovery Tasks (${tasks.filter((t) => t.status === "open" || t.status === "in_progress").length} open)`],
+            ["dining", "Dining & Buffet AI"],
             ["collect", "Collect QR & Privacy"],
           ] as const
         ).map(([k, label]) => (
@@ -999,6 +1001,16 @@ export default function ReputationIntelligencePage() {
         </div>
       )}
 
+      {/* TAB 3B: DINING & BUFFET AI */}
+      {tab === "dining" && (
+        <DiningBuffetPanel
+          propertyUuid={selectedProperty.uuid}
+          propertyName={selectedProperty.name}
+          propertySlug={selectedProperty.slug}
+          onNotify={notify}
+        />
+      )}
+
       {/* TAB 4: COLLECT QR & PRIVACY */}
       {tab === "collect" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1035,6 +1047,29 @@ export default function ReputationIntelligencePage() {
                 Copy Link
               </button>
             </div>
+            {selectedProperty.slug && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="text-xs font-bold text-slate-800">In-Stay Pulse QR Link (Catch Issues Before Checkout)</div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={feedbackUrl.replace("/feedback/", "/pulse/")}
+                    className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(feedbackUrl.replace("/feedback/", "/pulse/"));
+                      notify("In-Stay Pulse link copied.");
+                    }}
+                    className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                  >
+                    Copy Pulse
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Authorized External Sources */}

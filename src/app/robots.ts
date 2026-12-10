@@ -19,6 +19,7 @@ export default function robots(): MetadataRoute.Robots {
           "/maintenance",
           "/guests",
           "/reputation",
+          "/kitchen",
           "/billing",
           "/expenses",
           "/night-audit",

@@ -106,6 +106,14 @@ const NAV_ITEMS: NavItem[] = [
     requiredFeature: "reputation_intelligence",
   },
   {
+    label: "Kitchen AI",
+    href: "/kitchen",
+    icon: "soup_kitchen",
+    searchPlaceholder: "Search supplier bills, ingredients, or stock...",
+    requiredPermission: "billing:read",
+    requiredFeature: "kitchen_ai",
+  },
+  {
     label: "Billing & Payments",
     href: "/billing",
     icon: "receipt_long",
@@ -272,7 +280,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/stay/") ||
     pathname.startsWith("/room/") ||
     pathname.startsWith("/driver/") ||
-    pathname.startsWith("/feedback/");
+    pathname.startsWith("/feedback/") ||
+    pathname.startsWith("/pulse/") ||
+    pathname.startsWith("/dining-vote/");
 
   // Strict Production Auth Guard on all PMS routes
   useEffect(() => {
