@@ -603,11 +603,33 @@ export default function BillingPage() {
                     </button>
                   )}
                 </div>
-                <div className="font-headline text-title-md tabular-nums">
-                  Balance Due:{" "}
-                  <span className={selected.balance > 0 ? "text-warning" : "text-success"}>
-                    {currency} {selected.balance.toFixed(2)}
-                  </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="font-headline text-title-md tabular-nums">
+                    Balance Due:{" "}
+                    <span className={selected.balance > 0 ? "text-warning" : "text-success"}>
+                      {currency} {selected.balance.toFixed(2)}
+                    </span>
+                  </div>
+                  {canWrite && selected.balance > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetWin: 1 | 2 = activeWindow === "2" ? 2 : 1;
+                        const bal =
+                          activeWindow === "2"
+                            ? selected.window2Balance
+                            : activeWindow === "1"
+                              ? selected.window1Balance
+                              : selected.balance;
+                        setPayWindow(targetWin);
+                        setPayAmount((bal > 0 ? bal : selected.balance).toFixed(2));
+                        setPayOpen(true);
+                      }}
+                      className="rounded-lg bg-light-primary hover:opacity-95 text-light-on-primary px-4 py-2 font-label text-label-sm shadow-sm"
+                    >
+                      Record Payment / Mark Paid
+                    </button>
+                  )}
                 </div>
               </div>
             </>
