@@ -215,6 +215,9 @@ export default function ReputationIntelligencePage() {
 
   // Modals
   const [manualOpen, setManualOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importing, setImporting] = useState(false);
   const [mGuestName, setMGuestName] = useState("");
   const [mRoom, setMRoom] = useState("");
   const [mRating, setMRating] = useState(5);
@@ -350,6 +353,65 @@ export default function ReputationIntelligencePage() {
     }
   }
 
+  async function submitBatchImport(e: React.FormEvent) {
+    e.preventDefault();
+    const lines = importText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const parsed: Array<{ externalId: string; guestName: string; rating: number; comment: string }> = [];
+    lines.forEach((ln, idx) => {
+      // Accepts CSV or pipe: "Guest Name, 5, Great stay!" or "5 | Great stay!"
+      const parts = ln.includes("|") ? ln.split("|") : ln.split(",");
+      if (parts.length >= 3) {
+        const rat = Math.min(5, Math.max(1, Number(parts[1].trim()) || 5));
+        const cmt = parts.slice(2).join(",").trim();
+        parsed.push({
+          externalId: `imp-${parts[0].trim().toLowerCase().slice(0, 20)}-${rat}-${cmt.length}-${idx}`,
+          guestName: parts[0].trim() || "Google Reviewer",
+          rating: rat,
+          comment: cmt,
+        });
+      } else if (parts.length === 2) {
+        const rat = Math.min(5, Math.max(1, Number(parts[0].trim()) || 5));
+        parsed.push({
+          externalId: `imp-g-${rat}-${parts[1].trim().length}-${idx}`,
+          guestName: "Google Reviewer",
+          rating: rat,
+          comment: parts[1].trim(),
+        });
+      }
+    });
+    if (parsed.length === 0) {
+      setError("Format each line as: Guest Name, Rating (1-5), Review Comment");
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await apiFetch<{ importedCount: number; skippedDuplicates: number; recoveryTasksCreated: number }>(
+        "/reputation/reviews/import-batch",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            propertyId: selectedProperty.uuid || undefined,
+            source: "google_takeout_import",
+            reviews: parsed,
+          }),
+        }
+      );
+      setImportOpen(false);
+      setImportText("");
+      notify(
+        `Imported ${res.importedCount} Google review(s), skipped ${res.skippedDuplicates} duplicate(s), created ${res.recoveryTasksCreated} recovery task(s).`
+      );
+      loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Batch import failed.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function submitCorrection(e: React.FormEvent) {
     e.preventDefault();
     if (!correctReview) return;
@@ -474,6 +536,13 @@ export default function ReputationIntelligencePage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Import Google Reviews
+          </button>
           <button
             type="button"
             onClick={() => setManualOpen(true)}
@@ -1204,6 +1273,31 @@ export default function ReputationIntelligencePage() {
           )}
         </div>
       )}
+
+      {/* MODAL: Zero-Approval Google Reviews Import */}
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import Exported Google Reviews (Zero API Approval)">
+        <form onSubmit={submitBatchImport} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Paste exported Google reviews (one per line) as <strong>Guest Name, Rating (1-5), Comment</strong>.
+            VORWIK runs multilingual AI analysis, creates recovery tasks, and drafts human-approved replies automatically.
+          </p>
+          <textarea
+            rows={6}
+            required
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder={"Sarah M., 5, Spotless rooms and amazing Sri Lankan breakfast!\nDavid K., 2, Friendly staff but Wi-Fi was slow and bathroom smelled."}
+            className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono"
+          />
+          <button
+            type="submit"
+            disabled={importing}
+            className="w-full py-2.5 rounded-xl bg-[#0d3b2e] text-white text-sm font-semibold disabled:opacity-50"
+          >
+            {importing ? "Importing & Analyzing..." : "Import & Analyze Google Reviews"}
+          </button>
+        </form>
+      </Modal>
 
       {/* MODAL: Log Manual Review */}
       <Modal open={manualOpen} onClose={() => setManualOpen(false)} title="Log Guest Review Manually">
