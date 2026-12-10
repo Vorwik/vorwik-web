@@ -323,6 +323,47 @@ export default function SuperadminPage() {
       {/* TAB 1: WEBSITE & PLATFORM ANALYTICS */}
       {tab === "analytics" && overview && (
         <div className="space-y-6">
+          {/* Vercel Web Analytics & Speed Insights Telemetry Status */}
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-light-primary/10 text-light-primary">
+                <span className="material-symbols-outlined text-[20px]">speed</span>
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-title text-title-sm">Vercel Web Analytics &amp; Speed Insights</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-success-container/60 text-on-success-container px-2 py-0.5 text-[11px] font-label">
+                    <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                    SDK Active
+                  </span>
+                </div>
+                <p className="text-xs text-light-on-surface-variant mt-0.5">
+                  Real-time traffic, Core Web Vitals (LCP, INP, CLS), and route latency are streaming to your Vercel project alongside VORWIK first-party analytics below.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="https://vercel.com/dashboard"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container px-3 py-1.5 font-label text-label-sm"
+              >
+                <span className="material-symbols-outlined text-[16px]">bar_chart</span>
+                Open Vercel Analytics
+              </a>
+              <a
+                href="https://vercel.com/dashboard"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded bg-light-primary text-light-on-primary px-3 py-1.5 font-label text-label-sm"
+              >
+                <span className="material-symbols-outlined text-[16px]">monitoring</span>
+                Speed Insights
+              </a>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
               <div className="text-xs text-light-on-surface-variant">Estimated MRR</div>

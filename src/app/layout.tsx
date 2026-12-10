@@ -3,6 +3,8 @@ import "./globals.css";
 import { BackendProvider } from "@/components/BackendProvider";
 import { AppShell } from "@/components/AppShell";
 import { WebAnalyticsTracker } from "@/components/WebAnalyticsTracker";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const RAW_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.vorwik.com").replace(/\/+$/, "");
 const SITE_URL = RAW_SITE_URL === "https://vorwik.com" ? "https://www.vorwik.com" : RAW_SITE_URL;
@@ -134,6 +136,8 @@ export default function RootLayout({
           <WebAnalyticsTracker />
           <AppShell>{children}</AppShell>
         </BackendProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
