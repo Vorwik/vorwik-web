@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { type HousekeepingTask } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
+import { LinenLaundryPanel } from "@/components/LinenLaundryPanel";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
 
@@ -388,6 +389,7 @@ export default function HousekeepingPage() {
           </div>
         </form>
       </Modal>
+      <LinenLaundryPanel />
     </>
   );
 }

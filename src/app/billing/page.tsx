@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
 import { Modal } from "@/components/Modal";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
@@ -855,6 +856,7 @@ export default function BillingPage() {
           </div>
         </form>
       </Modal>
+      <FolioCorrectionsPanel onChanged={reload} />
     </div>
   );
 }

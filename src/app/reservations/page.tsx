@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
 import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
@@ -634,6 +635,7 @@ export default function ReservationsPage() {
           </div>
         </Modal>
       )}
+      <GroupDayUsePanel onChanged={reload} />
     </>
   );
 }
