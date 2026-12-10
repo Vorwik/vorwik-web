@@ -6,6 +6,7 @@ import { type Guest } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
+import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { apiFetch } from "@/lib/api";
 
 export default function GuestsPage() {
@@ -26,6 +27,10 @@ export default function GuestsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newCity, setNewCity] = useState("");
+  const [newIdType, setNewIdType] = useState("");
+  const [newIdNumber, setNewIdNumber] = useState("");
+  const [newNationality, setNewNationality] = useState("");
+  const [newAddress, setNewAddress] = useState("");
   const [newTier, setNewTier] = useState<"VIP" | "Corporate" | "First-Time">("First-Time");
 
   const filtered = useMemo(() => {
@@ -60,6 +65,10 @@ export default function GuestsPage() {
           phone: newPhone.trim() || "+41 79 000 00 00",
           city: newCity,
           tier: newTier,
+          idType: newIdType,
+          idNumber: newIdNumber,
+          nationality: newNationality,
+          address: newAddress,
         }),
       });
       await reload();
@@ -330,6 +339,18 @@ export default function GuestsPage() {
         subtitle="Create tenant-scoped guest profile via guest-service"
       >
         <form onSubmit={handleAddGuest} className="flex flex-col gap-gutter-md">
+          <PassportOcrButton
+            onExtracted={(res) => {
+              if (res.fullName) setNewName(res.fullName);
+              if (res.idType) setNewIdType(res.idType);
+              if (res.idNumber) setNewIdNumber(res.idNumber);
+              if (res.nationality) {
+                setNewNationality(res.nationality);
+                if (!newCity) setNewCity(res.nationality);
+              }
+              if (res.address) setNewAddress(res.address);
+            }}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">

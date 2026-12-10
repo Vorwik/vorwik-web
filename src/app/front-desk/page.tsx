@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { ConciergePanel } from "@/components/ConciergePanel";
+import { FrontDeskDeskTools } from "@/components/FrontDeskDeskTools";
 import { Modal } from "@/components/Modal";
+import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 import {
   buildCheckoutReviewMessage,
@@ -569,6 +571,9 @@ export default function FrontDeskPage() {
       {/* Sprint D: Live In-Room QR Concierge & Upsell Queue */}
       <ConciergePanel />
 
+      {/* Phase 11B: Shift Logbook, Guest Traces, Lost & Found, Loan Items */}
+      <FrontDeskDeskTools />
+
       {/* Commercial Legal Check-In Modal */}
       {checkInTarget && (
         <Modal
@@ -629,6 +634,17 @@ export default function FrontDeskPage() {
                 )}
               </div>
             )}
+
+            <PassportOcrButton
+              onExtracted={(res) => {
+                if (res.idType === "National ID") setIdType("national_id");
+                else if (res.idType === "Driving License") setIdType("drivers_license");
+                else setIdType("passport");
+                if (res.idNumber) setIdNumber(res.idNumber);
+                if (res.nationality) setNationality(res.nationality);
+                if (res.address) setAddress(res.address);
+              }}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
