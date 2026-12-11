@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { ChannelManagerPanel } from "@/components/ChannelManagerPanel";
 import { HotelWebsiteBuilder } from "@/components/HotelWebsiteBuilder";
+import { MigrationAutomationPanel } from "@/components/MigrationAutomationPanel";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -558,6 +559,9 @@ export default function SettingsPage() {
 
       {/* Phase 5: Free Two-Way OTA iCal Channel Manager */}
       <ChannelManagerPanel />
+
+      {/* Phase 12D: CSV Migration Importer, Automations & Governed MCP Server */}
+      <MigrationAutomationPanel />
         </>
       )}
     </div>

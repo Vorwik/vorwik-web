@@ -40,6 +40,7 @@ interface BackendContextValue {
   activeProperty: LiveProperty | null;
   entitlements: OrgEntitlements | null;
   isSuperadmin: boolean;
+  impersonatingHotel: string | null;
   selectProperty: (prop: LiveProperty) => void;
   reloadProperties: () => Promise<LiveProperty[]>;
   reloadEntitlements: () => Promise<OrgEntitlements | null>;
@@ -48,6 +49,8 @@ interface BackendContextValue {
   login: (email: string, password: string) => Promise<AuthUser>;
   signupHotel: (input: SignupHotelInput) => Promise<AuthUser>;
   acceptInvite: (token: string, password: string, fullName?: string) => Promise<AuthUser>;
+  impersonateTenant: (orgId: string) => Promise<void>;
+  exitImpersonation: () => void;
   logout: () => Promise<void>;
 }
 
@@ -59,6 +62,7 @@ const BackendContext = createContext<BackendContextValue>({
   activeProperty: null,
   entitlements: null,
   isSuperadmin: false,
+  impersonatingHotel: null,
   selectProperty: () => {},
   reloadProperties: async () => [],
   reloadEntitlements: async () => null,
@@ -73,6 +77,8 @@ const BackendContext = createContext<BackendContextValue>({
   acceptInvite: async () => {
     throw new Error("BackendProvider missing");
   },
+  impersonateTenant: async () => {},
+  exitImpersonation: () => {},
   logout: async () => {},
 });
 
@@ -86,6 +92,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   const [properties, setProperties] = useState<LiveProperty[]>([]);
   const [activeProperty, setActiveProperty] = useState<LiveProperty | null>(null);
   const [entitlements, setEntitlements] = useState<OrgEntitlements | null>(null);
+  const [impersonatingHotel, setImpersonatingHotel] = useState<string | null>(null);
 
   const reloadEntitlements = useCallback(async (): Promise<OrgEntitlements | null> => {
     try {
@@ -223,7 +230,38 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     setProperties([]);
     setActiveProperty(null);
     setEntitlements(null);
+    setImpersonatingHotel(null);
     setStatus("unauthenticated");
+  }, []);
+
+  const impersonateTenant = useCallback(
+    async (orgId: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        organizationId: string;
+        hotelName: string;
+        user: AuthUser;
+        entitlements: OrgEntitlements;
+      }>(`/superadmin/impersonate/${encodeURIComponent(orgId)}`, { method: "POST" });
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("vorwik_active_property");
+      }
+      setAuthSession(data.access_token, data.organizationId);
+      setUser(data.user);
+      setEntitlements(data.entitlements);
+      setImpersonatingHotel(data.hotelName);
+      setStatus("live");
+      await reloadProperties();
+    },
+    [reloadProperties]
+  );
+
+  const exitImpersonation = useCallback(() => {
+    setImpersonatingHotel(null);
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem("vorwik_active_property");
+      window.location.href = "/superadmin";
+    }
   }, []);
 
   const isSuperadmin = user?.role === "Superadmin";
@@ -258,6 +296,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       activeProperty,
       entitlements,
       isSuperadmin,
+      impersonatingHotel,
       selectProperty,
       reloadProperties,
       reloadEntitlements,
@@ -266,6 +305,8 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       login,
       signupHotel,
       acceptInvite,
+      impersonateTenant,
+      exitImpersonation,
       logout,
     }),
     [
@@ -275,6 +316,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       activeProperty,
       entitlements,
       isSuperadmin,
+      impersonatingHotel,
       selectProperty,
       reloadProperties,
       reloadEntitlements,
@@ -283,6 +325,8 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       login,
       signupHotel,
       acceptInvite,
+      impersonateTenant,
+      exitImpersonation,
       logout,
     ]
   );

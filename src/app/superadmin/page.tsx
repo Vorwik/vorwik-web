@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
 
@@ -90,7 +91,8 @@ interface SalesInquiry {
 type AdminTab = "analytics" | "tenants" | "packages" | "inquiries";
 
 export default function SuperadminPage() {
-  const { user, status: authStatus } = useBackend();
+  const router = useRouter();
+  const { user, status: authStatus, impersonateTenant } = useBackend();
   const isSuperadmin = user?.role === "Superadmin";
 
   const [tab, setTab] = useState<AdminTab>("analytics");
@@ -629,13 +631,29 @@ export default function SuperadminPage() {
                     </td>
                     <td className="px-4 py-3 font-mono">${t.monthlyPriceUsd.toFixed(2)}</td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openTenantEditor(t)}
-                        className="rounded border border-light-primary text-light-primary px-3 py-1 text-xs font-label hover:bg-light-primary-container/40"
-                      >
-                        Manage Plan
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await impersonateTenant(t.organizationId);
+                              router.push("/overview");
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Could not view tenant");
+                            }
+                          }}
+                          className="rounded border border-amber-400 bg-amber-50 text-amber-900 px-2.5 py-1 text-xs font-label hover:bg-amber-100"
+                        >
+                          View As Tenant
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openTenantEditor(t)}
+                          className="rounded border border-light-primary text-light-primary px-3 py-1 text-xs font-label hover:bg-light-primary-container/40"
+                        >
+                          Manage Plan
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

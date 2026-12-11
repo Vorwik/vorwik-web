@@ -10,6 +10,7 @@ import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
+import { UnifiedInboxPanel } from "@/components/UnifiedInboxPanel";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 import {
   buildCheckoutReviewMessage,
@@ -639,6 +640,9 @@ export default function FrontDeskPage() {
 
       {/* Phase 11B: Shift Logbook, Guest Traces, Lost & Found, Loan Items */}
       <FrontDeskDeskTools />
+
+      {/* Phase 12D: Unified Guest Communications Inbox */}
+      <UnifiedInboxPanel />
 
       {/* Commercial Legal Check-In Modal */}
       {checkInTarget && (

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { EmptyRoomRescuePanel, OwnerWatchdogPanel } from "@/components/OwnerWowPanels";
+import { OccupancyForecastPanel } from "@/components/OccupancyForecastPanel";
 import { apiFetch } from "@/lib/api";
 import { buildOwnerDailyBriefMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
@@ -724,6 +725,9 @@ export default function OverviewPage() {
           </Link>
         </section>
       </div>
+
+      {/* Phase 12D: 14-Day AI Occupancy Forecast & Smart Pricing Radar */}
+      <OccupancyForecastPanel />
 
       {/* Live Recent Reservation Activity */}
       <section className="flex flex-col gap-gutter-sm">

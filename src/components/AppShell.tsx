@@ -224,6 +224,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeProperty,
     entitlements,
     isSuperadmin,
+    impersonatingHotel,
+    exitImpersonation,
     selectProperty,
     reloadProperties,
     hasPermission,
@@ -683,6 +685,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             sidebarCollapsed ? "lg:pl-16" : "lg:pl-64"
           }`}
         >
+          {/* Superadmin Impersonation Banner */}
+          {impersonatingHotel && (
+            <div className="bg-amber-100 border-b border-amber-300 px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm text-amber-950">
+              <span>
+                <strong>Superadmin Support Mode:</strong> Viewing as <strong>{impersonatingHotel}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={exitImpersonation}
+                className="rounded bg-amber-900 text-white px-3 py-1 font-label text-label-sm hover:opacity-90"
+              >
+                Exit View &amp; Return to Superadmin
+              </button>
+            </div>
+          )}
+
           {/* Optional Sandbox or Onboarding Banner */}
           {user.is_demo_sandbox && (
             <div className="bg-light-secondary-container/70 border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm">
