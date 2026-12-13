@@ -5,6 +5,11 @@ import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
 import { ContactSalesModal } from "@/components/ContactSalesModal";
 import { VorwikLogo } from "@/components/VorwikLogo";
+import {
+  buildSalesWhatsappUrl,
+  fetchSalesConfig,
+  type SalesWhatsappConfig,
+} from "@/lib/salesWhatsapp";
 
 interface PublicPkg {
   code: string;
@@ -23,8 +28,14 @@ export function LivePricingClient() {
   const [loading, setLoading] = useState(true);
   const [salesOpen, setSalesOpen] = useState(false);
   const [selectedPkg, setSelectedPkg] = useState("pro");
+  const [salesConfig, setSalesConfig] = useState<SalesWhatsappConfig>({
+    whatsappNumber: "+94770000000",
+    defaultPrompt:
+      "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms).",
+  });
 
   useEffect(() => {
+    void fetchSalesConfig().then(setSalesConfig);
     fetch(`${API_BASE_URL}/public/packages`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -143,26 +154,30 @@ export function LivePricingClient() {
                   </div>
 
                   <div className="space-y-2">
+                    <a
+                      href={buildSalesWhatsappUrl(salesConfig, {
+                        packageName: pkg.name,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`block w-full text-center rounded-lg py-2.5 text-sm font-semibold ${
+                        isPro
+                          ? "bg-[#066839] text-white hover:bg-[#0f5132]"
+                          : "border border-[#066839] text-[#066839] hover:bg-[#eef6f1]"
+                      }`}
+                    >
+                      Talk to sales on WhatsApp · {pkg.name}
+                    </a>
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedPkg(pkg.code);
                         setSalesOpen(true);
                       }}
-                      className={`w-full rounded-lg py-2.5 text-sm font-semibold ${
-                        isPro
-                          ? "bg-[#066839] text-white hover:bg-[#0f5132]"
-                          : "border border-[#066839] text-[#066839] hover:bg-[#eef6f1]"
-                      }`}
+                      className="w-full text-center text-xs font-medium text-[#18392b]/75 hover:text-[#066839] py-1"
                     >
-                      Talk to Sales · Request {pkg.name}
+                      Or submit a callback request →
                     </button>
-                    <Link
-                      href="/signup"
-                      className="block text-center text-xs font-medium text-[#18392b]/70 hover:text-[#066839] py-1"
-                    >
-                      Or create your account →
-                    </Link>
                   </div>
                 </section>
               );

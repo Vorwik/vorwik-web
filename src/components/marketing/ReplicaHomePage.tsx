@@ -970,21 +970,28 @@ export function ReplicaHomePage() {
                     <small>Monthly &amp; annual options available</small>
                   </div>
 
-                  {plan.name === "Pro" ? (
-                    <a
-                      href={whatsappHref({ packageName: "Pro" })}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="button button-primary"
-                    >
-                      <MessageCircle size={15} />
-                      Talk to sales on WhatsApp
-                    </a>
-                  ) : (
-                    <Link href="/pricing" className="button button-outline">
-                      View live package rates <ArrowUpRight size={15} />
-                    </Link>
-                  )}
+                  <a
+                    href={whatsappHref({ packageName: plan.name })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`button ${plan.popular ? "button-primary" : "button-outline"}`}
+                  >
+                    <MessageCircle size={15} />
+                    Talk to sales on WhatsApp
+                  </a>
+                  <Link
+                    href="/pricing"
+                    style={{
+                      display: "block",
+                      textAlign: "center",
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: "var(--muted-foreground)",
+                      marginTop: 10,
+                    }}
+                  >
+                    View live package rates →
+                  </Link>
 
                   <div className="plan-includes">
                     {plan.popular ? "EVERYTHING INCLUDED IN PRO" : "WHAT’S INCLUDED"}
