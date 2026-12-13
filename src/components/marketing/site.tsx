@@ -1,13 +1,14 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Check, Download, Mail, Menu, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Download, Mail, Menu, MessageCircle, X } from "lucide-react";
 import { Brand, Dashboard } from "./dashboard";
 import { MarketingButton, MarketingDialog } from "./ui";
 import { demoRecipient } from "@/lib/marketing-data";
 import { useBackend } from "@/components/BackendProvider";
+import { buildSalesWhatsappUrl, fetchSalesConfig, type SalesWhatsappConfig } from "@/lib/salesWhatsapp";
 import "@/styles/marketing.css";
 
 const DemoContext = createContext<(plan?: string) => void>(() => {});
@@ -39,6 +40,17 @@ export function Site({ children }: { children: ReactNode }) {
   const [loginPassword, setLoginPassword] = useState("Vorvik2026!");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [salesCfg, setSalesCfg] = useState<SalesWhatsappConfig>({
+    whatsappNumber: "+94770000000",
+    defaultPrompt:
+      "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms).",
+  });
+
+  useEffect(() => {
+    fetchSalesConfig().then(setSalesCfg);
+  }, []);
+
+  const salesWaHref = buildSalesWhatsappUrl(salesCfg, { packageName: plan });
 
   function openDemo(selected?: string) {
     setPlan(selected ?? "Pilot demo");
@@ -255,6 +267,10 @@ export function Site({ children }: { children: ReactNode }) {
                   <MarketingButton variant="ghost" onClick={() => openDemo("Pilot program")}>
                     Pilot program
                   </MarketingButton>
+                  <a href={salesWaHref} target="_blank" rel="noopener noreferrer">
+                    Talk to Sales (WhatsApp)
+                    <ArrowUpRight className="ml-1 inline h-2.5 w-2.5" />
+                  </a>
                   <a href={`mailto:${recipient}`}>
                     Contact us
                     <ArrowUpRight className="ml-1 inline h-2.5 w-2.5" />
@@ -282,6 +298,16 @@ export function Site({ children }: { children: ReactNode }) {
               <p className="mt-1 text-xs text-[#5A605C]">
                 A personal walkthrough, built around your property and your team.
               </p>
+              <a
+                href={salesWaHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#066839] text-white px-4 py-2.5 text-xs font-semibold hover:bg-[#0f5132] transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Chat Directly with Sales on WhatsApp ({salesCfg.whatsappNumber})
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
               <form className="demo-form mt-4" onSubmit={submitDemo}>
                 <label>
                   Your name
@@ -344,7 +370,16 @@ export function Site({ children }: { children: ReactNode }) {
               </p>
               <div className="mt-4 grid gap-3">
                 <a
+                  href={buildSalesWhatsappUrl(salesCfg, { packageName: plan, notes: draft })}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="mk-btn mk-btn-marketing"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Send via WhatsApp ({salesCfg.whatsappNumber})
+                </a>
+                <a
+                  className="mk-btn mk-btn-quiet"
                   href={`mailto:${recipient}?subject=${encodeURIComponent(
                     `VORWIK ${plan} request`
                   )}&body=${encodeURIComponent(draft)}`}

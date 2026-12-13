@@ -13,10 +13,7 @@ import {
 
 export type BackendStatus = "connecting" | "live" | "unauthenticated";
 
-export interface SignupHotelInput {
-  full_name: string;
-  email: string;
-  password: string;
+export interface SetupHotelInput {
   hotel_name: string;
   legal_name?: string;
   city: string;
@@ -32,11 +29,18 @@ export interface SignupHotelInput {
   timezone?: string;
 }
 
+export type SignupHotelInput = SetupHotelInput & {
+  full_name: string;
+  email: string;
+  password: string;
+};
+
 interface BackendContextValue {
   status: BackendStatus;
   apiBaseUrl: string;
   user: AuthUser | null;
   properties: LiveProperty[];
+  propertiesReady: boolean;
   activeProperty: LiveProperty | null;
   entitlements: OrgEntitlements | null;
   isSuperadmin: boolean;
@@ -47,6 +51,14 @@ interface BackendContextValue {
   hasPermission: (permission: string) => boolean;
   hasFeature: (featureKey: string) => boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  signupPerson: (fullName: string, email: string, password: string) => Promise<{ email: string; message: string }>;
+  verifyEmailPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
+  resendVerificationPin: (email: string) => Promise<void>;
+  setupHotel: (input: SetupHotelInput) => Promise<LiveProperty>;
+  requestSigninPin: (email: string) => Promise<void>;
+  verifySigninPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  confirmPasswordReset: (email: string, pin: string, newPassword: string) => Promise<void>;
   signupHotel: (input: SignupHotelInput) => Promise<AuthUser>;
   acceptInvite: (token: string, password: string, fullName?: string) => Promise<AuthUser>;
   impersonateTenant: (orgId: string) => Promise<void>;
@@ -59,6 +71,7 @@ const BackendContext = createContext<BackendContextValue>({
   apiBaseUrl: API_BASE_URL,
   user: null,
   properties: [],
+  propertiesReady: false,
   activeProperty: null,
   entitlements: null,
   isSuperadmin: false,
@@ -71,6 +84,22 @@ const BackendContext = createContext<BackendContextValue>({
   login: async () => {
     throw new Error("BackendProvider missing");
   },
+  signupPerson: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  verifyEmailPin: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  resendVerificationPin: async () => {},
+  setupHotel: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  requestSigninPin: async () => {},
+  verifySigninPin: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  requestPasswordReset: async () => {},
+  confirmPasswordReset: async () => {},
   signupHotel: async () => {
     throw new Error("BackendProvider missing");
   },
@@ -90,6 +119,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<BackendStatus>("connecting");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [properties, setProperties] = useState<LiveProperty[]>([]);
+  const [propertiesReady, setPropertiesReady] = useState(false);
   const [activeProperty, setActiveProperty] = useState<LiveProperty | null>(null);
   const [entitlements, setEntitlements] = useState<OrgEntitlements | null>(null);
   const [impersonatingHotel, setImpersonatingHotel] = useState<string | null>(null);
@@ -133,8 +163,10 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
         setActivePropertyHeader(match?.uuid ?? null);
         return match;
       });
+      setPropertiesReady(true);
       return list;
     } catch {
+      setPropertiesReady(true);
       return [];
     }
   }, []);
@@ -180,6 +212,96 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     },
     [reloadProperties, reloadEntitlements]
   );
+
+  const signupPerson = useCallback(async (full_name: string, email: string, password: string) => {
+    return apiFetch<{ email: string; message: string }>("/auth/signup-person", {
+      method: "POST",
+      body: JSON.stringify({ full_name, email, password }),
+    });
+  }, []);
+
+  const resendVerificationPin = useCallback(async (email: string) => {
+    await apiFetch("/auth/resend-verification-pin", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }, []);
+
+  const verifyEmailPin = useCallback(
+    async (email: string, pin: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        needsHotelSetup: boolean;
+        user: AuthUser;
+        entitlements?: OrgEntitlements;
+      }>("/auth/verify-email-pin", {
+        method: "POST",
+        body: JSON.stringify({ email, pin }),
+      });
+      setAuthSession(data.access_token, data.user.organization_id);
+      setUser(data.user);
+      if (data.entitlements) setEntitlements(data.entitlements);
+      setStatus("live");
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return { user: data.user, needsHotelSetup: Boolean(data.needsHotelSetup) };
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const setupHotel = useCallback(
+    async (input: SetupHotelInput) => {
+      const data = await apiFetch<{ property: LiveProperty; entitlements?: OrgEntitlements }>("/auth/setup-hotel", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      if (data.entitlements) setEntitlements(data.entitlements);
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return data.property;
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const requestSigninPin = useCallback(async (email: string) => {
+    await apiFetch("/auth/signin-pin/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }, []);
+
+  const verifySigninPin = useCallback(
+    async (email: string, pin: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        needsHotelSetup: boolean;
+        user: AuthUser;
+        entitlements?: OrgEntitlements;
+      }>("/auth/signin-pin/verify", {
+        method: "POST",
+        body: JSON.stringify({ email, pin }),
+      });
+      setAuthSession(data.access_token, data.user.organization_id);
+      setUser(data.user);
+      if (data.entitlements) setEntitlements(data.entitlements);
+      setStatus("live");
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return { user: data.user, needsHotelSetup: Boolean(data.needsHotelSetup) };
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const requestPasswordReset = useCallback(async (email: string) => {
+    await apiFetch("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }, []);
+
+  const confirmPasswordReset = useCallback(async (email: string, pin: string, new_password: string) => {
+    await apiFetch("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ email, pin, new_password }),
+    });
+  }, []);
 
   const signupHotel = useCallback(
     async (input: SignupHotelInput) => {
@@ -293,6 +415,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       apiBaseUrl: API_BASE_URL,
       user,
       properties,
+      propertiesReady,
       activeProperty,
       entitlements,
       isSuperadmin,
@@ -303,6 +426,14 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      signupPerson,
+      verifyEmailPin,
+      resendVerificationPin,
+      setupHotel,
+      requestSigninPin,
+      verifySigninPin,
+      requestPasswordReset,
+      confirmPasswordReset,
       signupHotel,
       acceptInvite,
       impersonateTenant,
@@ -313,6 +444,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       status,
       user,
       properties,
+      propertiesReady,
       activeProperty,
       entitlements,
       isSuperadmin,
@@ -323,6 +455,14 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      signupPerson,
+      verifyEmailPin,
+      resendVerificationPin,
+      setupHotel,
+      requestSigninPin,
+      verifySigninPin,
+      requestPasswordReset,
+      confirmPasswordReset,
       signupHotel,
       acceptInvite,
       impersonateTenant,

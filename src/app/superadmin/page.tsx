@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
+import { buildSalesWhatsappUrl, fetchSalesConfig, invalidateSalesConfigCache } from "@/lib/salesWhatsapp";
 
 interface OverviewData {
   platform: {
@@ -116,22 +117,29 @@ export default function SuperadminPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [salesWaNumber, setSalesWaNumber] = useState("+94770000000");
+  const [salesWaPrompt, setSalesWaPrompt] = useState(
+    "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms)."
+  );
 
   const loadAll = useCallback(async () => {
     if (authStatus !== "live" || !isSuperadmin) return;
     setError(null);
     try {
-      const [ov, pkgRes, tList, inqList] = await Promise.all([
+      const [ov, pkgRes, tList, inqList, scfg] = await Promise.all([
         apiFetch<OverviewData>(`/superadmin/overview?days=${days}`),
         apiFetch<{ featureCatalog: Record<string, string>; packages: BillingPackage[] }>("/superadmin/packages"),
         apiFetch<TenantOrg[]>("/superadmin/tenants"),
         apiFetch<SalesInquiry[]>("/superadmin/inquiries"),
+        fetchSalesConfig(true),
       ]);
       setOverview(ov);
       setFeatureCatalog(pkgRes.featureCatalog || {});
       setPackages(pkgRes.packages || []);
       setTenants(tList);
       setInquiries(inqList);
+      setSalesWaNumber(scfg.whatsappNumber);
+      setSalesWaPrompt(scfg.defaultPrompt);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load Superadmin data");
     }
@@ -232,6 +240,28 @@ export default function SuperadminPage() {
       setNotice(`Marked inquiry from ${inq.fullName} as ${nextStatus}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update inquiry");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSalesConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/superadmin/sales-config", {
+        method: "PUT",
+        body: JSON.stringify({
+          whatsappNumber: salesWaNumber.trim(),
+          defaultPrompt: salesWaPrompt.trim(),
+        }),
+      });
+      invalidateSalesConfigCache();
+      setNotice(`Updated live Talk-to-Sales WhatsApp number (${salesWaNumber.trim()}) & visitor prompt!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save WhatsApp sales config");
     } finally {
       setBusy(false);
     }
@@ -807,9 +837,63 @@ export default function SuperadminPage() {
         </div>
       )}
 
-      {/* TAB 4: SALES INQUIRIES INBOX */}
+      {/* TAB 4: SALES INQUIRIES & WHATSAPP ROUTING */}
       {tab === "inquiries" && (
-        <div className="space-y-3">
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSaveSalesConfig}
+            className="rounded-lg border border-light-primary/30 bg-light-surface-container-lowest p-5 space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-headline text-title-md text-light-on-surface">
+                  Direct Talk-to-Sales WhatsApp Routing
+                </h2>
+                <p className="text-body-sm text-light-on-surface-variant">
+                  Every &ldquo;Talk to Sales&rdquo; &amp; &ldquo;Book a Demo&rdquo; WhatsApp button across vorwik.com opens this number with your ready-to-send prompt.
+                </p>
+              </div>
+              <a
+                href={buildSalesWhatsappUrl({ whatsappNumber: salesWaNumber, defaultPrompt: salesWaPrompt })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-light-primary text-light-primary px-3 py-1.5 text-xs font-label hover:bg-light-primary-container/20 shrink-0"
+              >
+                Test WhatsApp Link →
+              </a>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Sales WhatsApp Number (with country code)</span>
+                <input
+                  required
+                  placeholder="+94771234567"
+                  value={salesWaNumber}
+                  onChange={(e) => setSalesWaNumber(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
+                />
+              </label>
+              <label className="md:col-span-2 flex flex-col gap-1">
+                <span className="font-label text-label-sm">
+                  Pre-Filled Visitor Prompt (supports <code>{"{package}"}</code>, <code>{"{hotel}"}</code>, <code>{"{rooms}"}</code>)
+                </span>
+                <input
+                  required
+                  value={salesWaPrompt}
+                  onChange={(e) => setSalesWaPrompt(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95 disabled:opacity-50"
+            >
+              Save Sales WhatsApp Settings Live
+            </button>
+          </form>
+
           {inquiries.length === 0 ? (
             <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-8 text-center text-body-sm text-light-on-surface-variant">
               No sales inquiries yet. Leads submitted on /pricing or in-app Upgrade modals appear here immediately.

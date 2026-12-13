@@ -221,6 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     status: syncStatus,
     user,
     properties,
+    propertiesReady,
     activeProperty,
     entitlements,
     isSuperadmin,
@@ -291,8 +292,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (isStandalone) return;
     if (syncStatus === "unauthenticated") {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
     }
-  }, [isStandalone, syncStatus, pathname, router]);
+    if (syncStatus === "live" && propertiesReady && user && !isSuperadmin && properties.length === 0) {
+      router.replace("/onboarding");
+    }
+  }, [isStandalone, syncStatus, propertiesReady, user, isSuperadmin, properties.length, pathname, router]);
 
   useEffect(() => {
     setMobileMenuOpen(false);

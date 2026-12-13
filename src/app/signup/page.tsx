@@ -6,57 +6,63 @@ import { useRouter } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { VorwikLogo } from "@/components/VorwikLogo";
 
-const CURRENCIES = [
-  { code: "USD", label: "USD ($) — US Dollar" },
-  { code: "EUR", label: "EUR (€) — Euro" },
-  { code: "GBP", label: "GBP (£) — British Pound" },
-  { code: "LKR", label: "LKR (Rs) — Sri Lankan Rupee" },
-  { code: "INR", label: "INR (₹) — Indian Rupee" },
-  { code: "CHF", label: "CHF (Fr) — Swiss Franc" },
-  { code: "AED", label: "AED (د.إ) — UAE Dirham" },
-  { code: "AUD", label: "AUD (A$) — Australian Dollar" },
-  { code: "CAD", label: "CAD (C$) — Canadian Dollar" },
-  { code: "SGD", label: "SGD (S$) — Singapore Dollar" },
-];
-
-export default function SignupHotelPage() {
+export default function SignupPersonPage() {
   const router = useRouter();
-  const { signupHotel } = useBackend();
+  const { signupPerson, verifyEmailPin, resendVerificationPin } = useBackend();
 
+  const [step, setStep] = useState<"account" | "verify">("account");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [hotelName, setHotelName] = useState("");
-  const [city, setCity] = useState("");
-  const [country, setCountry] = useState("");
-  const [currencyCode, setCurrencyCode] = useState("USD");
-  const [taxMode, setTaxMode] = useState<"exclusive" | "inclusive">("exclusive");
-  const [taxRatePct, setTaxRatePct] = useState("10.00");
-  const [serviceChargePct, setServiceChargePct] = useState("0.00");
+  const [pin, setPin] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const res = await signupPerson(fullName.trim(), cleanEmail, password);
+      setEmail(cleanEmail);
+      setNotice(res.message || `We sent a 6-digit verification PIN to ${cleanEmail}.`);
+      setStep("verify");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create personal account");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      await signupHotel({
-        full_name: fullName.trim(),
-        email: email.trim(),
-        password,
-        hotel_name: hotelName.trim(),
-        city: city.trim(),
-        country: country.trim(),
-        currency_code: currencyCode,
-        tax_mode: taxMode,
-        tax_rate_pct: Number(taxRatePct) || 0,
-        service_charge_pct: Number(serviceChargePct) || 0,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-      });
-      router.push("/onboarding");
+      const res = await verifyEmailPin(email.trim(), pin.trim());
+      if (res.needsHotelSetup) {
+        router.push("/onboarding");
+      } else {
+        router.push("/overview");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create hotel account");
+      setError(err instanceof Error ? err.message : "Invalid or expired 6-digit PIN");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await resendVerificationPin(email.trim());
+      setNotice(`Sent a fresh 6-digit verification PIN to ${email.trim()}. Check your inbox & spam folder.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resend PIN");
     } finally {
       setLoading(false);
     }
@@ -72,200 +78,179 @@ export default function SignupHotelPage() {
             PMS
           </span>
         </Link>
-        <Link
-          href="/login"
-          className="font-label text-label-md text-light-primary hover:underline"
-        >
+        <Link href="/login" className="font-label text-label-md text-light-primary hover:underline">
           Already have an account? Sign in
         </Link>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-2xl rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-7 sm:p-9 shadow-sm space-y-6">
-          <div>
-            <p className="font-mono text-mono-sm uppercase tracking-wider text-light-primary mb-1">
-              Real Property Setup · Zero Demo Data
-            </p>
-            <h1 className="font-headline text-headline-sm text-light-on-surface">
-              Launch your hotel on VORWIK PMS
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant mt-1">
-              Creates an isolated production tenant for your hotel with your currency, tax model, and owner account.
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-light-primary/30 bg-light-primary-container/30 px-4 py-3.5 flex items-start gap-3">
-            <span className="material-symbols-outlined text-[20px] text-light-primary shrink-0 mt-0.5" aria-hidden="true">
-              workspace_premium
-            </span>
-            <div className="space-y-0.5">
-              <p className="font-label text-label-md text-light-on-surface">
-                Includes a 14-Day Free Pro Trial — No Credit Card Required
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Every new hotel starts with full Pro access for 14 days (Direct Booking Engine, Boutique Website Builder, OTA iCal Sync, Night Audit, Payroll &amp; P&amp;L, QR Concierge &amp; Watchdog). Your Pro trial automatically ends in 14 days and reverts to Starter limits unless you activate a plan — your hotel data is never deleted.
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Owner / GM Full Name</span>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  placeholder="e.g. Kasun Perera"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Work Email</span>
-                <input
-                  type="email"
-                  required
-                  placeholder="owner@grandpalmhotel.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Password (min 8 chars)</span>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  placeholder="Strong password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Hotel / Property Name</span>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  placeholder="e.g. Grand Palm Resort"
-                  value={hotelName}
-                  onChange={(e) => setHotelName(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">City</span>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Colombo"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Country</span>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Sri Lanka"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-            </div>
-
-            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-4 space-y-4">
-              <p className="font-label text-label-md text-light-on-surface">
-                Currency & Tax Configuration
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Base Currency</span>
-                  <select
-                    value={currencyCode}
-                    onChange={(e) => setCurrencyCode(e.target.value)}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-md text-light-on-surface"
-                  >
-                    {CURRENCIES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Tax Pricing Model</span>
-                  <select
-                    value={taxMode}
-                    onChange={(e) => setTaxMode(e.target.value as "exclusive" | "inclusive")}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-md text-light-on-surface"
-                  >
-                    <option value="exclusive">Tax Exclusive (added on top of room rate)</option>
-                    <option value="inclusive">Tax Inclusive (VAT/GST included in rate)</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-body text-body-sm text-light-on-surface-variant">VAT / GST Rate (%)</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="50"
-                    value={taxRatePct}
-                    onChange={(e) => setTaxRatePct(e.target.value)}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-mono text-mono-md text-light-on-surface"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Service Charge (%)</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="30"
-                    value={serviceChargePct}
-                    onChange={(e) => setServiceChargePct(e.target.value)}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-mono text-mono-md text-light-on-surface"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {error && (
-              <div className="rounded-md border border-light-error/30 bg-light-error-container/60 px-3 py-2.5 font-body text-body-sm text-light-on-error-container">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded bg-light-primary text-light-on-primary py-3 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
+        <div className="w-full max-w-lg rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-7 sm:p-9 shadow-sm space-y-6">
+          {/* Clear 3-Step Flow Indicator */}
+          <div className="flex items-center gap-2 text-xs font-mono">
+            <span
+              className={`rounded-full px-2.5 py-1 ${
+                step === "account"
+                  ? "bg-light-primary text-light-on-primary"
+                  : "bg-success-container text-on-success-container"
+              }`}
             >
-              {loading ? "Creating Isolated Hotel Workspace..." : "Start 14-Day Free Pro Trial & Room Setup →"}
-            </button>
-          </form>
+              1. Personal Account
+            </span>
+            <span className="text-light-on-surface-variant">→</span>
+            <span
+              className={`rounded-full px-2.5 py-1 ${
+                step === "verify"
+                  ? "bg-light-primary text-light-on-primary"
+                  : "bg-light-surface-container text-light-on-surface-variant"
+              }`}
+            >
+              2. Email PIN
+            </span>
+            <span className="text-light-on-surface-variant">→</span>
+            <span className="rounded-full bg-light-surface-container px-2.5 py-1 text-light-on-surface-variant">
+              3. Hotel Setup
+            </span>
+          </div>
+
+          {step === "account" ? (
+            <>
+              <div>
+                <h1 className="font-headline text-headline-sm text-light-on-surface">
+                  Create your VORWIK account
+                </h1>
+                <p className="font-body text-body-md text-light-on-surface-variant mt-1">
+                  First verify your personal account with a 6-digit email PIN — then set up your hotel workspace and start your 14-day free Pro trial.
+                </p>
+              </div>
+
+              <form onSubmit={handleCreateAccount} className="space-y-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-light-on-surface">Full Name</span>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="e.g. Kasun Perera"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-light-on-surface">Work Email</span>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@yourhotel.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-light-on-surface">
+                    Password (min 8 characters)
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder="Create a strong password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
+                  />
+                </label>
+
+                {error && (
+                  <div className="rounded-md border border-light-error/30 bg-light-error-container/60 px-3 py-2.5 font-body text-body-sm text-light-on-error-container">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded bg-light-primary text-light-on-primary py-3 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
+                >
+                  {loading ? "Sending 6-Digit Email PIN..." : "Create Account & Send Verification PIN →"}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div>
+                <h1 className="font-headline text-headline-sm text-light-on-surface">
+                  Verify your email address
+                </h1>
+                <p className="font-body text-body-md text-light-on-surface-variant mt-1">
+                  Enter the 6-digit security PIN sent to <strong>{email}</strong> to unlock hotel setup.
+                </p>
+              </div>
+
+              {notice && (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-body-sm text-emerald-900">
+                  {notice}
+                </div>
+              )}
+              {error && (
+                <div className="rounded-md border border-light-error/30 bg-light-error-container/60 px-3 py-2.5 text-body-sm text-light-on-error-container">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleVerifyPin} className="space-y-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-light-on-surface">6-Digit Verification PIN</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    placeholder="000000"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-4 py-3 text-center font-mono text-2xl tracking-[0.4em] text-light-on-surface focus:outline-none focus:border-light-primary"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={loading || pin.length !== 6}
+                  className="w-full rounded bg-light-primary text-light-on-primary py-3 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
+                >
+                  {loading ? "Verifying PIN..." : "Verify Email & Set Up Hotel →"}
+                </button>
+              </form>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleResend}
+                  className="font-label text-light-primary hover:underline disabled:opacity-50"
+                >
+                  Resend 6-digit PIN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("account");
+                    setError(null);
+                  }}
+                  className="text-light-on-surface-variant hover:underline"
+                >
+                  Use a different email
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </main>
     </div>

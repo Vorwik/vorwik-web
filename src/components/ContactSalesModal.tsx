@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal } from "@/components/Modal";
 import { API_BASE_URL } from "@/lib/api";
+import { buildSalesWhatsappUrl, fetchSalesConfig, type SalesWhatsappConfig } from "@/lib/salesWhatsapp";
 
 interface ContactSalesModalProps {
   open: boolean;
@@ -40,6 +41,24 @@ export function ContactSalesModal({
   const [busy, setBusy] = useState(false);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [salesCfg, setSalesCfg] = useState<SalesWhatsappConfig>({
+    whatsappNumber: "+94770000000",
+    defaultPrompt:
+      "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms).",
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    fetchSalesConfig().then(setSalesCfg);
+  }, [open]);
+
+  const whatsappHref = buildSalesWhatsappUrl(salesCfg, {
+    packageName: requestedPackage.toUpperCase(),
+    hotelName: hotelName || defaultHotelName,
+    roomsCount,
+    visitorName: fullName,
+    notes: message,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +117,14 @@ export function ContactSalesModal({
             <strong>Request Received!</strong>
             <p className="mt-1">{doneMsg}</p>
           </div>
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full inline-flex items-center justify-center gap-2 rounded bg-[#066839] text-white px-4 py-2.5 font-label text-label-md hover:opacity-95"
+          >
+            Chat Now on WhatsApp ({salesCfg.whatsappNumber}) →
+          </a>
           <div className="flex justify-end">
             <button
               type="button"
@@ -113,6 +140,18 @@ export function ContactSalesModal({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3">
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full rounded-lg border border-[#066839]/30 bg-[#e6f4ec] px-4 py-2.5 flex items-center justify-between gap-3 text-[#066839] hover:bg-[#d8ede1] transition-colors"
+          >
+            <div className="text-left">
+              <div className="font-label text-label-md">Prefer instant chat? Talk to Sales on WhatsApp</div>
+              <div className="text-[11px] opacity-80">Opens {salesCfg.whatsappNumber} with a ready-to-send prompt</div>
+            </div>
+            <span className="font-label text-label-sm shrink-0">Open WhatsApp →</span>
+          </a>
           {error && (
             <div className="rounded border border-light-error/40 bg-light-error-container/50 px-3 py-2 text-body-sm text-light-on-error-container">
               {error}

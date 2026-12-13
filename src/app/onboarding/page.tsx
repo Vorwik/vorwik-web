@@ -18,9 +18,31 @@ interface RoomTypeItem {
   roomCount: number;
 }
 
+const CURRENCIES = [
+  { code: "USD", label: "USD ($) — US Dollar" },
+  { code: "EUR", label: "EUR (€) — Euro" },
+  { code: "GBP", label: "GBP (£) — British Pound" },
+  { code: "LKR", label: "LKR (Rs) — Sri Lankan Rupee" },
+  { code: "INR", label: "INR (₹) — Indian Rupee" },
+  { code: "CHF", label: "CHF (Fr) — Swiss Franc" },
+  { code: "AED", label: "AED (د.إ) — UAE Dirham" },
+  { code: "AUD", label: "AUD (A$) — Australian Dollar" },
+  { code: "CAD", label: "CAD (C$) — Canadian Dollar" },
+  { code: "SGD", label: "SGD (S$) — Singapore Dollar" },
+];
+
 export default function OnboardingWizardPage() {
   const router = useRouter();
-  const { status, user, activeProperty, entitlements, reloadProperties } = useBackend();
+  const { status, user, activeProperty, entitlements, reloadProperties, setupHotel } = useBackend();
+
+  // Pre-hotel workspace creation state (Step 0 when user has verified personal account but 0 properties)
+  const [newHotelName, setNewHotelName] = useState("");
+  const [newCity, setNewCity] = useState("");
+  const [newCountry, setNewCountry] = useState("");
+  const [newCurrency, setNewCurrency] = useState("USD");
+  const [newTaxMode, setNewTaxMode] = useState<"exclusive" | "inclusive">("exclusive");
+  const [newTaxPct, setNewTaxPct] = useState("10.00");
+  const [newSvcPct, setNewSvcPct] = useState("0.00");
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [busy, setBusy] = useState(false);
@@ -80,10 +102,161 @@ export default function OnboardingWizardPage() {
       .catch(() => {});
   }, [activeProperty]);
 
-  if (status === "connecting" || !user || !activeProperty) {
+  if (status === "connecting" || !user) {
     return (
       <div className="min-h-screen bg-light-surface flex items-center justify-center font-body text-body-md text-light-on-surface-variant">
         Loading hotel onboarding workspace...
+      </div>
+    );
+  }
+
+  const handleCreateHotelWorkspace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await setupHotel({
+        hotel_name: newHotelName.trim(),
+        city: newCity.trim(),
+        country: newCountry.trim(),
+        currency_code: newCurrency,
+        tax_mode: newTaxMode,
+        tax_rate_pct: Number(newTaxPct) || 0,
+        service_charge_pct: Number(newSvcPct) || 0,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create hotel workspace");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!activeProperty) {
+    return (
+      <div className="min-h-screen bg-light-surface py-10 px-4 flex items-center justify-center">
+        <div className="w-full max-w-xl rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-7 sm:p-9 shadow-sm space-y-6">
+          <div className="flex items-start gap-3">
+            <VorwikLogo size={38} className="mt-0.5" />
+            <div>
+              <p className="font-mono text-mono-sm uppercase tracking-wider text-light-primary">
+                Step 3 · Hotel Workspace Setup
+              </p>
+              <h1 className="font-headline text-headline-sm text-light-on-surface mt-0.5">
+                Welcome, {user.full_name} — Set up your hotel
+              </h1>
+              <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                Your personal email is verified. Enter your hotel details below to activate your isolated tenant and 14-day Pro trial.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateHotelWorkspace} className="space-y-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-light-on-surface">Hotel / Property Name</span>
+              <input
+                required
+                minLength={2}
+                placeholder="e.g. Grand Palm Resort"
+                value={newHotelName}
+                onChange={(e) => setNewHotelName(e.target.value)}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 text-body-md"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-light-on-surface">City</span>
+                <input
+                  required
+                  minLength={2}
+                  placeholder="e.g. Colombo"
+                  value={newCity}
+                  onChange={(e) => setNewCity(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 text-body-md"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-light-on-surface">Country</span>
+                <input
+                  required
+                  placeholder="e.g. Sri Lanka"
+                  value={newCountry}
+                  onChange={(e) => setNewCountry(e.target.value)}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 text-body-md"
+                />
+              </label>
+            </div>
+
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-body text-body-sm text-light-on-surface-variant">Base Currency</span>
+                  <select
+                    value={newCurrency}
+                    onChange={(e) => setNewCurrency(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-sm"
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-body text-body-sm text-light-on-surface-variant">Tax Pricing Model</span>
+                  <select
+                    value={newTaxMode}
+                    onChange={(e) => setNewTaxMode(e.target.value as "exclusive" | "inclusive")}
+                    className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-sm"
+                  >
+                    <option value="exclusive">Tax Exclusive</option>
+                    <option value="inclusive">Tax Inclusive</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-body text-body-sm text-light-on-surface-variant">VAT / GST (%)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="50"
+                    value={newTaxPct}
+                    onChange={(e) => setNewTaxPct(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-body text-body-sm text-light-on-surface-variant">Service Charge (%)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="30"
+                    value={newSvcPct}
+                    onChange={(e) => setNewSvcPct(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-md border border-light-error/30 bg-light-error-container/60 px-3 py-2.5 text-body-sm text-light-on-error-container">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded bg-light-primary text-light-on-primary py-3 font-label text-label-md hover:opacity-95 disabled:opacity-60"
+            >
+              {busy ? "Creating Hotel Workspace..." : "Create Hotel & Continue to Room Setup →"}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
