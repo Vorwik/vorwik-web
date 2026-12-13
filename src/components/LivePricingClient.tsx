@@ -53,7 +53,7 @@ export function LivePricingClient() {
               href="/signup"
               className="rounded-lg bg-[#066839] text-white px-4 py-2 text-sm font-semibold hover:bg-[#0f5132]"
             >
-              Start 14-Day Free Trial
+              Get Started
             </Link>
           </div>
         </div>
@@ -62,13 +62,13 @@ export function LivePricingClient() {
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-14 space-y-12">
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <span className="inline-block rounded-full bg-[#e6f4ec] text-[#066839] px-3 py-1 text-xs font-semibold">
-            Zero Credit Card Required · Talk With Our Team Before Billing
+            Zero Commission · Talk With Our Team Before Billing
           </span>
           <h1 className="text-4xl font-bold tracking-tight">
             Transparent Packages Tailored to Your Hotel
           </h1>
           <p className="text-[#18392b]/75 text-base">
-            Every new hotel starts with a full <strong>14-day Pro Trial</strong>. When you&apos;re ready to go live, talk directly with our hospitality team and we&apos;ll configure your exact room count, local billing terms, and capabilities.
+            Talk directly with our hospitality team or create your account — we&apos;ll configure your exact room count, local billing terms, and capabilities before going live.
           </p>
         </div>
 
@@ -161,7 +161,7 @@ export function LivePricingClient() {
                       href="/signup"
                       className="block text-center text-xs font-medium text-[#18392b]/70 hover:text-[#066839] py-1"
                     >
-                      Or start a free 14-day Pro trial →
+                      Or create your account →
                     </Link>
                   </div>
                 </section>

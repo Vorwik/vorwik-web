@@ -119,7 +119,7 @@ export default function SignupPersonPage() {
                   Create your VORWIK account
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant mt-1">
-                  First verify your personal account with a 6-digit email PIN — then set up your hotel workspace and start your 14-day free Pro trial.
+                  First verify your personal account with a 6-digit email PIN — then set up your hotel workspace.
                 </p>
               </div>
 

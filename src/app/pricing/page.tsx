@@ -4,11 +4,11 @@ import { LivePricingClient } from "@/components/LivePricingClient";
 export const metadata: Metadata = {
   title: "Starter & Pro Packages",
   description:
-    "Compare VORWIK PMS Starter and all-inclusive Pro packages — every new hotel starts with a 14-day Pro trial with full access.",
+    "Compare VORWIK PMS Starter, Pro, and Collection packages — transparent plans tailored to boutique and independent hotels.",
   alternates: { canonical: "/pricing" },
   openGraph: {
     title: "Pricing & Packages — VORWIK PMS",
-    description: "Start with a 14-day Pro trial. All commercial features included in Pro.",
+    description: "Compare Starter, Pro, and Collection hotel PMS plans with direct sales onboarding.",
     url: "https://www.vorwik.com/pricing",
     type: "website",
   },

@@ -146,7 +146,7 @@ export default function OnboardingWizardPage() {
                 Welcome, {user.full_name} — Set up your hotel
               </h1>
               <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
-                Your personal email is verified. Enter your hotel details below to activate your isolated tenant and 14-day Pro trial.
+                Your personal email is verified. Enter your hotel details below to activate your isolated hotel workspace.
               </p>
             </div>
           </div>

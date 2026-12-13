@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: "%s — VORWIK",
   },
   description:
-    "VORWIK (VORWIK PMS) is the modern cloud hotel operating system: reservations, 0% commission direct booking website builder, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L. Start with a 14-day free Pro trial.",
+    "VORWIK (VORWIK PMS) is the modern cloud hotel operating system: reservations, 0% commission direct booking website builder, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L.",
   applicationName: "VORWIK PMS",
   keywords: [
     "VORWIK",
@@ -66,7 +66,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "VORWIK — Hotel PMS & 0% Direct Booking Engine",
     description:
-      "Modern property management, boutique website builder, OTA sync, and live P&L for independent hotels. 14-day free Pro trial.",
+      "Modern property management, boutique website builder, OTA sync, and live P&L for independent hotels.",
     images: ["/images/vorwik-hotel.jpg"],
   },
   icons: {
