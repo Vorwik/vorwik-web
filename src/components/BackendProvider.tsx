@@ -52,7 +52,7 @@ interface BackendContextValue {
   reloadEntitlements: () => Promise<OrgEntitlements | null>;
   hasPermission: (permission: string) => boolean;
   hasFeature: (featureKey: string) => boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string, setupToken?: string) => Promise<AuthUser>;
   kioskLogin: (hotelCode: string, staffCode: string, pin: string) => Promise<AuthUser>;
   switchOrganization: (organizationId: string) => Promise<AuthUser>;
   signupPerson: (fullName: string, email: string, password: string) => Promise<{ email: string; message: string }>;
@@ -206,14 +206,18 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   }, [reloadProperties, reloadEntitlements]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, setupToken?: string) => {
       const data = await apiFetch<{
         access_token: string;
         user: AuthUser;
         memberships?: OrgMembership[];
       }>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          setup_token: setupToken || undefined,
+        }),
       });
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);

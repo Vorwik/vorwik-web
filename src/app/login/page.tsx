@@ -5,14 +5,24 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { VorwikLogo } from "@/components/VorwikLogo";
+import { apiFetch } from "@/lib/api";
 
 type AuthMode = "password" | "forgot" | "verify_email" | "kiosk";
+
+interface SetupTokenInfo {
+  email: string;
+  hotelLabel: string;
+  packageName: string;
+  used: boolean;
+  expired: boolean;
+}
 
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const nextPath = params.get("next") || "/overview";
   const prefilledEmail = params.get("email") || "";
+  const setupToken = params.get("setup_token") || "";
   const {
     status,
     user,
@@ -29,6 +39,7 @@ function LoginForm() {
 
   const [mode, setMode] = useState<AuthMode>("password");
   const [email, setEmail] = useState(prefilledEmail);
+  const [setupTokenInfo, setSetupTokenInfo] = useState<SetupTokenInfo | null>(null);
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -41,6 +52,34 @@ function LoginForm() {
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!setupToken.trim()) return;
+    let active = true;
+    apiFetch<SetupTokenInfo>(`/auth/setup-token-info?token=${encodeURIComponent(setupToken.trim())}`)
+      .then((info) => {
+        if (!active) return;
+        setSetupTokenInfo(info);
+        setEmail(info.email);
+        if (info.used) {
+          setError("This first sign-in link has already been used. Sign in normally or request a new link from VORWIK Admin.");
+        } else if (info.expired) {
+          setError("This first sign-in link has expired. Ask VORWIK Admin to send a fresh link.");
+        } else {
+          setNotice(
+            `Exclusive First Sign-In Link for ${info.hotelLabel} (${info.packageName}). Enter the password given by your VORWIK administrator.`
+          );
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "This first sign-in link is invalid.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [setupToken]);
 
   useEffect(() => {
     if (status === "live" && user && propertiesReady) {
@@ -97,7 +136,7 @@ function LoginForm() {
     setNotice(null);
     setLoading(true);
     try {
-      const signedIn = await login(email.trim(), password);
+      const signedIn = await login(email.trim(), password, setupToken.trim() || undefined);
       await routeAfterAuth(signedIn.role);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to sign in. Check your credentials.";
@@ -180,7 +219,7 @@ function LoginForm() {
             href="/signup"
             className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low transition-colors"
           >
-            Create Account
+            Register Hotel
           </Link>
         </div>
       </header>
@@ -198,7 +237,9 @@ function LoginForm() {
                   ? "Verify your email PIN"
                   : mode === "kiosk"
                     ? "Frontline Staff Kiosk PIN"
-                    : "Sign in to VORWIK"}
+                    : setupToken
+                      ? "Exclusive First Sign-In"
+                      : "Sign in to VORWIK"}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant mt-1">
               {mode === "forgot"
@@ -207,7 +248,9 @@ function LoginForm() {
                   ? "Enter the 6-digit PIN from your inbox to activate your account."
                   : mode === "kiosk"
                     ? "No email needed — enter your Hotel Access Code, Staff ID, and shift PIN."
-                    : "Sign in with your work email and password."}
+                    : setupToken
+                      ? "Locked to your registered hotel email and password."
+                      : "Sign in with your work email and password."}
             </p>
           </div>
 
@@ -225,15 +268,22 @@ function LoginForm() {
           {mode === "password" && (
             <form onSubmit={handlePasswordSubmit} className="space-y-4">
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Work Email</span>
+                <span className="font-label text-label-md text-light-on-surface">
+                  Work Email {setupTokenInfo && !setupTokenInfo.used && !setupTokenInfo.expired ? "(Locked to Invite)" : ""}
+                </span>
                 <input
                   type="email"
                   required
+                  readOnly={Boolean(setupTokenInfo && !setupTokenInfo.used && !setupTokenInfo.expired)}
                   autoComplete="email"
                   placeholder="gm@yourhotel.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
+                  className={`rounded border border-light-outline-variant px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary ${
+                    setupTokenInfo && !setupTokenInfo.used && !setupTokenInfo.expired
+                      ? "bg-light-surface-container text-light-on-surface-variant cursor-not-allowed"
+                      : "bg-light-surface-container-lowest"
+                  }`}
                 />
               </label>
 
