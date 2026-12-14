@@ -869,8 +869,8 @@ export function ReplicaHomePage() {
               },
               {
                 icon: Fingerprint,
-                title: "Email PIN verified onboarding",
-                copy: "Personal account creation requires 6-digit email PIN verification before hotel setup.",
+                title: "Invite-gated provisioning",
+                copy: "Single-use admin setup links and 6-digit email reset PINs protect onboarding.",
               },
               {
                 icon: CreditCard,
@@ -884,6 +884,14 @@ export function ReplicaHomePage() {
                 <p>{copy}</p>
               </div>
             ))}
+          </div>
+          <div className="mt-6 flex flex-wrap gap-5 text-xs font-medium">
+            <Link href="/security" className="text-link">
+              Read full Trust &amp; Security architecture <ArrowRight size={14} />
+            </Link>
+            <Link href="/onboarding-process" className="text-link">
+              View 8-stage Onboarding Process <ArrowRight size={14} />
+            </Link>
           </div>
         </section>
 
@@ -1097,8 +1105,8 @@ export function ReplicaHomePage() {
               </a>
             </div>
             <div className="final-trust">
-              <Check size={14} /> 0% commission direct bookings <span>·</span> 6-digit PIN
-              verified <span>·</span> Built for modern hotels
+              <Check size={14} /> 0% commission direct bookings <span>·</span> Role-based access{" "}
+              <span>·</span> Guided onboarding
             </div>
           </div>
         </section>
@@ -1106,36 +1114,55 @@ export function ReplicaHomePage() {
 
       {/* Footer */}
       <footer className="site-footer">
-        <div className="footer-top">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-8 pb-8 border-b border-[var(--border)]">
+          <div className="lg:col-span-2">
             <Brand />
-            <p>
-              Hospitality, Reimagined.
-              <br />
-              All-in-one cloud PMS for independent hotels, resorts, and villas.
+            <p className="mt-3 text-xs leading-relaxed text-[var(--muted-foreground)] max-w-xs">
+              Hospitality, Reimagined. Independently engineered in Sri Lanka for boutique hotels, resorts, and villas.
             </p>
           </div>
-          <div className="footer-links">
-            <a href="#features">Platform</a>
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/security">Security</Link>
-            <Link href="/login">Sign in</Link>
-            <a href={whatsappHref()} target="_blank" rel="noopener noreferrer">
-              Talk to sales <ArrowUpRight size={13} />
-            </a>
+          <div className="space-y-2 text-xs">
+            <h4 className="font-semibold text-[var(--foreground)]">Product</h4>
+            <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+              <Link href="/features" className="hover:text-[var(--primary)]">Features &amp; Transparency</Link>
+              <Link href="/pricing" className="hover:text-[var(--primary)]">Pricing</Link>
+              <Link href="/onboarding-process" className="hover:text-[var(--primary)]">Product Demo &amp; Onboarding</Link>
+              <Link href="/quotation-template" className="hover:text-[var(--primary)]">Quotation Template</Link>
+            </div>
           </div>
-          <div className="footer-location">
-            <Leaf size={17} />
-            <span>
-              Thoughtfully engineered for
-              <br />
-              independent hospitality.
-            </span>
+          <div className="space-y-2 text-xs">
+            <h4 className="font-semibold text-[var(--foreground)]">Company</h4>
+            <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+              <Link href="/about" className="hover:text-[var(--primary)]">About VORWIK</Link>
+              <Link href="/about#founder" className="hover:text-[var(--primary)]">Founder</Link>
+              <Link href="/contact" className="hover:text-[var(--primary)]">Contact</Link>
+            </div>
+          </div>
+          <div className="space-y-2 text-xs">
+            <h4 className="font-semibold text-[var(--foreground)]">Trust</h4>
+            <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+              <Link href="/security" className="hover:text-[var(--primary)]">Trust &amp; Security</Link>
+              <Link href="/privacy" className="hover:text-[var(--primary)]">Privacy Policy</Link>
+              <Link href="/terms" className="hover:text-[var(--primary)]">Terms of Service</Link>
+              <Link href="/refund-policy" className="hover:text-[var(--primary)]">Refund Policy</Link>
+              <Link href="/data-policy" className="hover:text-[var(--primary)]">Data Policy</Link>
+            </div>
+          </div>
+          <div className="space-y-2 text-xs">
+            <h4 className="font-semibold text-[var(--foreground)]">Support</h4>
+            <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+              <Link href="/contact?type=Technical+Support" className="hover:text-[var(--primary)]">Help &amp; Support</Link>
+              <Link href="/contact?type=Product+Demonstration" className="hover:text-[var(--primary)]">Request a Demo</Link>
+              <a href={whatsappHref()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[var(--primary)]">
+                Talk to sales <ArrowUpRight size={12} />
+              </a>
+              <Link href="/login" className="hover:text-[var(--primary)]">Sign in</Link>
+            </div>
           </div>
         </div>
-        <div className="footer-bottom">
-          <span>© 2026 VORWIK. All rights reserved.</span>
-          <span>Cloud hotel PMS · AI operations · 0% direct booking engine</span>
+        <div className="footer-bottom pt-5">
+          <span>© 2026 VORWIK · Built independently by Sachini Gunasekara in Sri Lanka.</span>
+          <span>0% VORWIK booking commission · iCal OTA calendar sync · Preliminary legal drafts</span>
           <a
             href="https://www.producthunt.com/products/vorwik-pms"
             target="_blank"

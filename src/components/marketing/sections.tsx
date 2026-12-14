@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { plans, workflows } from "@/lib/marketing-data";
+import { PRODUCT_TRANSPARENCY_LIST } from "@/lib/product-transparency";
 import { MarketingButton } from "./ui";
 
 export const hotelImage = "/images/vorwik-hotel.jpg";
@@ -48,14 +49,14 @@ export function TrustBar() {
   return (
     <section className="trust container-shell">
       <p className="trust-intro">
-        Built for the details that matter. Engineered for the moments that count.
+        Independently engineered in Sri Lanka. Clear architecture, transparent capabilities, direct accountability.
       </p>
       <div className="trust-grid">
         {[
-          ["0", "Overbookings guaranteed"],
-          ["≤ 500 ms", "API response p95"],
-          ["99.5%", "Availability target"],
-          ["100%", "Tenant data isolation"],
+          ["Row-Level", "PostgreSQL tenant isolation"],
+          ["GiST Locks", "Date-range conflict guard"],
+          ["Append-Only", "Operational audit logs"],
+          ["Founder-Led", "Direct onboarding & support"],
         ].map(([value, label]) => (
           <div className="trust-stat" key={label}>
             <strong>{value}</strong>
@@ -289,11 +290,67 @@ export function SecuritySection() {
           ))}
         </div>
         <div className="roles">
-          {["Owner", "Manager", "Receptionist", "Housekeeping", "Accountant"].map((role) => (
+          {[
+            "Owner",
+            "Administrator",
+            "Executive Staff",
+            "Manager",
+            "Receptionist",
+            "Housekeeping",
+            "Kitchen / Chef",
+          ].map((role) => (
             <span className="role" key={role}>
               {role}
             </span>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function ProductTransparencySection() {
+  return (
+    <section id="transparency" className="section">
+      <div className="container-shell">
+        <SectionHeading
+          label="PRODUCT TRANSPARENCY"
+          title="Exact capability status — verified against our codebase."
+          description="We distinguish what is live in production today, what operates with documented limits (such as Booking.com iCal vs XML APIs), and what remains planned."
+        />
+        <div className="rounded-2xl border border-[#cfe2d8] bg-white overflow-x-auto shadow-sm">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead className="bg-[#ebf5f0] text-[#141f1a]">
+              <tr>
+                <th className="p-3.5 font-semibold">Area</th>
+                <th className="p-3.5 font-semibold">Capability</th>
+                <th className="p-3.5 font-semibold">Status</th>
+                <th className="p-3.5 font-semibold">Operational Scope &amp; Honest Notes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e3f0ea]">
+              {PRODUCT_TRANSPARENCY_LIST.map((row) => (
+                <tr key={row.capability} className="align-top">
+                  <td className="p-3.5 font-medium text-[#141f1a] whitespace-nowrap">{row.area}</td>
+                  <td className="p-3.5 font-semibold text-[#141f1a]">{row.capability}</td>
+                  <td className="p-3.5 whitespace-nowrap">
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        row.status === "Available Now"
+                          ? "bg-[#ddf5ea] text-[#065f46]"
+                          : row.status === "Limited Availability"
+                          ? "bg-amber-100 text-amber-900"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {row.status}
+                    </span>
+                  </td>
+                  <td className="p-3.5 text-[#465850] leading-relaxed">{row.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </section>

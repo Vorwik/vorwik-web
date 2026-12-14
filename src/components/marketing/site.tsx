@@ -16,10 +16,10 @@ export const useDemo = () => useContext(DemoContext);
 
 const nav = [
   { label: "Features", to: "/features" },
-  { label: "Modules", to: "/modules" },
-  { label: "Architecture", to: "/architecture" },
+  { label: "About", to: "/about" },
   { label: "Pricing", to: "/pricing" },
   { label: "Security", to: "/security" },
+  { label: "Contact", to: "/contact" },
 ] as const;
 
 const recipient = demoRecipient;
@@ -226,53 +226,49 @@ export function Site({ children }: { children: ReactNode }) {
                   <Brand />
                 </Link>
                 <p>
-                  Thoughtful software.
+                  Hospitality, Reimagined.
                   <br />
-                  Exceptional hospitality.
-                  <br />
-                  Built for independent hotels.
+                  Independently developed cloud hotel PMS in Sri Lanka.
                 </p>
               </div>
               <div>
                 <h4>Product</h4>
                 <div className="footer-links">
-                  {nav.slice(0, 4).map((item) => (
-                    <Link href={item.to} key={item.to}>
-                      {item.label}
-                    </Link>
-                  ))}
-                  <Link href="/overview">Live PMS Workspace</Link>
+                  <Link href="/features">Features</Link>
+                  <Link href="/pricing">Pricing</Link>
+                  <Link href="/onboarding-process">Product Demo &amp; Onboarding</Link>
+                  <Link href="/quotation-template">Quotation Template</Link>
                 </div>
               </div>
               <div>
-                <h4>Trust &amp; resources</h4>
+                <h4>Company</h4>
                 <div className="footer-links">
-                  <Link href="/security">Security &amp; privacy</Link>
-                  <Link href="/architecture">Multi-property</Link>
-                  <Link href="/features">Hotel operations</Link>
-                  <MarketingButton
-                    variant="ghost"
-                    onClick={() => openDemo("Product walkthrough")}
-                  >
-                    Product walkthrough
-                  </MarketingButton>
+                  <Link href="/about">About VORWIK</Link>
+                  <Link href="/about#founder">Founder</Link>
+                  <Link href="/contact">Contact</Link>
                 </div>
               </div>
               <div>
-                <h4>Let’s connect</h4>
+                <h4>Trust</h4>
                 <div className="footer-links">
-                  <MarketingButton variant="ghost" onClick={() => openDemo()}>
-                    Book a demo
-                  </MarketingButton>
-                  <MarketingButton variant="ghost" onClick={() => openDemo("Pilot program")}>
-                    Pilot program
-                  </MarketingButton>
+                  <Link href="/security">Trust &amp; Security</Link>
+                  <Link href="/privacy">Privacy Policy (Draft)</Link>
+                  <Link href="/terms">Terms of Service (Draft)</Link>
+                  <Link href="/refund-policy">Refund Policy (Draft)</Link>
+                  <Link href="/data-policy">Data Policy (Draft)</Link>
+                </div>
+              </div>
+              <div>
+                <h4>Support</h4>
+                <div className="footer-links">
+                  <Link href="/contact?type=Technical+Support">Help &amp; Support</Link>
+                  <Link href="/contact?type=Product+Demonstration">Request a Demo</Link>
                   <a href={salesWaHref} target="_blank" rel="noopener noreferrer">
                     Talk to Sales (WhatsApp)
                     <ArrowUpRight className="ml-1 inline h-2.5 w-2.5" />
                   </a>
                   <a href={`mailto:${recipient}`}>
-                    Contact us
+                    Email Founder
                     <ArrowUpRight className="ml-1 inline h-2.5 w-2.5" />
                   </a>
                 </div>

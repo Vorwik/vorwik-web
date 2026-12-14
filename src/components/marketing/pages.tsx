@@ -6,10 +6,12 @@ import {
   ArchitectureSection,
   ModulesSection,
   PricingSection,
+  ProductTransparencySection,
   SecuritySection,
   TrustBar,
   WorkflowSection,
 } from "@/components/marketing/sections";
+import { SecurityDetailCards } from "@/components/marketing/TrustPagesClient";
 
 export function HomePageClient() {
   return <ReplicaHomePage />;
@@ -25,6 +27,7 @@ function FeaturesContent() {
         text="One connected workspace keeps the front desk, billing, and housekeeping moving together."
       />
       <ModulesSection onDemo={() => demo()} />
+      <ProductTransparencySection />
       <WorkflowSection />
     </main>
   );
@@ -110,11 +113,16 @@ export function SecurityPageClient() {
     <Site>
       <main>
         <PageIntro
-          label="VORWIK SECURITY"
-          title="Trust, in every layer."
-          text="From a guest’s first reservation to their final invoice, responsible access and clear accountability are part of the foundation."
+          label="TRUST & SECURITY"
+          title="Honest security architecture and operational practices."
+          text="Verified technical safeguards, real multi-tenant isolation, transparent third-party infrastructure, and clear disclosures on what is live vs under internal development."
         />
         <SecuritySection />
+        <section className="container-shell pb-12">
+          <div className="mx-auto max-w-4xl rounded-2xl border border-[#cfe2d8] bg-white p-6 sm:p-10 shadow-sm">
+            <SecurityDetailCards />
+          </div>
+        </section>
         <TrustBar />
       </main>
     </Site>

@@ -137,7 +137,10 @@ export default function RegisterHotelPage() {
                   Register your hotel for VORWIK PMS
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant mt-1">
-                  Submit your property details below or chat with us on WhatsApp. After verification, we will send your sign-in link and give you your account password so you can configure your hotel and rooms on first login.
+                  Submit your property details below or chat with us on WhatsApp. After verification, we will send your sign-in link and give you your account password so you can configure your hotel and rooms on first login.{" "}
+                  <Link href="/onboarding-process" className="text-light-primary font-medium hover:underline">
+                    See all 8 onboarding stages →
+                  </Link>
                 </p>
               </div>
 
