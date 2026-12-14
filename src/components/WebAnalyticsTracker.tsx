@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
 
@@ -20,9 +20,22 @@ function getSessionId(): string {
 
 export function WebAnalyticsTracker() {
   const pathname = usePathname();
+  const initialTrackedRef = useRef(false);
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/superadmin")) return;
+    if (!pathname) return;
+
+    // Fire Meta Pixel PageView on subsequent client-side SPA transitions (initial load fires in Script)
+    if (initialTrackedRef.current) {
+      const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
+      if (typeof fbq === "function") {
+        fbq("track", "PageView");
+      }
+    } else {
+      initialTrackedRef.current = true;
+    }
+
+    if (pathname.startsWith("/superadmin")) return;
     const width = typeof window !== "undefined" ? window.innerWidth : 1200;
     const deviceType = width < 768 ? "mobile" : width < 1024 ? "tablet" : "desktop";
     const referrer = typeof document !== "undefined" ? document.referrer || "" : "";
