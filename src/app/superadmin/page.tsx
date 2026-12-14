@@ -117,7 +117,7 @@ export default function SuperadminPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [salesWaNumber, setSalesWaNumber] = useState("+94770000000");
+  const [salesWaNumber, setSalesWaNumber] = useState("+94743679332");
   const [salesWaPrompt, setSalesWaPrompt] = useState(
     "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms)."
   );

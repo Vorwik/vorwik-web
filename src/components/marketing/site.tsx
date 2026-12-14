@@ -41,7 +41,7 @@ export function Site({ children }: { children: ReactNode }) {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [salesCfg, setSalesCfg] = useState<SalesWhatsappConfig>({
-    whatsappNumber: "+94770000000",
+    whatsappNumber: "+94743679332",
     defaultPrompt:
       "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms).",
   });

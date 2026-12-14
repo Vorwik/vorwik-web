@@ -41,7 +41,7 @@ import {
 } from "@/lib/salesWhatsapp";
 
 const INITIAL_SALES_CONFIG: SalesWhatsappConfig = {
-  whatsappNumber: "+94770000000",
+  whatsappNumber: "+94743679332",
   defaultPrompt:
     "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms).",
 };
