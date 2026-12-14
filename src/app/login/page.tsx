@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { VorwikLogo } from "@/components/VorwikLogo";
 
-type AuthMode = "password" | "forgot" | "verify_email";
+type AuthMode = "password" | "forgot" | "verify_email" | "kiosk";
 
 function LoginForm() {
   const router = useRouter();
@@ -17,6 +17,7 @@ function LoginForm() {
     user,
     properties,
     login,
+    kioskLogin,
     reloadProperties,
     requestPasswordReset,
     confirmPasswordReset,
@@ -29,6 +30,9 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [hotelCode, setHotelCode] = useState("");
+  const [staffCode, setStaffCode] = useState("");
+  const [kioskPin, setKioskPin] = useState("");
   const [pinSent, setPinSent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,10 +63,27 @@ function LoginForm() {
     const firstProp = props[0];
     if (signedInRole === "Owner" && firstProp && !firstProp.onboardingCompleted) {
       router.push("/onboarding");
-    } else if (signedInRole === "Housekeeping") {
+    } else if (signedInRole === "Housekeeping" || signedInRole === "Maintenance") {
       router.push("/housekeeping");
+    } else if (signedInRole === "Kitchen / Chef") {
+      router.push("/kitchen");
     } else {
       router.push(nextPath);
+    }
+  };
+
+  const handleKioskSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const signedIn = await kioskLogin(hotelCode.trim(), staffCode.trim(), kioskPin.trim());
+      await routeAfterAuth(signedIn.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid Hotel Code, Staff ID, or Kiosk PIN.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -184,14 +205,18 @@ function LoginForm() {
                 ? "Reset your password"
                 : mode === "verify_email"
                   ? "Verify your email PIN"
-                  : "Sign in to VORWIK"}
+                  : mode === "kiosk"
+                    ? "Frontline Staff Kiosk PIN"
+                    : "Sign in to VORWIK"}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant mt-1">
               {mode === "forgot"
                 ? "Recover your account with a 6-digit email PIN."
                 : mode === "verify_email"
                   ? "Enter the 6-digit PIN from your inbox to activate your account."
-                  : "Sign in with your work email and password."}
+                  : mode === "kiosk"
+                    ? "No email needed — enter your Hotel Access Code, Staff ID, and shift PIN."
+                    : "Sign in with your work email and password."}
             </p>
           </div>
 
@@ -255,6 +280,81 @@ function LoginForm() {
                 className="w-full rounded bg-light-primary text-light-on-primary py-2.5 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
               >
                 {loading ? "Signing in..." : "Sign In"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("kiosk");
+                  setError(null);
+                  setNotice(null);
+                }}
+                className="w-full rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container py-2 px-3 font-label text-label-sm text-light-on-surface flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[17px] text-light-primary" aria-hidden="true">
+                  badge
+                </span>
+                Frontline Staff? Sign in with Kiosk PIN (No Email)
+              </button>
+            </form>
+          )}
+
+          {mode === "kiosk" && (
+            <form onSubmit={handleKioskSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-sm text-light-on-surface">Hotel Access Code</span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="VORWIK-1A2B"
+                    value={hotelCode}
+                    onChange={(e) => setHotelCode(e.target.value.toUpperCase())}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-mono text-body-sm uppercase"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-sm text-light-on-surface">Staff ID</span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="KP-02"
+                    value={staffCode}
+                    onChange={(e) => setStaffCode(e.target.value.toUpperCase())}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-mono text-body-sm uppercase"
+                  />
+                </label>
+              </div>
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-light-on-surface">4–6 Digit Shift PIN</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  minLength={4}
+                  maxLength={6}
+                  required
+                  placeholder="••••"
+                  value={kioskPin}
+                  onChange={(e) => setKioskPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="rounded border border-light-outline-variant px-4 py-2.5 text-center font-mono text-xl tracking-[0.4em]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={loading || kioskPin.length < 4}
+                className="w-full rounded bg-light-primary text-light-on-primary py-2.5 font-label text-label-md disabled:opacity-60"
+              >
+                {loading ? "Signing in..." : "Clock In & Open Shift View →"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("password");
+                  setError(null);
+                }}
+                className="w-full text-center text-xs font-label text-light-on-surface-variant hover:underline"
+              >
+                ← Back to Email &amp; Password Sign In
               </button>
             </form>
           )}

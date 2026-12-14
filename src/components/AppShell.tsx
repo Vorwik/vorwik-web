@@ -235,10 +235,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     propertiesReady,
     activeProperty,
     entitlements,
+    memberships,
     isSuperadmin,
     impersonatingHotel,
     exitImpersonation,
     selectProperty,
+    switchOrganization,
     reloadProperties,
     hasPermission,
     hasFeature,
@@ -502,9 +504,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </span>
                       )}
                     </button>
-                  );
-                })}
-                {hasPermission("property:manage") && (
+                    );
+                  })}
+                  {memberships.length > 1 && (
+                    <div className="border-t border-light-outline-variant mt-1 pt-1">
+                      <div className="px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant">
+                        Switch Hotel Organization
+                      </div>
+                      {memberships.map((m) => {
+                        const activeOrg = m.organizationId === user.organization_id;
+                        return (
+                          <button
+                            key={m.organizationId}
+                            type="button"
+                            onClick={async () => {
+                              setPropertyMenuOpen(false);
+                              if (!activeOrg) {
+                                await switchOrganization(m.organizationId);
+                              }
+                            }}
+                            className={`w-full px-3 py-2 text-left flex items-center justify-between hover:bg-light-surface-container-low ${
+                              activeOrg ? "bg-emerald-50/70" : ""
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-label text-label-sm text-light-on-surface truncate">
+                                {m.organizationName}
+                              </div>
+                              <div className="text-[11px] text-light-on-surface-variant truncate">
+                                {m.role} · {m.staffCode}
+                              </div>
+                            </div>
+                            {activeOrg && (
+                              <span className="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">
+                                swap_horiz
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {hasPermission("property:manage") && (
                   <button
                     type="button"
                     onClick={() => {
@@ -901,7 +942,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-1">
             <span className="font-label text-label-md text-light-on-surface">{user.full_name}</span>
             <span className="font-body text-body-sm text-light-on-surface-variant">
-              {user.email} · Role: {user.role}
+              {user.is_kiosk ? `Staff ID: ${user.staff_code || "Kiosk"}` : user.email} · Role: {user.role}
             </span>
             <span className="font-mono text-mono-sm text-light-on-surface-variant">
               Organization: {user.organization_id}
@@ -910,6 +951,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Active Property: {selectedProperty.name} ({selectedProperty.currencyCode})
             </span>
           </div>
+          {memberships.length > 1 && (
+            <div className="space-y-1.5">
+              <div className="font-label text-label-sm text-light-on-surface-variant">
+                Your Hotel Organizations ({memberships.length})
+              </div>
+              <div className="space-y-1 max-h-40 overflow-y-auto">
+                {memberships.map((m) => {
+                  const isCur = m.organizationId === user.organization_id;
+                  return (
+                    <button
+                      key={m.organizationId}
+                      type="button"
+                      disabled={isCur}
+                      onClick={async () => {
+                        await switchOrganization(m.organizationId);
+                        setAccountModalOpen(false);
+                      }}
+                      className={`w-full rounded border px-3 py-2 text-left flex items-center justify-between text-xs ${
+                        isCur
+                          ? "border-light-primary bg-light-primary-container/25 font-semibold"
+                          : "border-light-outline-variant hover:bg-light-surface-container-low"
+                      }`}
+                    >
+                      <span className="truncate">
+                        {m.organizationName} ({m.role})
+                      </span>
+                      <span className="font-mono text-[11px] text-light-primary">
+                        {isCur ? "Current" : "Switch →"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex justify-end gap-gutter-sm">
             <button
               type="button"

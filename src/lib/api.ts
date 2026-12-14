@@ -51,6 +51,17 @@ export interface OrgEntitlements {
   features: Record<string, boolean>;
 }
 
+export interface OrgMembership {
+  organizationId: string;
+  organizationName: string;
+  hotelSlug: string;
+  staffCode: string;
+  role: string;
+  privilegeKeys: string[];
+  extraPermissions: string[];
+  propertyIds: string[];
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -59,6 +70,9 @@ export interface AuthUser {
   organization_id: string;
   property_ids?: string[];
   permissions?: string[];
+  privilegeKeys?: string[];
+  staff_code?: string | null;
+  is_kiosk?: boolean;
   is_demo_sandbox?: boolean;
   is_superadmin?: boolean;
 }
@@ -177,6 +191,7 @@ export async function apiFetch<T>(
   if (
     res.status === 401 &&
     path !== "/auth/login" &&
+    path !== "/auth/kiosk-login" &&
     path !== "/auth/refresh" &&
     path !== "/auth/signup-hotel" &&
     path !== "/auth/accept-invite"

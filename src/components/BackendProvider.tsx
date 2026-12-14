@@ -9,6 +9,7 @@ import {
   type AuthUser,
   type LiveProperty,
   type OrgEntitlements,
+  type OrgMembership,
 } from "@/lib/api";
 
 export type BackendStatus = "connecting" | "live" | "unauthenticated";
@@ -43,6 +44,7 @@ interface BackendContextValue {
   propertiesReady: boolean;
   activeProperty: LiveProperty | null;
   entitlements: OrgEntitlements | null;
+  memberships: OrgMembership[];
   isSuperadmin: boolean;
   impersonatingHotel: string | null;
   selectProperty: (prop: LiveProperty) => void;
@@ -51,6 +53,8 @@ interface BackendContextValue {
   hasPermission: (permission: string) => boolean;
   hasFeature: (featureKey: string) => boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  kioskLogin: (hotelCode: string, staffCode: string, pin: string) => Promise<AuthUser>;
+  switchOrganization: (organizationId: string) => Promise<AuthUser>;
   signupPerson: (fullName: string, email: string, password: string) => Promise<{ email: string; message: string }>;
   verifyEmailPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
   resendVerificationPin: (email: string) => Promise<void>;
@@ -58,7 +62,7 @@ interface BackendContextValue {
   requestPasswordReset: (email: string) => Promise<void>;
   confirmPasswordReset: (email: string, pin: string, newPassword: string) => Promise<void>;
   signupHotel: (input: SignupHotelInput) => Promise<AuthUser>;
-  acceptInvite: (token: string, password: string, fullName?: string) => Promise<AuthUser>;
+  acceptInvite: (token: string, password?: string, fullName?: string) => Promise<AuthUser>;
   impersonateTenant: (orgId: string) => Promise<void>;
   exitImpersonation: () => void;
   logout: () => Promise<void>;
@@ -72,6 +76,7 @@ const BackendContext = createContext<BackendContextValue>({
   propertiesReady: false,
   activeProperty: null,
   entitlements: null,
+  memberships: [],
   isSuperadmin: false,
   impersonatingHotel: null,
   selectProperty: () => {},
@@ -80,6 +85,12 @@ const BackendContext = createContext<BackendContextValue>({
   hasPermission: () => false,
   hasFeature: () => true,
   login: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  kioskLogin: async () => {
+    throw new Error("BackendProvider missing");
+  },
+  switchOrganization: async () => {
     throw new Error("BackendProvider missing");
   },
   signupPerson: async () => {
@@ -116,6 +127,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   const [propertiesReady, setPropertiesReady] = useState(false);
   const [activeProperty, setActiveProperty] = useState<LiveProperty | null>(null);
   const [entitlements, setEntitlements] = useState<OrgEntitlements | null>(null);
+  const [memberships, setMemberships] = useState<OrgMembership[]>([]);
   const [impersonatingHotel, setImpersonatingHotel] = useState<string | null>(null);
 
   const reloadEntitlements = useCallback(async (): Promise<OrgEntitlements | null> => {
@@ -177,6 +189,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
           const data = await res.json();
           setAuthSession(data.access_token, data.user?.organization_id ?? null);
           setUser(data.user ?? null);
+          setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
           setStatus("live");
           await Promise.all([reloadProperties(), reloadEntitlements()]);
         } else {
@@ -194,12 +207,69 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const data = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/login", {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        memberships?: OrgMembership[];
+      }>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
+      setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
+      setStatus("live");
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return data.user;
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const kioskLogin = useCallback(
+    async (hotelCode: string, staffCode: string, pin: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        memberships?: OrgMembership[];
+        entitlements?: OrgEntitlements;
+      }>("/auth/kiosk-login", {
+        method: "POST",
+        body: JSON.stringify({ hotelCode, staffCode, pin }),
+      });
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("vorwik_active_property");
+      }
+      setAuthSession(data.access_token, data.user.organization_id);
+      setUser(data.user);
+      setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
+      if (data.entitlements) setEntitlements(data.entitlements);
+      setStatus("live");
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return data.user;
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const switchOrganization = useCallback(
+    async (organizationId: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        memberships?: OrgMembership[];
+        entitlements?: OrgEntitlements;
+      }>("/auth/switch-org", {
+        method: "POST",
+        body: JSON.stringify({ organizationId }),
+      });
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("vorwik_active_property");
+      }
+      setAuthSession(data.access_token, data.user.organization_id);
+      setActiveProperty(null);
+      setActivePropertyHeader(null);
+      setUser(data.user);
+      setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
+      if (data.entitlements) setEntitlements(data.entitlements);
       setStatus("live");
       await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;
@@ -292,13 +362,22 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   );
 
   const acceptInvite = useCallback(
-    async (token: string, password: string, fullName?: string) => {
-      const data = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/accept-invite", {
+    async (token: string, password?: string, fullName?: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        memberships?: OrgMembership[];
+      }>("/auth/accept-invite", {
         method: "POST",
-        body: JSON.stringify({ token, password, full_name: fullName || undefined }),
+        body: JSON.stringify({
+          token,
+          password: password || undefined,
+          full_name: fullName || undefined,
+        }),
       });
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
+      setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
       setStatus("live");
       await Promise.all([reloadProperties(), reloadEntitlements()]);
       return data.user;
@@ -318,6 +397,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     setProperties([]);
     setActiveProperty(null);
     setEntitlements(null);
+    setMemberships([]);
     setImpersonatingHotel(null);
     setStatus("unauthenticated");
   }, []);
@@ -384,6 +464,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       propertiesReady,
       activeProperty,
       entitlements,
+      memberships,
       isSuperadmin,
       impersonatingHotel,
       selectProperty,
@@ -392,6 +473,8 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      kioskLogin,
+      switchOrganization,
       signupPerson,
       verifyEmailPin,
       resendVerificationPin,
@@ -411,6 +494,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       propertiesReady,
       activeProperty,
       entitlements,
+      memberships,
       isSuperadmin,
       impersonatingHotel,
       selectProperty,
@@ -419,6 +503,8 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      kioskLogin,
+      switchOrganization,
       signupPerson,
       verifyEmailPin,
       resendVerificationPin,
