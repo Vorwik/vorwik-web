@@ -1,19 +1,27 @@
 import type { Metadata } from "next";
 import { TermsPageClient } from "@/components/marketing/TrustPagesClient";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Terms of Service (Draft) — VORWIK PMS",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/terms",
+  title: "Terms of Service (Preliminary Draft)",
   description:
-    "Preliminary Terms of Service covering VORWIK PMS subscriptions, room limits, customer responsibilities, support scope, and liability.",
-  alternates: { canonical: "/terms" },
-  openGraph: {
-    title: "Terms of Service (Preliminary Draft) — VORWIK PMS",
-    description: "Clear early-stage service terms for VORWIK Hotel Management System.",
-    url: "https://www.vorwik.com/terms",
-    type: "website",
-  },
-};
+    "Preliminary Terms of Service covering VORWIK PMS packages, room limits, customer responsibilities, support scope, and limitations of liability.",
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Terms of Service", path: "/terms" },
+]);
 
 export default function TermsPage() {
-  return <TermsPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <TermsPageClient />
+    </>
+  );
 }

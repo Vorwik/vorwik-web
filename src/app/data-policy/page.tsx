@@ -1,19 +1,27 @@
 import type { Metadata } from "next";
 import { DataPolicyPageClient } from "@/components/marketing/TrustPagesClient";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Data Processing & Customer Data Policy (Draft) — VORWIK PMS",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/data-policy",
+  title: "Data Processing & Customer Data Policy (Preliminary Draft)",
   description:
-    "Preliminary policy detailing customer data ownership, multi-tenant isolation, OCR transient handling, retention, and deletion.",
-  alternates: { canonical: "/data-policy" },
-  openGraph: {
-    title: "Data Processing & Customer Data Policy (Draft) — VORWIK PMS",
-    description: "How VORWIK handles hospitality operational & guest data responsibly.",
-    url: "https://www.vorwik.com/data-policy",
-    type: "website",
-  },
-};
+    "Preliminary policy detailing customer data ownership, multi-tenant PostgreSQL RLS isolation, transient OCR handling, retention, and deletion.",
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Data Policy", path: "/data-policy" },
+]);
 
 export default function DataPolicyPage() {
-  return <DataPolicyPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <DataPolicyPageClient />
+    </>
+  );
 }

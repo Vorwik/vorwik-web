@@ -29,8 +29,11 @@ export const metadata: Metadata = {
     "OTA iCal channel manager",
     "hotel payroll and P&L software",
   ],
-  authors: [{ name: "VORWIK", url: SITE_URL }],
-  creator: "VORWIK",
+  authors: [
+    { name: "Sachini Gunasekara", url: `${SITE_URL}/about` },
+    { name: "VORWIK", url: SITE_URL },
+  ],
+  creator: "Sachini Gunasekara",
   publisher: "VORWIK",
   alternates: {
     canonical: "/",
@@ -84,13 +87,44 @@ const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@graph": [
     {
+      "@type": "Person",
+      "@id": `${SITE_URL}/about#founder`,
+      name: "Sachini Gunasekara",
+      jobTitle: "Founder & Software Developer",
+      description:
+        "Founder and sole developer of VORWIK Hotel Management System (VORWIK PMS), and Computer Science and Engineering undergraduate at the University of Moratuwa, Sri Lanka.",
+      url: `${SITE_URL}/about`,
+      mainEntityOfPage: `${SITE_URL}/about`,
+      affiliation: {
+        "@type": "CollegeOrUniversity",
+        name: "University of Moratuwa",
+      },
+      worksFor: { "@id": `${SITE_URL}/#organization` },
+      knowsAbout: [
+        "Hotel Property Management Systems",
+        "Direct Hotel Booking Engines",
+        "Hospitality Operations Software",
+        "Full-Stack Software Engineering",
+      ],
+    },
+    {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: "VORWIK",
-      alternateName: ["VORWIK PMS", "Vorwik"],
+      alternateName: ["VORWIK PMS", "VORWIK Hotel Management System", "Vorwik"],
       url: SITE_URL,
       logo: `${SITE_URL}/vorwik-logo.png`,
-      sameAs: ["https://github.com/Vorwik"],
+      founder: { "@id": `${SITE_URL}/about#founder` },
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "sales and customer support",
+        email: "vorwiktechnical@gmail.com",
+        url: `${SITE_URL}/contact`,
+      },
+      sameAs: [
+        "https://github.com/Vorwik",
+        "https://www.producthunt.com/products/vorwik-pms",
+      ],
     },
     {
       "@type": "WebSite",
@@ -99,6 +133,7 @@ const STRUCTURED_DATA = {
       name: "VORWIK",
       alternateName: "VORWIK PMS",
       publisher: { "@id": `${SITE_URL}/#organization` },
+      creator: { "@id": `${SITE_URL}/about#founder` },
     },
     {
       "@type": "SoftwareApplication",
@@ -107,8 +142,10 @@ const STRUCTURED_DATA = {
       operatingSystem: "Web, iOS, Android",
       url: SITE_URL,
       description:
-        "Cloud-native hotel property management system with 0% commission direct booking engine, boutique hotel website builder, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L.",
+        "Cloud-native hotel property management system founded by Sachini Gunasekara with 0% VORWIK-commission direct booking engine, boutique hotel website builder, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L.",
       publisher: { "@id": `${SITE_URL}/#organization` },
+      author: { "@id": `${SITE_URL}/about#founder` },
+      creator: { "@id": `${SITE_URL}/about#founder` },
     },
   ],
 };

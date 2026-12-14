@@ -1,19 +1,28 @@
 import type { Metadata } from "next";
 import { FeaturesPageClient } from "@/components/marketing/pages";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Hotel Operations Features",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/features",
+  title: "Hotel Operations Features & Product Transparency",
   description:
-    "Connected reservations, front desk, housekeeping, guest folios, and analytics for modern independent hotels in VORWIK PMS.",
-  alternates: { canonical: "/features" },
-  openGraph: {
-    title: "Hotel Operations Features — VORWIK",
-    description: "Every hotel operation in one considered workspace.",
-    url: "https://www.vorwik.com/features",
-    type: "website",
-  },
-};
+    "Explore VORWIK PMS modules and live capability status (Available Now vs Limited Availability vs Planned): reservations, front desk, housekeeping, folios, iCal sync, and direct booking.",
+  keywords: ["VORWIK features", "hotel PMS capabilities", "iCal hotel sync", "boutique hotel front desk"],
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Features & Transparency", path: "/features" },
+]);
 
 export default function FeaturesPage() {
-  return <FeaturesPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <FeaturesPageClient />
+    </>
+  );
 }

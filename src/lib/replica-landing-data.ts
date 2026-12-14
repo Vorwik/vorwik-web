@@ -328,7 +328,7 @@ export const faqs: [string, string][] = [
   ],
   [
     "How do we get started and choose a plan?",
-    "Click Talk to Sales (WhatsApp) to discuss your property size and get a tailored quote, or create your verified personal account first via 6-digit email PIN and set up your hotel workspace cleanly with our team.",
+    "Click Talk to Sales (WhatsApp) or submit an enquiry for a live product demo. After confirming your room count and package quote, we issue your single-use sign-in link and guide your first-login hotel configuration step by step.",
   ],
   [
     "Can we migrate room types, rates, and existing OTA bookings?",

@@ -1,19 +1,28 @@
 import type { Metadata } from "next";
 import { ModulesPageClient } from "@/components/marketing/pages";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Six Connected PMS Modules",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/modules",
+  title: "Hotel PMS Modules — Reservations, Front Desk, Housekeeping & Folios",
   description:
-    "Explore reservations, front desk operations, housekeeping, billing, guest CRM, and hotel reports in VORWIK.",
-  alternates: { canonical: "/modules" },
-  openGraph: {
-    title: "Six Connected PMS Modules — VORWIK",
-    description: "Six connected modules. One reliable hotel workspace.",
-    url: "https://www.vorwik.com/modules",
-    type: "website",
-  },
-};
+    "Explore the connected operational modules inside VORWIK Hotel Management System: bookings, tape chart, housekeeping turnover, billing folios, and analytics.",
+  keywords: ["VORWIK modules", "hotel tape chart", "hotel housekeeping software", "guest folio billing"],
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Modules", path: "/modules" },
+]);
 
 export default function ModulesPage() {
-  return <ModulesPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <ModulesPageClient />
+    </>
+  );
 }

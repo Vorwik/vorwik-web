@@ -1,19 +1,28 @@
 import type { Metadata } from "next";
 import { SecurityPageClient } from "@/components/marketing/pages";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Hotel Data Security & Access Controls",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/security",
+  title: "Trust & Security — Multi-Tenant Isolation, RBAC & Data Protection",
   description:
-    "Discover role-based access, multi-tenant data isolation, append-only audit trails, and zero raw card storage in VORWIK.",
-  alternates: { canonical: "/security" },
-  openGraph: {
-    title: "Hotel Data Security — VORWIK",
-    description: "Trust, accountability, and considered safeguards for hotel operations.",
-    url: "https://www.vorwik.com/security",
-    type: "website",
-  },
-};
+    "Verified security architecture of VORWIK PMS: PostgreSQL RLS isolation, Argon2id auth, 7-role RBAC, transient ID OCR (never stored), infrastructure stack, and honest backup status.",
+  keywords: ["VORWIK security", "hotel PMS data protection", "PostgreSQL RLS hotel software", "ID OCR privacy"],
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Trust & Security", path: "/security" },
+]);
 
 export default function SecurityPage() {
-  return <SecurityPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <SecurityPageClient />
+    </>
+  );
 }

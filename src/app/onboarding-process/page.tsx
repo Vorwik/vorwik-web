@@ -1,19 +1,28 @@
 import type { Metadata } from "next";
 import { OnboardingProcessPageClient } from "@/components/marketing/OnboardingContactClient";
+import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Customer Onboarding Process & Go-Live Checklist — VORWIK PMS",
+export const metadata: Metadata = buildPublicPageMetadata({
+  path: "/onboarding-process",
+  title: "Customer Onboarding Process & Go-Live Checklist",
   description:
-    "Understand every step from your first enquiry and live walkthrough to property setup, staff training, and go-live support with VORWIK PMS.",
-  alternates: { canonical: "/onboarding-process" },
-  openGraph: {
-    title: "Customer Onboarding Process — VORWIK PMS",
-    description: "8 transparent stages and a practical go-live checklist for hotels joining VORWIK.",
-    url: "https://www.vorwik.com/onboarding-process",
-    type: "website",
-  },
-};
+    "How VORWIK PMS onboarding works step by step: from initial enquiry and live demo to quotation, single-use setup link activation, staff training, and go-live support.",
+  keywords: ["VORWIK onboarding", "hotel PMS setup guide", "hotel go-live checklist"],
+});
+
+const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Onboarding Process", path: "/onboarding-process" },
+]);
 
 export default function OnboardingProcessPage() {
-  return <OnboardingProcessPageClient />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
+      />
+      <OnboardingProcessPageClient />
+    </>
+  );
 }
