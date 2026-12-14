@@ -1173,6 +1173,20 @@ export function ReplicaHomePage() {
         </div>
       </footer>
 
+      {/* Floating WhatsApp Chat Button */}
+      <a
+        href={whatsappHref({ roomsCount: rooms })}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chat with VORWIK on WhatsApp"
+        title="Chat on WhatsApp"
+        className="fixed bottom-20 md:bottom-6 right-5 md:right-6 z-40 h-14 w-14 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white shadow-[0_8px_24px_rgba(37,211,102,0.42)] flex items-center justify-center transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-[#25D366]/40"
+      >
+        <svg viewBox="0 0 32 32" className="h-7 w-7 fill-current" aria-hidden="true">
+          <path d="M16.004 3.2c-7.07 0-12.8 5.73-12.8 12.8 0 2.25.59 4.44 1.71 6.37L3.1 28.8l6.58-1.72a12.74 12.74 0 0 0 6.32 1.66h.01c7.06 0 12.79-5.73 12.79-12.8 0-3.42-1.33-6.64-3.75-9.05a12.7 12.7 0 0 0-9.05-3.69Zm7.45 18.23c-.31.88-1.82 1.68-2.51 1.78-.64.1-1.45.14-2.34-.15-.54-.17-1.23-.4-2.12-.78-3.73-1.61-6.17-5.36-6.36-5.61-.19-.25-1.52-2.02-1.52-3.85 0-1.83.96-2.73 1.3-3.1.34-.37.74-.46.99-.46.25 0 .5 0 .71.01.23.01.54-.09.84.64.31.74 1.05 2.57 1.14 2.75.09.19.15.41.03.65-.12.25-.18.4-.37.62-.19.22-.39.49-.56.65-.18.18-.37.38-.16.75.22.37.96 1.59 2.06 2.57 1.42 1.27 2.61 1.66 2.98 1.85.37.19.59.16.81-.09.22-.25.93-1.08 1.17-1.45.25-.37.5-.31.84-.19.34.12 2.17 1.02 2.54 1.21.37.19.62.28.71.43.09.15.09.88-.22 1.76Z" />
+        </svg>
+      </a>
+
       {/* Mobile Sticky Conversion Bar */}
       <div className="mobile-bottom">
         <Link href="/signup" className="button button-primary">
