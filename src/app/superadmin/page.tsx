@@ -425,6 +425,60 @@ export default function SuperadminPage() {
     }
   };
 
+  const handleDeleteTenant = async (t: TenantOrg) => {
+    if (!window.confirm(`Permanently delete "${t.hotelName}" (${t.ownerEmail}) and all its data?`)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/superadmin/tenants/${t.organizationId}`, { method: "DELETE" });
+      await loadAll();
+      setNotice(`Permanently deleted "${t.hotelName}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete tenant");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteInquiry = async (inq: SalesInquiry) => {
+    if (!window.confirm(`Delete inquiry from "${inq.fullName}" (${inq.email})?`)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/superadmin/inquiries/${inq.id}`, { method: "DELETE" });
+      await loadAll();
+      setNotice(`Deleted inquiry from ${inq.email}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete inquiry");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetTelemetry = async () => {
+    if (!window.confirm("Reset all accumulated website pageview & telemetry events to 0?")) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/superadmin/telemetry/reset", { method: "POST" });
+      await loadAll();
+      setNotice("Cleared website telemetry counter for commercial launch.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reset telemetry");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!isSuperadmin) {
     return (
       <div className="rounded-lg border border-light-error/40 bg-light-error-container/50 p-8 text-center space-y-2">
@@ -602,7 +656,17 @@ export default function SuperadminPage() {
 
           {/* Daily Traffic Bar Chart */}
           <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-3">
-            <h2 className="font-headline text-title-md">Daily Website Traffic &amp; Signups ({days}d)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-headline text-title-md">Daily Website Traffic &amp; Signups ({days}d)</h2>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleResetTelemetry}
+                className="rounded border border-light-error/40 text-light-error px-3 py-1 text-xs font-label hover:bg-light-error-container/30 disabled:opacity-50"
+              >
+                Reset Traffic Counter
+              </button>
+            </div>
             {overview.website.dailyTrend.length === 0 ? (
               <p className="text-body-sm text-light-on-surface-variant">
                 Traffic events will appear here automatically as visitors browse vorwik.com.
@@ -1077,6 +1141,14 @@ export default function SuperadminPage() {
                         >
                           Manage Plan
                         </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeleteTenant(t)}
+                          className="rounded border border-light-error/40 text-light-error px-2.5 py-1 text-xs font-label hover:bg-light-error-container/30 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1347,6 +1419,14 @@ export default function SuperadminPage() {
                       {st}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDeleteInquiry(inq)}
+                    className="rounded border border-light-error/40 text-light-error px-2.5 py-1 text-xs font-label hover:bg-light-error-container/30 disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             ))
