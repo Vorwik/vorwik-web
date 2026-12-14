@@ -170,10 +170,10 @@ export function ChannelManagerPanel() {
 
   const getPublicIcalUrl = (conn: ChannelConnection) => {
     if (conn.exportToken) {
-      return `https://vorwik.com/ical/${conn.exportToken}.ics`;
+      return `https://www.vorwik.com/ical/${conn.exportToken}.ics`;
     }
     const suffix = conn.exportUrl.split("/ical/")[1];
-    return suffix ? `https://vorwik.com/ical/${suffix}` : conn.exportUrl;
+    return suffix ? `https://www.vorwik.com/ical/${suffix}` : conn.exportUrl;
   };
 
   const handleCopyExport = async (conn: ChannelConnection) => {
@@ -280,6 +280,33 @@ export function ChannelManagerPanel() {
           </div>
         </form>
       )}
+
+      {(() => {
+        const selectedRm = rooms.find((r) => r.number === roomNumber);
+        const sameTypeCount = selectedRm ? rooms.filter((r) => r.type === selectedRm.type).length : 0;
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 space-y-1.5">
+            <div className="font-label text-label-sm flex items-center gap-1.5 text-amber-900">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                verified_user
+              </span>
+              Booking.com Anti-Overbooking Rule (Read Before Connecting iCal)
+            </div>
+            <p>
+              Booking.com only exports an iCal block when <strong>all units in a Booking.com Room Type</strong> sell out, and polls `.ics` feeds every ~15 min–3 hours.{" "}
+              {sameTypeCount > 1 && selectedRm ? (
+                <span className="font-semibold text-red-900">
+                  Room {selectedRm.number} shares &ldquo;{selectedRm.type}&rdquo; with {sameTypeCount} rooms here: on Booking.com Extranet, map each physical room as its own 1-unit room/listing (up to 20) — or use a real-time XML Channel Manager (Channex) for pooled inventory.
+                </span>
+              ) : (
+                <span>
+                  Keep each iCal-connected listing on Booking.com set to <strong>1 physical unit</strong>, connect both Export &amp; Import `.ics` URLs, and VORWIK auto-refreshes stale feeds every 3 minutes before any direct booking.
+                </span>
+              )}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* Connections Table */}
       {connections.length === 0 ? (
