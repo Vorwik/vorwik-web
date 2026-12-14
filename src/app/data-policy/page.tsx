@@ -6,7 +6,7 @@ export const metadata: Metadata = buildPublicPageMetadata({
   path: "/data-policy",
   title: "Data Processing & Customer Data Policy (Preliminary Draft)",
   description:
-    "Preliminary policy detailing customer data ownership, multi-tenant PostgreSQL RLS isolation, transient OCR handling, retention, and deletion.",
+    "Preliminary policy detailing customer data ownership, strict multi-tenant data isolation, transient OCR handling, retention, and deletion.",
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

@@ -6,8 +6,8 @@ export const metadata: Metadata = buildPublicPageMetadata({
   path: "/security",
   title: "Trust & Security — Multi-Tenant Isolation, RBAC & Data Protection",
   description:
-    "Verified security architecture of VORWIK PMS: PostgreSQL RLS isolation, Argon2id auth, 7-role RBAC, transient ID OCR (never stored), infrastructure stack, and honest backup status.",
-  keywords: ["VORWIK security", "hotel PMS data protection", "PostgreSQL RLS hotel software", "ID OCR privacy"],
+    "How VORWIK handles hospitality data protection: multi-tenant isolation, 7-role RBAC, transient ID OCR (never saved), and honest backup & infrastructure practices.",
+  keywords: ["VORWIK security", "hotel PMS data protection", "multi-tenant hotel software", "ID OCR privacy"],
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

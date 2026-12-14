@@ -507,7 +507,7 @@ function LoginForm() {
       </main>
 
       <footer className="py-4 px-6 text-center font-body text-body-sm text-light-on-surface-variant border-t border-light-outline-variant">
-        VORWIK PMS · Multi-Tenant Commercial Hotel Operations · Argon2id &amp; 6-Digit PIN Security
+        VORWIK PMS · Multi-Tenant Commercial Hotel Operations · Role-Based Access &amp; Audit Security
       </footer>
     </div>
   );

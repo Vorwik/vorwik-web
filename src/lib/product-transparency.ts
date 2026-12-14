@@ -28,7 +28,7 @@ export const PRODUCT_TRANSPARENCY_LIST: readonly TransparencyCapability[] = [
     capability: "Visual Tape Chart, Reservations Calendar, Day-Use & Group Bookings",
     status: "Available Now",
     notes:
-      "PostgreSQL GiST date-range locking + per-room advisory locks prevent overlapping double-bookings across [check-in, check-out) dates.",
+      "Database-enforced booking conflict locking prevents overlapping double-bookings across [check-in, check-out) dates.",
   },
   {
     area: "Front Desk & Housekeeping",
@@ -70,7 +70,7 @@ export const PRODUCT_TRANSPARENCY_LIST: readonly TransparencyCapability[] = [
     capability: "7-Role RBAC, Invite-Based Staff Email Access & No-Email Frontline Kiosk PIN",
     status: "Available Now",
     notes:
-      "Single-use onboarding setup links, Argon2id password hashing, 6-digit password reset PINs, and immutable audit logs.",
+      "Single-use onboarding setup links, strong salted cryptographic password hashing, 6-digit password reset codes, and immutable audit logs.",
   },
   {
     area: "Multi-Property Portfolio",
@@ -104,14 +104,14 @@ export const PRODUCT_TRANSPARENCY_LIST: readonly TransparencyCapability[] = [
     capability: "Direct Booking.com / Agoda / Expedia XML API Connectivity (Channex Partner Bridge)",
     status: "Planned",
     notes:
-      "Webhook schema (/api/v1/webhooks/ota) is built in the backend; live commercial Channel Manager XML/API certification and pooled multi-unit rate push are planned.",
+      "Channel integration webhook foundation is built in the backend; live commercial Channel Manager XML/API certification and pooled multi-unit rate push are planned.",
   },
   {
     area: "Automated Backup Portal & Chain SSO",
     capability: "Self-Serve DB Backup/Restore Portal, SAML/OIDC SSO & Staff 2FA/TOTP",
     status: "Planned",
     notes:
-      "Currently relies on underlying Neon PostgreSQL platform storage. Dedicated customer backup/export controls, automated restore testing docs, SSO, and 2FA are planned internally.",
+      "Currently relies on underlying managed cloud database storage defaults. Dedicated customer backup/export controls, automated restore testing docs, SSO, and 2FA are planned internally.",
   },
 ] as const;
 

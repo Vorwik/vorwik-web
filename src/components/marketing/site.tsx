@@ -400,7 +400,7 @@ export function Site({ children }: { children: ReactNode }) {
           <Brand />
           <h2 className="mt-4 text-[25px] font-medium">Sign in to VORWIK PMS.</h2>
           <p className="mt-1 text-xs text-[#5A605C]">
-            Authenticate via first-party JWT + Argon2id or explore the live dashboard directly.
+            Authenticate with your property credentials or explore the live dashboard directly.
           </p>
           <form className="demo-form mt-4" onSubmit={handleWorkspaceLogin}>
             <label>

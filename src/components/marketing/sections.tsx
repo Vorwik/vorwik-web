@@ -53,8 +53,8 @@ export function TrustBar() {
       </p>
       <div className="trust-grid">
         {[
-          ["Row-Level", "PostgreSQL tenant isolation"],
-          ["GiST Locks", "Date-range conflict guard"],
+          ["Strict Scoping", "Multi-tenant data isolation"],
+          ["Conflict Guard", "Double-booking lock enforcement"],
           ["Append-Only", "Operational audit logs"],
           ["Founder-Led", "Direct onboarding & support"],
         ].map(([value, label]) => (

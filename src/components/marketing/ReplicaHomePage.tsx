@@ -860,7 +860,7 @@ export function ReplicaHomePage() {
               {
                 icon: Building2,
                 title: "Strict tenant isolation",
-                copy: "PostgreSQL row-level isolation separates each organization and hotel property cleanly.",
+                copy: "Logical data isolation separates each organization and hotel property cleanly.",
               },
               {
                 icon: ShieldCheck,

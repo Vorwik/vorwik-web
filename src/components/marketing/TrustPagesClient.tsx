@@ -66,7 +66,7 @@ export function AboutPageClient() {
               Engineering-First Foundation
             </div>
             <p className="text-xs text-[#465850] mt-1">
-              Built with multi-tenant PostgreSQL row-level isolation, conflict-locked room calendars, role-based access controls, and append-only financial audit trails.
+              Built with multi-tenant data isolation, conflict-locked room calendars, role-based access controls, and append-only financial audit trails.
             </p>
           </div>
           <div className="rounded-lg border border-[#cfe2d8] bg-white p-3.5">
@@ -127,13 +127,13 @@ export function PrivacyPageClient() {
         <h2 className="text-lg font-semibold text-[#141f1a]">2. Information We Collect</h2>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <strong>Enquiry &amp; Hotel Account Information:</strong> Name, work email address, phone/WhatsApp number, hotel/property name, country, room count, login password (stored only as an Argon2id cryptographic hash), staff roles, and billing package selections.
+            <strong>Enquiry &amp; Hotel Account Information:</strong> Name, work email address, phone/WhatsApp number, hotel/property name, country, room count, login credentials (stored only as a salted cryptographic password hash), staff roles, and billing package selections.
           </li>
           <li>
-            <strong>Hotel Operational &amp; Guest Data Entered by Customer Properties:</strong> Reservation dates, room assignments, guest names, contact details, ID/passport numbers, nationality, folio line items, manual payment records, housekeeping/maintenance logs, and guest feedback submissions.
+            <strong>Hotel Operational &amp; Guest Data Entered by Customer Properties:</strong> Reservation dates, room assignments, guest names, contact details, ID/passport details, nationality, folio line items, manual payment records, housekeeping/maintenance logs, and guest feedback submissions.
           </li>
           <li>
-            <strong>Technical &amp; Usage Telemetry:</strong> Standard server request logs, first-party page-view path metrics (device type, referrer path), rate-limiting IP keys, and immutable system audit logs (`iam.audit_logs`).
+            <strong>Technical &amp; Usage Telemetry:</strong> Standard server request logs, first-party page-view path metrics (device type, referrer path), abuse-prevention rate-limiting signals, and immutable system audit trails.
           </li>
         </ul>
       </section>
@@ -154,13 +154,13 @@ export function PrivacyPageClient() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-[#141f1a]">5. Infrastructure &amp; Sub-Processors</h2>
-        <p>VORWIK currently relies on the following technical infrastructure and API services verified in our deployment configuration:</p>
+        <p>VORWIK currently relies on the following categories of third-party infrastructure and service providers:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong>Vercel:</strong> Hosting for the Next.js web application and Python FastAPI serverless microservices.</li>
-          <li><strong>Neon Serverless PostgreSQL:</strong> Primary relational database storing tenant-isolated records.</li>
-          <li><strong>Redis:</strong> Short-lived API caching, entitlements caching, and abuse rate-limiting.</li>
-          <li><strong>Google Gemini API (when enabled):</strong> Transient processing of user-submitted menu scans, supplier bills, feedback classification, and ID OCR extraction.</li>
-          <li><strong>Gmail SMTP / Resend:</strong> Transactional onboarding links, password reset PINs, and reservation emails.</li>
+          <li><strong>Managed Cloud Hosting:</strong> Production web application and backend compute infrastructure.</li>
+          <li><strong>Managed Cloud Database:</strong> Primary relational database storing tenant-isolated hotel and reservation records over encrypted connections.</li>
+          <li><strong>Edge Caching &amp; Rate Limiting:</strong> Short-lived operational caching and abuse protection.</li>
+          <li><strong>AI Processing Services (when enabled):</strong> Transient processing of user-submitted menu scans, supplier bills, feedback classification, and ID OCR extraction.</li>
+          <li><strong>Transactional Email Delivery:</strong> Onboarding links, password reset verification codes, and reservation emails.</li>
         </ul>
       </section>
 
@@ -302,7 +302,7 @@ export function DataPolicyPageClient() {
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-[#141f1a]">2. Multi-Tenant Isolation Architecture</h2>
         <p>
-          All operational tables enforce `organization_id` tenant scoping backed by PostgreSQL Row-Level Security (`app.current_org_id`), verified JWT claims, and property-level authorization checks across our 8 Python microservices.
+          All operational records enforce strict organization-level scoping at both the application layer and database policy layer, paired with signed session verification and property-level authorization checks before any record is returned or modified.
         </p>
       </section>
 
@@ -331,36 +331,36 @@ export function SecurityDetailCards() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-[#141f1a]">1. Data Protection</h2>
         <p>
-          All browser-to-application and API traffic is served over HTTPS/TLS (`https://www.vorwik.com` and `https://api.vorwik.com`). Passwords are hashed using Argon2id before database storage, session cookies use HttpOnly flags, and VORWIK never stores raw credit card PANs or CVVs inside property folios or reservation records.
+          All browser-to-application and service traffic is served exclusively over encrypted HTTPS/TLS connections (`https://www.vorwik.com`). Passwords are stored only using strong one-way cryptographic hashing, browser session cookies use HttpOnly protections, and VORWIK never stores raw credit card PANs or CVVs inside property folios or reservation records.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-[#141f1a]">2. Multi-Tenancy &amp; Tenant Isolation</h2>
         <p>
-          VORWIK uses a shared-database, row-isolated multi-tenant PostgreSQL architecture across domain schemas (`iam`, `prop`, `res`, `gst`, `bil`, `ops`, `ana`). Every authenticated API request resolves the caller&apos;s verified `organization_id` from a signed JWT, applies transaction-local PostgreSQL Row-Level Security (`set_config(&apos;app.current_org_id&apos;, ..., true)`), and validates `X-Property-ID` headers against the organization&apos;s allowed property list before returning or modifying data.
+          VORWIK enforces strict logical tenant isolation separating each hotel organization and individual property. Every authenticated request is scoped to the caller&apos;s verified organization and permitted property assignments at both the authorization layer and database access-policy layer before returning or modifying data.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-[#141f1a]">3. Access Control &amp; Accountability</h2>
         <ul className="list-disc pl-5 space-y-1.5">
-          <li><strong>First-Party Auth &amp; Tokens:</strong> Short-lived (15-minute) HS256 JWT access tokens paired with 7-day rotating refresh tokens, 6-digit email PIN password resets, and single-use admin-issued `setup_token` links for initial hotel activation.</li>
-          <li><strong>Role-Based Access Control (RBAC):</strong> 7 operational roles (Owner, Administrator, Executive Staff, Manager, Receptionist, Housekeeping, Kitchen / Chef) plus granular Executive privilege toggles and separate `Superadmin` platform isolation.</li>
-          <li><strong>Hybrid Frontline IAM:</strong> Office/management staff authenticate by unique email; non-desk staff (e.g., Housekeeping, Kitchen) can clock in via a Hotel Access Code + Staff ID + 4–6 digit Kiosk PIN without requiring individual work emails.</li>
-          <li><strong>Immutable Audit Logs:</strong> Sensitive actions—folio voids, cross-folio transfers, booking reinstatements, dirty-room check-in overrides, staff invites, and AI review approvals—write append-only records to `iam.audit_logs`.</li>
+          <li><strong>First-Party Authentication &amp; Lifecycle:</strong> Short-lived expiring access sessions paired with rotating refresh tokens, 6-digit email verification codes for password resets, and single-use owner onboarding links for initial hotel activation.</li>
+          <li><strong>Role-Based Access Control (RBAC):</strong> 7 operational roles (Owner, Administrator, Executive Staff, Manager, Receptionist, Housekeeping, Kitchen / Chef) plus granular Executive privilege controls and isolated platform administration.</li>
+          <li><strong>Hybrid Frontline Access:</strong> Office and management staff authenticate by unique work email; non-desk operational staff (such as Housekeeping and Kitchen) can clock in using a property access code, Staff ID, and short PIN without requiring individual email accounts.</li>
+          <li><strong>Immutable Audit Trails:</strong> Sensitive operational and financial actions—folio voids, cross-folio transfers, booking reinstatements, dirty-room check-in overrides, staff invitations, and AI review approvals—record append-only audit entries.</li>
         </ul>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold text-[#141f1a]">4. Verified Production Infrastructure</h2>
-        <p>Based directly on our active deployment configuration:</p>
+        <h2 className="text-xl font-semibold text-[#141f1a]">4. Production Infrastructure Practices</h2>
+        <p>Designed around managed cloud primitives with minimal operational attack surface:</p>
         <div className="grid sm:grid-cols-2 gap-3 pt-1">
           {[
-            ["Application & API Compute", "Next.js web frontend + 8 Python FastAPI serverless functions deployed on Vercel."],
-            ["Primary Database", "Neon Serverless PostgreSQL accessed over SSL (`sslmode=require`) with PgBouncer transaction pooling & GiST exclusion constraints."],
-            ["Cache & Rate Limiting", "Redis for entitlement caching and IP/endpoint rate limiting (inquiry forms, logins, booking & QR routes)."],
-            ["AI & Email Providers", "Google Gemini API (for OCR & sentiment/menu parsing when active) and Gmail SMTP / Resend for transactional emails."],
+            ["Application & API Layer", "Modern serverless web and backend compute with automated TLS termination."],
+            ["Primary Data Store", "Managed cloud relational database accessed over encrypted TLS connections with database-level date-range booking conflict guards."],
+            ["Caching & Abuse Protection", "In-memory entitlement caching paired with endpoint rate limiting on login, inquiry, public booking, and QR routes."],
+            ["AI & Transactional Email", "External vision/language AI providers (when enabled by property features) and authenticated transactional email delivery."],
           ].map(([k, v]) => (
             <div key={k} className="rounded-lg border border-[#cfe2d8] bg-[#f4faf7] p-3.5">
               <div className="font-semibold text-xs text-[#141f1a]">{k}</div>
@@ -376,14 +376,14 @@ export function SecurityDetailCards() {
           5. Backups &amp; Disaster Recovery (Honest Status Disclosure)
         </h2>
         <p className="text-xs text-amber-950 leading-relaxed">
-          <strong>Under Internal Development:</strong> Currently, database durability relies on our underlying managed Neon PostgreSQL platform defaults. Dedicated customer-facing backup exports, documented automated off-site snapshot schedules, and formal Point-in-Time Recovery (PITR) restoration testing runbooks are actively planned and under development internally—we do not yet advertise custom backup SLAs or automated restore guarantees.
+          <strong>Under Internal Development:</strong> Currently, database durability relies on our underlying managed cloud database platform defaults. Dedicated customer-facing backup exports, documented automated off-site snapshot schedules, and formal Point-in-Time Recovery (PITR) restoration testing runbooks are actively planned and under development internally—we do not yet advertise custom backup SLAs or automated restore guarantees.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-[#141f1a]">6. Identity Document (Passport / ID OCR) Processing</h2>
         <p>
-          In `guest-service` (`/api/v1/guests/ocr-id`), uploaded Passport or National ID photos are processed transiently in memory (sent directly to the configured vision parser or parsed locally) and are <strong>never saved</strong> to VORWIK databases or file storage. Only extracted text details confirmed by staff at check-in (`id_type`, `id_number`, `nationality`) and a scan metadata audit event remain.
+          During front-desk Passport or National ID scanning, uploaded document photos are processed transiently in memory to extract guest registration fields and are <strong>never saved</strong> to VORWIK databases or persistent file storage. Only the text details reviewed and confirmed by front-desk staff at check-in (document type, number, and nationality) and a scan audit event remain.
         </p>
       </section>
 
