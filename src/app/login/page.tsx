@@ -211,17 +211,12 @@ function LoginForm() {
             PMS
           </span>
         </Link>
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline font-body text-body-sm text-light-on-surface-variant">
-            New here?
-          </span>
-          <Link
-            href="/signup"
-            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low transition-colors"
-          >
-            Register Hotel
-          </Link>
-        </div>
+        <Link
+          href="/"
+          className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+        >
+          ← Back to Home
+        </Link>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
@@ -508,14 +503,6 @@ function LoginForm() {
             </form>
           )}
 
-          <div className="pt-2 border-t border-light-outline-variant">
-            <p className="text-center font-body text-body-sm text-light-on-surface-variant">
-              Setting up a new hotel?{" "}
-              <Link href="/signup" className="font-label text-light-primary hover:underline">
-                Register your hotel &amp; request access →
-              </Link>
-            </p>
-          </div>
         </div>
       </main>
 

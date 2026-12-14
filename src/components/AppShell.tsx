@@ -545,35 +545,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       })}
                     </div>
                   )}
-                  {hasPermission("property:manage") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPropertyMenuOpen(false);
-                      if (!isSuperadmin && !hasFeature("multi_property_analytics")) {
-                        setUpgradeBanner({
-                          featureLabel: "Multi-Property Portfolio Management",
-                          tier: "enterprise",
-                          description:
-                            "Add unlimited hotel properties, switch workspaces instantly, and unlock cross-property VIP recognition & portfolio analytics.",
-                        });
-                        return;
-                      }
-                      setAddPropOpen(true);
-                    }}
-                    className="w-full px-3 py-2 text-left border-t border-light-outline-variant flex items-center justify-between gap-2 font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        add_business
-                      </span>
-                      Add Another Property
-                    </span>
-                    {!isSuperadmin && !hasFeature("multi_property_analytics") && (
-                      <PlanTierBadge tier="enterprise" />
-                    )}
-                  </button>
-                )}
+                  {hasPermission("property:manage") && (() => {
+                    const maxProps = entitlements?.maxProperties ?? (hasFeature("multi_property_analytics") ? 999 : 1);
+                    const multiPropAllowed = isSuperadmin || hasFeature("multi_property_analytics") || maxProps > 1;
+                    const atPropCap = !isSuperadmin && properties.length >= maxProps;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPropertyMenuOpen(false);
+                          if (!multiPropAllowed) {
+                            setUpgradeBanner({
+                              featureLabel: "Multi-Property Portfolio Management",
+                              tier: "enterprise",
+                              description:
+                                "Add multiple hotel properties under one organization, switch workspaces instantly, and unlock cross-property VIP recognition & portfolio analytics.",
+                            });
+                            return;
+                          }
+                          if (atPropCap) {
+                            setUpgradeBanner({
+                              featureLabel: `Property Limit Reached (${properties.length}/${maxProps})`,
+                              tier: "enterprise",
+                              description: `Your ${entitlements?.packageName ?? "current"} package supports up to ${maxProps} ${maxProps === 1 ? "property" : "properties"}. Upgrade or expand your property cap on WhatsApp to add another hotel.`,
+                            });
+                            return;
+                          }
+                          setAddPropOpen(true);
+                        }}
+                        className="w-full px-3 py-2 text-left border-t border-light-outline-variant flex items-center justify-between gap-2 font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            add_business
+                          </span>
+                          Add Another Property
+                        </span>
+                        {!multiPropAllowed ? (
+                          <PlanTierBadge tier="enterprise" />
+                        ) : (
+                          !isSuperadmin && (
+                            <span className="font-mono text-[10px] text-light-on-surface-variant">
+                              {properties.length}/{maxProps >= 999 ? "∞" : maxProps}
+                            </span>
+                          )
+                        )}
+                      </button>
+                    );
+                  })()}
               </div>
             )}
           </div>
@@ -1011,7 +1030,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         open={addPropOpen}
         onClose={() => setAddPropOpen(false)}
         title="Add New Property"
-        subtitle="Expand your organization with another hotel or resort"
+        subtitle={
+          entitlements
+            ? `Using ${properties.length} of ${
+                entitlements.maxProperties >= 999 ? "Unlimited" : entitlements.maxProperties
+              } properties on your ${entitlements.packageName} package`
+            : "Expand your organization with another hotel or resort"
+        }
       >
         <form onSubmit={handleCreateProperty} className="space-y-4">
           <label className="flex flex-col gap-1">
