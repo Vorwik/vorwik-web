@@ -12,10 +12,12 @@ function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const nextPath = params.get("next") || "/overview";
+  const prefilledEmail = params.get("email") || "";
   const {
     status,
     user,
     properties,
+    propertiesReady,
     login,
     kioskLogin,
     reloadProperties,
@@ -26,7 +28,7 @@ function LoginForm() {
   } = useBackend();
 
   const [mode, setMode] = useState<AuthMode>("password");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -34,12 +36,14 @@ function LoginForm() {
   const [staffCode, setStaffCode] = useState("");
   const [kioskPin, setKioskPin] = useState("");
   const [pinSent, setPinSent] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    prefilledEmail ? "Sign in with your email and the temporary password shared by VORWIK Admin." : null
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (status === "live" && user) {
+    if (status === "live" && user && propertiesReady) {
       if (user.role === "Superadmin") {
         router.replace("/superadmin");
       } else if (properties.length === 0) {
@@ -48,7 +52,7 @@ function LoginForm() {
         router.replace(nextPath);
       }
     }
-  }, [status, user, properties.length, router, nextPath]);
+  }, [status, user, propertiesReady, properties.length, router, nextPath]);
 
   const routeAfterAuth = async (signedInRole: string, needsHotelSetup?: boolean) => {
     if (signedInRole === "Superadmin") {
@@ -153,19 +157,6 @@ function LoginForm() {
       await routeAfterAuth(res.user.role, res.needsHotelSetup);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid or expired verification PIN");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSandboxDemo = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      await login("elena.r@alderhouse.ch", "Vorvik2026!");
-      router.push("/overview");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sandbox demo temporarily unavailable.");
     } finally {
       setLoading(false);
     }
@@ -467,35 +458,14 @@ function LoginForm() {
             </form>
           )}
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-light-outline-variant" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-light-surface-container-lowest px-2 font-body text-body-sm text-light-on-surface-variant">
-                or explore before setting up your hotel
-              </span>
-            </div>
+          <div className="pt-2 border-t border-light-outline-variant">
+            <p className="text-center font-body text-body-sm text-light-on-surface-variant">
+              Setting up a new hotel?{" "}
+              <Link href="/signup" className="font-label text-light-primary hover:underline">
+                Register your hotel &amp; request access →
+              </Link>
+            </p>
           </div>
-
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleSandboxDemo}
-            className="w-full rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container py-2.5 px-4 flex items-center justify-center gap-2 font-label text-label-md text-light-on-surface transition-colors disabled:opacity-60"
-          >
-            <span className="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">
-              explore
-            </span>
-            Try Interactive Sandbox Demo (The Alder House)
-          </button>
-
-          <p className="text-center font-body text-body-sm text-light-on-surface-variant">
-            Setting up a real hotel?{" "}
-            <Link href="/signup" className="font-label text-light-primary hover:underline">
-              Create your personal account first →
-            </Link>
-          </p>
         </div>
       </main>
 

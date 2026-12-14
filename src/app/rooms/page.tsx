@@ -6,7 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, isPlanUpgradeError } from "@/lib/api";
 
 type OccupancyStatus = "Occupied" | "Reserved" | "Available" | "Out of Order";
 type HousekeepingStatus = "Inspected" | "Clean" | "Cleaning" | "Dirty" | "Maintenance";
@@ -69,10 +69,12 @@ function housekeepingTextColor(status: HousekeepingStatus) {
 }
 
 export default function RoomsPage() {
-  const { globalSearch, selectedProperty } = useAppContext();
-  const { hasPermission, reloadProperties } = useBackend();
+  const { globalSearch, selectedProperty, openSalesModal } = useAppContext();
+  const { hasPermission, reloadProperties, entitlements } = useBackend();
   const canManage = hasPermission("rooms:manage");
   const currency = selectedProperty.currencyCode || "USD";
+  const maxRoomsCap = entitlements?.maxRooms ?? 30;
+  const unlimitedRooms = maxRoomsCap >= 9999;
 
   const {
     data: rooms,
@@ -221,6 +223,7 @@ export default function RoomsPage() {
       await Promise.all([reloadRooms(), reloadRoomTypes(), reloadProperties()]);
       notify("Room added to live inventory.");
     } catch (err) {
+      if (isPlanUpgradeError(err)) setAddRoomOpen(false);
       setErrorMsg(err instanceof Error ? err.message : "Failed to create room");
     }
   };
@@ -247,6 +250,7 @@ export default function RoomsPage() {
       await Promise.all([reloadRooms(), reloadRoomTypes(), reloadProperties()]);
       notify(`Bulk generated ${res.createdCount} rooms on Floor ${bulkFloor}.`);
     } catch (err) {
+      if (isPlanUpgradeError(err)) setBulkOpen(false);
       setErrorMsg(err instanceof Error ? err.message : "Bulk generation failed");
     }
   };
@@ -449,6 +453,31 @@ export default function RoomsPage() {
             </>
           )}
         </div>
+      </div>
+
+      {/* Plan Room Quota Indicator */}
+      <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-light-primary-container/60 px-2 py-0.5 font-mono text-light-on-primary-container uppercase">
+            {entitlements?.packageName ?? "Active"} Plan
+          </span>
+          <span className="font-mono text-light-on-surface">
+            Active Rooms: <strong>{rooms.length}</strong> /{" "}
+            <strong>{unlimitedRooms ? "Unlimited" : maxRoomsCap}</strong>
+          </span>
+          {!unlimitedRooms && rooms.length >= maxRoomsCap && (
+            <span className="text-amber-800 font-semibold">· Room limit reached</span>
+          )}
+        </div>
+        {!unlimitedRooms && (
+          <button
+            type="button"
+            onClick={() => openSalesModal("Higher Room Capacity / Plan Upgrade")}
+            className="font-label text-light-primary hover:underline"
+          >
+            Need more rooms? Talk to VORWIK Sales →
+          </button>
+        )}
       </div>
 
       {/* Tabs */}

@@ -761,20 +761,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* Optional Sandbox or Onboarding Banner */}
+          {/* Superadmin Sandbox Preview Notice */}
           {user.is_demo_sandbox && (
             <div className="bg-light-secondary-container/70 border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm">
               <span className="text-light-on-secondary-container">
-                <strong>Interactive Sandbox Mode</strong> ({selectedProperty.name}) — exploring sample hotel data.
+                <strong>Sandbox Template Workspace</strong> ({selectedProperty.name}) — internal demo preview only.
               </span>
               <Link
-                href="/signup"
-                onClick={async () => {
-                  await logout();
-                }}
+                href="/superadmin"
                 className="font-label text-label-sm text-light-primary hover:underline"
               >
-                Create Your Real Hotel Account →
+                Return to Superadmin →
               </Link>
             </div>
           )}

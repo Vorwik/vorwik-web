@@ -262,18 +262,9 @@ export default function OnboardingWizardPage() {
   }
 
   const currency = activeProperty.currencyCode || "USD";
-  const trialEndsDate = entitlements?.trialEndsAt
-    ? new Date(entitlements.trialEndsAt)
-    : new Date(Date.now() + 14 * 86400_000);
-  const trialDaysRemaining =
-    typeof entitlements?.trialDaysLeft === "number"
-      ? entitlements.trialDaysLeft
-      : Math.max(0, Math.ceil((trialEndsDate.getTime() - Date.now()) / 86400_000));
-  const trialEndLabel = trialEndsDate.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const maxRoomsCap = entitlements?.maxRooms ?? 30;
+  const unlimitedRooms = maxRoomsCap >= 9999;
+  const remainingRooms = unlimitedRooms ? 9999 : Math.max(0, maxRoomsCap - generatedTotal);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -451,31 +442,27 @@ export default function OnboardingWizardPage() {
           </span>
         </div>
 
-        {/* 14-Day Pro Trial Setup Notice */}
-        {(!entitlements || entitlements.status === "Trial") && (
-          <div className="rounded-xl border border-light-primary/35 bg-light-primary-container/30 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wide">
-                  14-Day Pro Trial Active
-                </span>
-                <span className="font-label text-label-md text-light-on-surface">
-                  {entitlements?.trialExpired
-                    ? "Your 14-day Pro trial has ended"
-                    : `Ends in ${trialDaysRemaining} day${trialDaysRemaining === 1 ? "" : "s"} (${trialEndLabel})`}
-                </span>
-              </div>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {entitlements?.trialExpired
-                  ? "Your account is currently on Starter plan limits. Contact VORWIK Sales anytime to unlock Pro features."
-                  : "All Pro features (Boutique Hotel Website, Direct Booking, OTA Sync, Payroll & P&L, QR Concierge & Watchdog) are unlocked for 14 days. After that, your property reverts to Starter limits unless you activate a plan."}
-              </p>
+        {/* Assigned Plan & Room Quota Banner */}
+        <div className="rounded-xl border border-light-primary/35 bg-light-primary-container/25 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wide">
+                {entitlements?.packageName ?? "Active"} Plan
+              </span>
+              <span className="font-label text-label-md text-light-on-surface">
+                {unlimitedRooms
+                  ? "Unlimited physical rooms enabled"
+                  : `${generatedTotal} of ${maxRoomsCap} plan rooms configured (${remainingRooms} remaining)`}
+              </span>
             </div>
-            <span className="font-mono text-mono-sm text-light-primary shrink-0 self-start sm:self-center">
-              {entitlements?.maxRooms ?? 50} rooms max
-            </span>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Add rooms within your plan limit now or anytime later under Rooms &amp; Settings. Need more rooms? Talk to VORWIK Sales to raise your room quota.
+            </p>
           </div>
-        )}
+          <span className="font-mono text-mono-sm text-light-primary shrink-0 self-start sm:self-center">
+            {unlimitedRooms ? "Unlimited" : `${maxRoomsCap} rooms max`}
+          </span>
+        </div>
 
         {/* Stepper */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -707,13 +694,18 @@ export default function OnboardingWizardPage() {
         {/* Step 3 */}
         {step === 3 && (
           <div className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-6 space-y-5">
-            <div>
-              <h2 className="font-headline text-title-lg text-light-on-surface">
-                3. Bulk Room Generator
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant mt-0.5">
-                Generate entire floors in one click (e.g., Floor 1: RM 101–108, Floor 2: RM 201–210).
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-headline text-title-lg text-light-on-surface">
+                  3. Bulk Room Generator
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-0.5">
+                  Generate entire floors in one click (e.g., Floor 1: RM 101–108, Floor 2: RM 201–210).
+                </p>
+              </div>
+              <span className="rounded bg-light-surface-container px-2.5 py-1 font-mono text-xs text-light-primary self-start">
+                {unlimitedRooms ? "Unlimited remaining" : `${remainingRooms} room slots remaining`}
+              </span>
             </div>
 
             <form onSubmit={handleBulkGenerate} className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-light-surface-container-low p-4 rounded-lg border border-light-outline-variant">

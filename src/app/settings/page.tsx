@@ -20,6 +20,9 @@ export default function SettingsPage() {
   const canHotelWebsite = hasFeature("hotel_website");
   const canDirectBooking = hasFeature("direct_booking");
 
+  const [hotelName, setHotelName] = useState("");
+  const [city, setCity] = useState("");
+  const [country, setCountry] = useState("");
   const [legalName, setLegalName] = useState("");
   const [taxId, setTaxId] = useState("");
   const [address, setAddress] = useState("");
@@ -47,6 +50,9 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!activeProperty) return;
+    setHotelName(activeProperty.name || "");
+    setCity(activeProperty.city || "");
+    setCountry(activeProperty.country || "");
     setLegalName(activeProperty.legalName || activeProperty.name || "");
     setTaxId(activeProperty.taxId || "");
     setAddress(activeProperty.address || "");
@@ -92,6 +98,9 @@ export default function SettingsPage() {
       await apiFetch(`/properties/${slug}/settings`, {
         method: "PUT",
         body: JSON.stringify({
+          name: hotelName.trim() || undefined,
+          city: city.trim() || undefined,
+          country: country.trim(),
           legalName: legalName.trim(),
           taxId: taxId.trim(),
           address: address.trim(),
@@ -284,6 +293,30 @@ export default function SettingsPage() {
           </header>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Hotel Display Name</span>
+              <input
+                value={hotelName}
+                onChange={(e) => setHotelName(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">City</span>
+              <input
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Country</span>
+              <input
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </label>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Legal Business Name</span>
               <input

@@ -54,6 +54,8 @@ interface TenantOrg {
   location: string;
   currencyCode: string;
   ownerEmail: string;
+  ownerName?: string;
+  setupCompleted?: boolean;
   isDemoSandbox: boolean;
   propertiesCount: number;
   roomsUsed: number;
@@ -121,6 +123,29 @@ export default function SuperadminPage() {
   const [salesWaPrompt, setSalesWaPrompt] = useState(
     "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms)."
   );
+
+  // Hotel Provisioning (Register Hotel + Issue Sign-In Link & Password)
+  const [provisionOpen, setProvisionOpen] = useState(false);
+  const [pOwnerName, setPOwnerName] = useState("");
+  const [pOwnerEmail, setPOwnerEmail] = useState("");
+  const [pHotelLabel, setPHotelLabel] = useState("");
+  const [pPkg, setPPkg] = useState("pro");
+  const [pStatus, setPStatus] = useState("Active");
+  const [pMaxRooms, setPMaxRooms] = useState("");
+  const [pMaxProps, setPMaxProps] = useState("");
+  const [pPrice, setPPrice] = useState("");
+  const [pNotes, setPNotes] = useState("");
+  const [pTempPassword, setPTempPassword] = useState("");
+  const [pSendLinkEmail, setPSendLinkEmail] = useState(true);
+  const [pIncludePwEmail, setPIncludePwEmail] = useState(false);
+  const [pInquiryId, setPInquiryId] = useState<string | null>(null);
+  const [issuedCreds, setIssuedCreds] = useState<{
+    hotelLabel: string;
+    ownerEmail: string;
+    temporaryPassword?: string;
+    signInLink: string;
+    emailSentLabel?: string;
+  } | null>(null);
 
   const loadAll = useCallback(async () => {
     if (authStatus !== "live" || !isSuperadmin) return;
@@ -240,6 +265,139 @@ export default function SuperadminPage() {
       setNotice(`Marked inquiry from ${inq.fullName} as ${nextStatus}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update inquiry");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openProvisionFromInquiry = (inq: SalesInquiry) => {
+    setTab("tenants");
+    setProvisionOpen(true);
+    setPOwnerName(inq.fullName || "");
+    setPOwnerEmail(inq.email || "");
+    setPHotelLabel(inq.hotelName || "Pending First-Login Setup");
+    setPPkg((inq.requestedPackage || "pro").toLowerCase());
+    setPStatus("Active");
+    setPMaxRooms(inq.roomsCount > 0 ? String(inq.roomsCount) : "");
+    setPMaxProps("");
+    setPPrice("");
+    setPNotes(`Approved from Inquiry · ${inq.country || ""} ${inq.phone || ""}`.trim());
+    setPTempPassword("");
+    setPSendLinkEmail(true);
+    setPIncludePwEmail(false);
+    setPInquiryId(inq.id);
+    setError(null);
+  };
+
+  const handleProvisionHotel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{
+        organizationId: string;
+        ownerEmail: string;
+        hotelLabel: string;
+        temporaryPassword: string;
+        signInLink: string;
+        emailDelivery?: { sent?: boolean; mode?: string };
+      }>("/superadmin/tenants/provision", {
+        method: "POST",
+        body: JSON.stringify({
+          ownerFullName: pOwnerName.trim(),
+          ownerEmail: pOwnerEmail.trim().toLowerCase(),
+          hotelLabel: pHotelLabel.trim() || "Pending First-Login Setup",
+          packageCode: pPkg,
+          status: pStatus,
+          customMaxRooms: pMaxRooms.trim() ? Number(pMaxRooms) : null,
+          customMaxProperties: pMaxProps.trim() ? Number(pMaxProps) : null,
+          customMonthlyPrice: pPrice.trim() ? Number(pPrice) : null,
+          billingNotes: pNotes.trim(),
+          temporaryPassword: pTempPassword.trim() || undefined,
+          sendSignInLinkEmail: pSendLinkEmail,
+          includePasswordInEmail: pIncludePwEmail,
+          inquiryId: pInquiryId,
+        }),
+      });
+      setIssuedCreds({
+        hotelLabel: res.hotelLabel,
+        ownerEmail: res.ownerEmail,
+        temporaryPassword: res.temporaryPassword,
+        signInLink: res.signInLink,
+        emailSentLabel: pSendLinkEmail
+          ? res.emailDelivery?.sent
+            ? "Sign-In link emailed via Gmail SMTP"
+            : `Email status: ${res.emailDelivery?.mode || "queued"}`
+          : "Not emailed (manual share)",
+      });
+      setProvisionOpen(false);
+      setPOwnerName("");
+      setPOwnerEmail("");
+      setPHotelLabel("");
+      setPTempPassword("");
+      setPInquiryId(null);
+      await loadAll();
+      setNotice(`Provisioned ${res.ownerEmail}. Share the password from below once ready.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to provision hotel workspace");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendTenantSignInLink = async (t: TenantOrg) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{
+        sentTo: string;
+        signInLink: string;
+        emailDelivery?: { sent?: boolean; mode?: string };
+      }>(`/superadmin/tenants/${t.organizationId}/send-signin-link`, {
+        method: "POST",
+        body: JSON.stringify({ includePassword: false }),
+      });
+      setIssuedCreds({
+        hotelLabel: t.hotelName,
+        ownerEmail: res.sentTo,
+        signInLink: res.signInLink,
+        emailSentLabel: res.emailDelivery?.sent
+          ? "Sign-In & Setup link sent (password excluded)"
+          : `Link ready (email mode: ${res.emailDelivery?.mode || "dry-run"})`,
+      });
+      setNotice(`Sign-In link prepared for ${res.sentTo}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send Sign-In link");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetTenantPassword = async (t: TenantOrg) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{
+        ownerEmail: string;
+        temporaryPassword: string;
+        signInLink: string;
+      }>(`/superadmin/tenants/${t.organizationId}/reset-password`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setIssuedCreds({
+        hotelLabel: t.hotelName,
+        ownerEmail: res.ownerEmail,
+        temporaryPassword: res.temporaryPassword,
+        signInLink: res.signInLink,
+        emailSentLabel: "Fresh temporary password issued in Admin Dashboard",
+      });
+      setNotice(`Issued new login password for ${res.ownerEmail}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset password");
     } finally {
       setBusy(false);
     }
@@ -504,12 +662,216 @@ export default function SuperadminPage() {
       {/* TAB 2: TENANT BILLING & PLAN ASSIGNMENT */}
       {tab === "tenants" && (
         <div className="space-y-4">
-          <input
-            placeholder="Search hotel name, owner email, package, or status..."
-            value={tenantSearch}
-            onChange={(e) => setTenantSearch(e.target.value)}
-            className="w-full max-w-md rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
-          />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <input
+              placeholder="Search hotel name, owner email, package, or status..."
+              value={tenantSearch}
+              onChange={(e) => setTenantSearch(e.target.value)}
+              className="w-full max-w-md rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setProvisionOpen((v) => !v);
+                setPInquiryId(null);
+              }}
+              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95 self-start sm:self-auto"
+            >
+              {provisionOpen ? "Close Provision Form" : "+ Register Hotel Account"}
+            </button>
+          </div>
+
+          {issuedCreds && (
+            <div className="rounded-lg border-2 border-emerald-500/60 bg-emerald-50 p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-label text-label-md text-emerald-950">
+                  Hotel Credentials &amp; Sign-In Link · {issuedCreds.hotelLabel}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIssuedCreds(null)}
+                  className="text-xs text-emerald-900 hover:underline"
+                >
+                  Dismiss ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono bg-white/80 rounded p-3 border border-emerald-200">
+                <div>
+                  <span className="text-light-on-surface-variant">Owner Email:</span>{" "}
+                  <strong>{issuedCreds.ownerEmail}</strong>
+                </div>
+                {issuedCreds.temporaryPassword && (
+                  <div>
+                    <span className="text-light-on-surface-variant">Given Password:</span>{" "}
+                    <strong className="text-emerald-900">{issuedCreds.temporaryPassword}</strong>
+                  </div>
+                )}
+                <div className="md:col-span-2 truncate">
+                  <span className="text-light-on-surface-variant">Sign-In &amp; Setup Link:</span>{" "}
+                  <span>{issuedCreds.signInLink}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-xs text-emerald-900">{issuedCreds.emailSentLabel}</span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(issuedCreds.signInLink)}
+                    className="rounded border border-emerald-700 bg-white px-3 py-1 text-xs font-label text-emerald-900"
+                  >
+                    Copy Sign-In Link
+                  </button>
+                  {issuedCreds.temporaryPassword && (
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard?.writeText(issuedCreds.temporaryPassword || "")}
+                      className="rounded border border-emerald-700 bg-white px-3 py-1 text-xs font-label text-emerald-900"
+                    >
+                      Copy Password
+                    </button>
+                  )}
+                  {issuedCreds.temporaryPassword && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigator.clipboard?.writeText(
+                          `VORWIK PMS Login\nSign-In & Setup Link: ${issuedCreds.signInLink}\nEmail: ${issuedCreds.ownerEmail}\nPassword: ${issuedCreds.temporaryPassword}`
+                        )
+                      }
+                      className="rounded bg-[#0D3B2E] text-white px-3 py-1 text-xs font-label"
+                    >
+                      Copy Full Message
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {provisionOpen && (
+            <form
+              onSubmit={handleProvisionHotel}
+              className="rounded-lg border-2 border-light-primary bg-light-surface-container-lowest p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-light-outline-variant pb-2">
+                <div>
+                  <h3 className="font-headline text-title-md">
+                    Register Approved Hotel &amp; Issue Sign-In Link
+                  </h3>
+                  <p className="text-xs text-light-on-surface-variant">
+                    Create their Owner account &amp; plan cap. Send only the Sign-In Link by email, then share the password directly once ready. On first login they configure their hotel and rooms up to their plan limit.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProvisionOpen(false)}
+                  className="text-xs text-light-on-surface-variant hover:underline"
+                >
+                  Close ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Owner Full Name *</span>
+                  <input
+                    required
+                    minLength={2}
+                    placeholder="e.g. Kasun Perera"
+                    value={pOwnerName}
+                    onChange={(e) => setPOwnerName(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Owner Email (Login Email) *</span>
+                  <input
+                    required
+                    type="email"
+                    placeholder="owner@hotel.com"
+                    value={pOwnerEmail}
+                    onChange={(e) => setPOwnerEmail(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Hotel Label (Pre-Setup Hint)</span>
+                  <input
+                    placeholder="e.g. Ceylon Coast Villa"
+                    value={pHotelLabel}
+                    onChange={(e) => setPHotelLabel(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Assigned Package</span>
+                  <select
+                    value={pPkg}
+                    onChange={(e) => setPPkg(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    {packages.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name} ({p.maxRooms >= 9999 ? "Unlimited" : `${p.maxRooms} rooms`})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Custom Max Rooms (optional)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Use package default"
+                    value={pMaxRooms}
+                    onChange={(e) => setPMaxRooms(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Initial Password (blank = auto)</span>
+                  <input
+                    type="text"
+                    minLength={8}
+                    placeholder="Auto-generate secure password"
+                    value={pTempPassword}
+                    onChange={(e) => setPTempPassword(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pSendLinkEmail}
+                    onChange={(e) => setPSendLinkEmail(e.target.checked)}
+                    className="accent-light-primary"
+                  />
+                  Send Sign-In &amp; Setup Link Email automatically
+                </label>
+                {pSendLinkEmail && (
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-light-on-surface-variant">
+                    <input
+                      type="checkbox"
+                      checked={pIncludePwEmail}
+                      onChange={(e) => setPIncludePwEmail(e.target.checked)}
+                      className="accent-light-primary"
+                    />
+                    Also include password in email (unchecked keeps password admin-only)
+                  </label>
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-md"
+                >
+                  {busy ? "Provisioning..." : "Create Account & Issue Sign-In Link →"}
+                </button>
+              </div>
+            </form>
+          )}
 
           {editingTenant && (
             <form
@@ -637,7 +999,19 @@ export default function SuperadminPage() {
                 {filteredTenants.map((t) => (
                   <tr key={t.organizationId}>
                     <td className="px-4 py-3">
-                      <div className="font-label text-label-md">{t.hotelName}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-label text-label-md">{t.hotelName}</span>
+                        {t.isDemoSandbox && (
+                          <span className="rounded bg-slate-200 text-slate-700 px-1.5 py-0.5 text-[10px] font-mono">
+                            SANDBOX LOCKED
+                          </span>
+                        )}
+                        {t.setupCompleted === false && !t.isDemoSandbox && (
+                          <span className="rounded bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[10px] font-mono">
+                            PENDING SETUP
+                          </span>
+                        )}
+                      </div>
                       <div className="text-xs text-light-on-surface-variant">
                         {t.ownerEmail} · {t.location || t.currencyCode}
                       </div>
@@ -661,7 +1035,27 @@ export default function SuperadminPage() {
                     </td>
                     <td className="px-4 py-3 font-mono">${t.monthlyPriceUsd.toFixed(2)}</td>
                     <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                      <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                        {!t.isDemoSandbox && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleSendTenantSignInLink(t)}
+                              className="rounded border border-emerald-600/40 bg-emerald-50 text-emerald-900 px-2 py-1 text-xs font-label hover:bg-emerald-100"
+                            >
+                              Send Sign-In Link
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleResetTenantPassword(t)}
+                              className="rounded border border-light-outline-variant px-2 py-1 text-xs font-label hover:bg-light-surface-container-low"
+                            >
+                              Set Password
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={async () => {
@@ -929,6 +1323,15 @@ export default function SuperadminPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2 shrink-0">
+                  {inq.status !== "Won" && (
+                    <button
+                      type="button"
+                      onClick={() => openProvisionFromInquiry(inq)}
+                      className="rounded bg-[#0D3B2E] text-white px-3 py-1 text-xs font-label hover:opacity-95"
+                    >
+                      Approve &amp; Provision Login →
+                    </button>
+                  )}
                   {(["New", "Contacted", "Won", "Archived"] as const).map((st) => (
                     <button
                       key={st}
