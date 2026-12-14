@@ -244,7 +244,7 @@ export const modules: LandingModule[] = [
     features: [
       "Cross-property switching with shared guest VIP memory",
       "Live Occupancy, ADR, RevPAR & booking channel attribution analytics",
-      "7-role RBAC, 6-digit email PIN login/reset & append-only audit trails",
+      "7-role RBAC, 6-digit email PIN verification/password reset & append-only audit trails",
     ],
     metric: "7",
     metricLabel: "roles with strict property isolation",

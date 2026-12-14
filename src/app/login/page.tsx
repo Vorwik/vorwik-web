@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { VorwikLogo } from "@/components/VorwikLogo";
 
-type AuthMode = "password" | "pin" | "forgot" | "verify_email";
+type AuthMode = "password" | "forgot" | "verify_email";
 
 function LoginForm() {
   const router = useRouter();
@@ -18,8 +18,6 @@ function LoginForm() {
     properties,
     login,
     reloadProperties,
-    requestSigninPin,
-    verifySigninPin,
     requestPasswordReset,
     confirmPasswordReset,
     verifyEmailPin,
@@ -85,36 +83,6 @@ function LoginForm() {
       } else {
         setError(msg);
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSendSigninPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setLoading(true);
-    try {
-      await requestSigninPin(email.trim());
-      setPinSent(true);
-      setNotice(`Sent a 6-digit sign-in PIN to ${email.trim()} (expires in 15 min).`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send sign-in PIN");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifySigninPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await verifySigninPin(email.trim(), pin.trim());
-      await routeAfterAuth(res.user.role, res.needsHotelSetup);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid or expired 6-digit PIN");
     } finally {
       setLoading(false);
     }
@@ -223,42 +191,9 @@ function LoginForm() {
                 ? "Recover your account with a 6-digit email PIN."
                 : mode === "verify_email"
                   ? "Enter the 6-digit PIN from your inbox to activate your account."
-                  : "Sign in with your password or request a 6-digit Email PIN."}
+                  : "Sign in with your work email and password."}
             </p>
           </div>
-
-          {(mode === "password" || mode === "pin") && (
-            <div className="grid grid-cols-2 rounded-lg bg-light-surface-container-low p-1 border border-light-outline-variant">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("password");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className={`rounded-md py-1.5 font-label text-label-sm transition-colors ${
-                  mode === "password" ? "bg-light-primary text-light-on-primary" : "text-light-on-surface-variant"
-                }`}
-              >
-                Password
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("pin");
-                  setPinSent(false);
-                  setPin("");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className={`rounded-md py-1.5 font-label text-label-sm transition-colors ${
-                  mode === "pin" ? "bg-light-primary text-light-on-primary" : "text-light-on-surface-variant"
-                }`}
-              >
-                Email PIN (6-Digit)
-              </button>
-            </div>
-          )}
 
           {notice && (
             <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-body-sm text-emerald-900">
@@ -320,51 +255,6 @@ function LoginForm() {
                 className="w-full rounded bg-light-primary text-light-on-primary py-2.5 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
               >
                 {loading ? "Signing in..." : "Sign In"}
-              </button>
-            </form>
-          )}
-
-          {mode === "pin" && (
-            <form onSubmit={pinSent ? handleVerifySigninPin : handleSendSigninPin} className="space-y-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-light-on-surface">Work Email</span>
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="gm@yourhotel.com"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setPinSent(false);
-                  }}
-                  className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
-                />
-              </label>
-
-              {pinSent && (
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-light-on-surface">6-Digit Sign-In PIN</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    autoFocus
-                    placeholder="000000"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-4 py-2.5 text-center font-mono text-xl tracking-[0.35em]"
-                  />
-                </label>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading || (pinSent && pin.length !== 6)}
-                className="w-full rounded bg-light-primary text-light-on-primary py-2.5 font-label text-label-md hover:opacity-95 transition-opacity disabled:opacity-60"
-              >
-                {loading ? "Please wait..." : pinSent ? "Verify 6-Digit PIN & Sign In →" : "Email Me a 6-Digit Sign-In PIN →"}
               </button>
             </form>
           )}

@@ -55,8 +55,6 @@ interface BackendContextValue {
   verifyEmailPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
   resendVerificationPin: (email: string) => Promise<void>;
   setupHotel: (input: SetupHotelInput) => Promise<LiveProperty>;
-  requestSigninPin: (email: string) => Promise<void>;
-  verifySigninPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
   requestPasswordReset: (email: string) => Promise<void>;
   confirmPasswordReset: (email: string, pin: string, newPassword: string) => Promise<void>;
   signupHotel: (input: SignupHotelInput) => Promise<AuthUser>;
@@ -92,10 +90,6 @@ const BackendContext = createContext<BackendContextValue>({
   },
   resendVerificationPin: async () => {},
   setupHotel: async () => {
-    throw new Error("BackendProvider missing");
-  },
-  requestSigninPin: async () => {},
-  verifySigninPin: async () => {
     throw new Error("BackendProvider missing");
   },
   requestPasswordReset: async () => {},
@@ -261,34 +255,6 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     [reloadProperties, reloadEntitlements]
   );
 
-  const requestSigninPin = useCallback(async (email: string) => {
-    await apiFetch("/auth/signin-pin/request", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    });
-  }, []);
-
-  const verifySigninPin = useCallback(
-    async (email: string, pin: string) => {
-      const data = await apiFetch<{
-        access_token: string;
-        needsHotelSetup: boolean;
-        user: AuthUser;
-        entitlements?: OrgEntitlements;
-      }>("/auth/signin-pin/verify", {
-        method: "POST",
-        body: JSON.stringify({ email, pin }),
-      });
-      setAuthSession(data.access_token, data.user.organization_id);
-      setUser(data.user);
-      if (data.entitlements) setEntitlements(data.entitlements);
-      setStatus("live");
-      await Promise.all([reloadProperties(), reloadEntitlements()]);
-      return { user: data.user, needsHotelSetup: Boolean(data.needsHotelSetup) };
-    },
-    [reloadProperties, reloadEntitlements]
-  );
-
   const requestPasswordReset = useCallback(async (email: string) => {
     await apiFetch("/auth/forgot-password", {
       method: "POST",
@@ -430,8 +396,6 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       verifyEmailPin,
       resendVerificationPin,
       setupHotel,
-      requestSigninPin,
-      verifySigninPin,
       requestPasswordReset,
       confirmPasswordReset,
       signupHotel,
@@ -459,8 +423,6 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       verifyEmailPin,
       resendVerificationPin,
       setupHotel,
-      requestSigninPin,
-      verifySigninPin,
       requestPasswordReset,
       confirmPasswordReset,
       signupHotel,
