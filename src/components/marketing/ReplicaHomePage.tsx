@@ -33,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import "@/components/marketing/replica-home.css";
+import { VorwikLogo } from "@/components/VorwikLogo";
 import {
   buildSalesWhatsappUrl,
   fetchSalesConfig,
@@ -56,10 +57,7 @@ import {
 function Brand({ light = false }: { light?: boolean }) {
   return (
     <Link href="/" aria-label="VORWIK home" className={`brand ${light ? "brand-light" : ""}`}>
-      <svg width="30" height="30" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <path d="M3 5h9l8 22L28 5h9L24 36h-8L3 5Z" fill="currentColor" />
-        <path d="m15 5 5 13 5-13H15Z" fill="currentColor" opacity=".45" />
-      </svg>
+      <VorwikLogo size={32} />
       <span>
         VORWIK<span className="brand-pms">PMS</span>
       </span>
