@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
+import { useBackend } from "@/components/BackendProvider";
+import { EmeraldUpgradeAdBanner } from "@/components/PlanUpgradeBanner";
 import { Modal } from "@/components/Modal";
 import { apiFetch } from "@/lib/api";
 import { openWhatsAppLink } from "@/lib/whatsapp";
@@ -34,7 +36,9 @@ interface LaundryBatch {
 }
 
 export function LinenLaundryPanel() {
-  const { selectedProperty } = useAppContext();
+  const { selectedProperty, openSalesModal } = useAppContext();
+  const { hasFeature, isSuperadmin, entitlements } = useBackend();
+  const linenEnabled = isSuperadmin || hasFeature("linen_tracker");
   const [linen, setLinen] = useState<LinenItem[]>([]);
   const [batches, setBatches] = useState<LaundryBatch[]>([]);
   const [toast, setToast] = useState("");
@@ -146,6 +150,7 @@ export function LinenLaundryPanel() {
   };
 
   const loadAll = useCallback(async () => {
+    if (!linenEnabled) return;
     const pq = selectedProperty.uuid ? `?property_id=${encodeURIComponent(selectedProperty.uuid)}` : "";
     try {
       const [li, ba] = await Promise.all([
@@ -157,7 +162,7 @@ export function LinenLaundryPanel() {
     } catch {
       /* ignore */
     }
-  }, [selectedProperty.uuid]);
+  }, [selectedProperty.uuid, linenEnabled]);
 
   useEffect(() => {
     loadAll();
@@ -262,6 +267,28 @@ export function LinenLaundryPanel() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record return.");
     }
+  }
+
+  if (!linenEnabled) {
+    return (
+      <div className="mt-6">
+        <EmeraldUpgradeAdBanner
+          tier="pro"
+          featureName="Linen Stock & Laundry Vendor Tracker"
+          propertyName={selectedProperty.name}
+          currentPlan={entitlements?.packageName ?? "Starter"}
+          compact
+          description="Prevent linen shortages and missing towels with batch tracking, clean/dirty/at-laundry counts, and 1-click WhatsApp vendor dispatch."
+          bullets={[
+            "Live Clean, Dirty, At-Laundry & Lost/Damaged stock ledger",
+            "WhatsApp itemized laundry dispatch & return shortage alerts",
+            "Editable sent batches with automatic inventory reconciliation",
+            "Stop laundry vendor losses and per-item replacement shrinkage",
+          ]}
+          onRequestUpgrade={() => openSalesModal("Linen Stock & Laundry Vendor Tracker")}
+        />
+      </div>
+    );
   }
 
   return (

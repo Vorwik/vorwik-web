@@ -7,6 +7,12 @@ import { useBackend } from "@/components/BackendProvider";
 import { ContactSalesModal } from "@/components/ContactSalesModal";
 import { Modal } from "@/components/Modal";
 import { VorwikLogo } from "@/components/VorwikLogo";
+import {
+  EmeraldUpgradeAdBanner,
+  onUpgradeBannerEvent,
+  PlanTierBadge,
+  type UpgradeBannerEventDetail,
+} from "@/components/PlanUpgradeBanner";
 import { apiFetch, type LiveProperty } from "@/lib/api";
 
 interface NavItem {
@@ -16,6 +22,7 @@ interface NavItem {
   searchPlaceholder: string;
   requiredPermission?: string;
   requiredFeature?: string;
+  requiredTier?: "pro" | "enterprise";
 }
 
 const STANDALONE_ROUTES = new Set([
@@ -74,6 +81,7 @@ const NAV_ITEMS: NavItem[] = [
     searchPlaceholder: "Search rate plans or promo codes...",
     requiredPermission: "rooms:manage",
     requiredFeature: "rate_plans_promos",
+    requiredTier: "pro",
   },
   {
     label: "Housekeeping",
@@ -88,7 +96,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: "build",
     searchPlaceholder: "Search work orders or rooms...",
     requiredPermission: "rooms:read",
-    requiredFeature: "maintenance_ooo",
   },
   {
     label: "Guests",
@@ -104,6 +111,7 @@ const NAV_ITEMS: NavItem[] = [
     searchPlaceholder: "Search guest feedback, aspects, or tasks...",
     requiredPermission: "guests:read",
     requiredFeature: "reputation_intelligence",
+    requiredTier: "pro",
   },
   {
     label: "Kitchen AI",
@@ -112,6 +120,7 @@ const NAV_ITEMS: NavItem[] = [
     searchPlaceholder: "Search supplier bills, ingredients, or stock...",
     requiredPermission: "billing:read",
     requiredFeature: "kitchen_ai",
+    requiredTier: "pro",
   },
   {
     label: "Billing & Payments",
@@ -127,6 +136,7 @@ const NAV_ITEMS: NavItem[] = [
     searchPlaceholder: "Search electricity, water, or staff payroll...",
     requiredPermission: "audit:read",
     requiredFeature: "expenses_payroll",
+    requiredTier: "pro",
   },
   {
     label: "Night Audit & Shifts",
@@ -135,6 +145,7 @@ const NAV_ITEMS: NavItem[] = [
     searchPlaceholder: "Search audit history or shifts...",
     requiredPermission: "operations:front_desk",
     requiredFeature: "night_audit",
+    requiredTier: "pro",
   },
   {
     label: "Reports & Analytics",
@@ -236,31 +247,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const trialDaysLeft = useMemo(() => {
-    if (!entitlements || entitlements.status !== "Trial") return null;
-    if (typeof entitlements.trialDaysLeft === "number") return entitlements.trialDaysLeft;
-    if (!entitlements.trialEndsAt) return null;
-    const ms = new Date(entitlements.trialEndsAt).getTime() - Date.now();
-    return ms > 0 ? Math.ceil(ms / 86400_000) : 0;
-  }, [entitlements]);
-
-  const trialEndsFormatted = useMemo(() => {
-    if (!entitlements?.trialEndsAt) return null;
-    try {
-      return new Date(entitlements.trialEndsAt).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch {
-      return null;
-    }
-  }, [entitlements]);
-
   const openSalesModal = (featureLabel?: string) => {
     setSalesLockedFeature(featureLabel);
     setSalesModalOpen(true);
   };
+  const [upgradeBanner, setUpgradeBanner] = useState<UpgradeBannerEventDetail | null>(null);
+
+  useEffect(() => {
+    return onUpgradeBannerEvent((detail) => {
+      setUpgradeBanner(detail);
+    });
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [propertyMenuOpen, setPropertyMenuOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -512,14 +509,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => {
                       setPropertyMenuOpen(false);
+                      if (!isSuperadmin && !hasFeature("multi_property_analytics")) {
+                        setUpgradeBanner({
+                          featureLabel: "Multi-Property Portfolio Management",
+                          tier: "enterprise",
+                          description:
+                            "Add unlimited hotel properties, switch workspaces instantly, and unlock cross-property VIP recognition & portfolio analytics.",
+                        });
+                        return;
+                      }
                       setAddPropOpen(true);
                     }}
-                    className="w-full px-3 py-2 text-left border-t border-light-outline-variant flex items-center gap-2 font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
+                    className="w-full px-3 py-2 text-left border-t border-light-outline-variant flex items-center justify-between gap-2 font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
                   >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      add_business
+                    <span className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        add_business
+                      </span>
+                      Add Another Property
                     </span>
-                    Add Another Property
+                    {!isSuperadmin && !hasFeature("multi_property_analytics") && (
+                      <PlanTierBadge tier="enterprise" />
+                    )}
                   </button>
                 )}
               </div>
@@ -576,9 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               {!collapsed && <span className="truncate flex-1">{item.label}</span>}
               {!collapsed && featureLocked && (
-                <span className="material-symbols-outlined text-[14px] text-warning shrink-0" title="Upgrade plan to unlock">
-                  lock
-                </span>
+                <PlanTierBadge tier={item.requiredTier || "pro"} />
               )}
             </Link>
           );
@@ -609,24 +618,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="px-gutter-md py-2.5 border-b border-light-outline-variant bg-light-primary-container/25 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-mono text-[11px] uppercase text-light-primary font-semibold truncate">
-                {entitlements.packageName} ·{" "}
-                {entitlements.trialExpired
-                  ? "Trial Ended"
-                  : entitlements.status === "Trial" && trialDaysLeft !== null
-                  ? `Trial (${trialDaysLeft}d left)`
-                  : entitlements.status}
+                {entitlements.packageName} · {entitlements.status}
               </div>
               <div className="text-[11px] text-light-on-surface-variant">
-                Up to {entitlements.maxRooms} rooms
+                Up to {entitlements.maxRooms >= 9999 ? "Unlimited" : entitlements.maxRooms} rooms
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => openSalesModal(undefined)}
-              className="shrink-0 rounded bg-light-primary text-light-on-primary px-2 py-1 text-[11px] font-label hover:opacity-95"
-            >
-              {entitlements.status === "Trial" ? "Activate" : "Upgrade"}
-            </button>
+            {entitlements.effectivePackageCode !== "enterprise" && (
+              <button
+                type="button"
+                onClick={() =>
+                  setUpgradeBanner({
+                    featureLabel:
+                      entitlements.effectivePackageCode === "pro"
+                        ? "Collection / Enterprise Multi-Property Suite"
+                        : "VORWIK Pro AI & 0% Direct Booking Suite",
+                    tier: entitlements.effectivePackageCode === "pro" ? "enterprise" : "pro",
+                  })
+                }
+                className="shrink-0 rounded bg-light-primary text-light-on-primary px-2.5 py-1 text-[11px] font-label hover:opacity-95"
+              >
+                Upgrade
+              </button>
+            )}
           </div>
         )}
         <div className={`p-gutter-md flex items-center ${collapsed ? "justify-center" : "justify-between"}`}>
@@ -724,39 +738,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {!user.is_demo_sandbox && !isSuperadmin && entitlements?.status === "Trial" && (
-            <div
-              className={`border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm ${
-                entitlements.trialExpired
-                  ? "bg-warning-container/80 text-on-warning-container"
-                  : "bg-light-primary-container/45 text-light-on-surface"
-              }`}
-            >
-              <span>
-                {entitlements.trialExpired ? (
-                  <>
-                    <strong>14-Day Pro Trial Ended</strong> — Your hotel is currently on Starter plan limits. Upgrade anytime to re-enable Pro features.
-                  </>
-                ) : (
-                  <>
-                    <strong>14-Day Free Pro Trial</strong> —{" "}
-                    {trialDaysLeft !== null
-                      ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} remaining`
-                      : "Active"}
-                    {trialEndsFormatted ? ` (ends ${trialEndsFormatted})` : ""}. After your trial ends, Pro modules revert to Starter limits unless activated.
-                  </>
-                )}
-              </span>
-              <button
-                type="button"
-                onClick={() => openSalesModal(entitlements.trialExpired ? "Upgrade from Expired Trial" : "Activate Pro Plan")}
-                className="rounded bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-sm hover:opacity-95"
-              >
-                {entitlements.trialExpired ? "Upgrade Plan →" : "Activate Plan →"}
-              </button>
-            </div>
-          )}
-
           {!user.is_demo_sandbox && activeProperty && !activeProperty.onboardingCompleted && hasPermission("property:manage") && (
             <div className="bg-light-primary-container/60 border-b border-light-outline-variant px-4 lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-2 text-body-sm">
               <span className="text-light-on-primary-container">
@@ -847,33 +828,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
             ) : !isSuperadmin && activeNav?.requiredFeature && !hasFeature(activeNav.requiredFeature) ? (
-              <div className="rounded-xl border border-light-primary/40 bg-light-surface-container-lowest p-8 text-center max-w-xl mx-auto my-8 space-y-4">
-                <span className="inline-block rounded-full bg-warning-container text-on-warning-container px-3 py-1 font-label text-xs">
-                  Included in Higher Plan · Current Plan: {entitlements?.packageName ?? "Starter"}
-                </span>
-                <h2 className="font-headline text-headline-md text-light-on-surface">
-                  Unlock {activeNav.label} for {selectedProperty.name}
-                </h2>
-                <p className="text-body-sm text-light-on-surface-variant">
-                  {activeNav.label} is not active on your current <strong>{entitlements?.packageName ?? "Starter"}</strong> package. Talk directly with our team and we&apos;ll tailor a plan for your room count and enable it instantly.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSalesLockedFeature(activeNav.label);
-                    setSalesModalOpen(true);
-                  }}
-                  className="rounded bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95"
-                >
-                  Talk to Sales to Upgrade →
-                </button>
-              </div>
+              <EmeraldUpgradeAdBanner
+                tier={activeNav.requiredTier || "pro"}
+                featureName={activeNav.label}
+                propertyName={selectedProperty.name}
+                currentPlan={entitlements?.packageName ?? "Starter"}
+                onRequestUpgrade={() => openSalesModal(activeNav.label)}
+              />
             ) : (
               children
             )}
           </main>
         </div>
       </div>
+
+      {/* Emerald Green Plan Upgrade Advertisement Modal */}
+      {upgradeBanner && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setUpgradeBanner(null)}
+        >
+          <div className="w-full max-w-2xl relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              aria-label="Close upgrade banner"
+              onClick={() => setUpgradeBanner(null)}
+              className="absolute top-3 right-3 z-20 rounded-full bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 text-xs font-label"
+            >
+              ✕ Close
+            </button>
+            <EmeraldUpgradeAdBanner
+              tier={upgradeBanner.tier || "pro"}
+              featureName={upgradeBanner.featureLabel}
+              propertyName={selectedProperty.name}
+              currentPlan={entitlements?.packageName ?? "Starter"}
+              description={upgradeBanner.description}
+              bullets={upgradeBanner.bullets}
+              compact
+              onRequestUpgrade={() => {
+                const lbl = upgradeBanner.featureLabel;
+                setUpgradeBanner(null);
+                openSalesModal(lbl);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Contact Sales / Plan Upgrade Modal */}
       <ContactSalesModal

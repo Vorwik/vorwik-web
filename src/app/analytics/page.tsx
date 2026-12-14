@@ -3,6 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import {
+  dispatchUpgradeBanner,
+  EmeraldUpgradeAdBanner,
+  PlanTierBadge,
+} from "@/components/PlanUpgradeBanner";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
 type DateRangeKey = "7d" | "30d" | "90d" | "ytd";
@@ -41,8 +46,11 @@ interface LiveAnalyticsPayload {
 const BAR_COLORS = ["bg-light-primary", "bg-accent", "bg-light-secondary", "bg-light-outline"];
 
 export default function AnalyticsPage() {
-  const { selectedProperty } = useAppContext();
-  const { status: authStatus, activeProperty } = useBackend();
+  const { selectedProperty, openSalesModal } = useAppContext();
+  const { status: authStatus, activeProperty, properties, hasFeature, isSuperadmin, entitlements } =
+    useBackend();
+  const canCsvExport = isSuperadmin || hasFeature("advanced_analytics");
+  const canMultiProp = isSuperadmin || hasFeature("multi_property_analytics");
   const [range, setRange] = useState<DateRangeKey>("30d");
   const [data, setData] = useState<LiveAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +79,15 @@ export default function AnalyticsPage() {
   }, [loadAnalytics]);
 
   const handleDownloadCsv = async (endpoint: string, filename: string) => {
+    if (!canCsvExport) {
+      dispatchUpgradeBanner({
+        featureLabel: "Accountant & Compliance CSV Exports",
+        tier: "pro",
+        description:
+          "Download itemized Revenue Ledgers, Tax & Service Charge Summaries, and SLTDA/Police registers in 1 click.",
+      });
+      return;
+    }
     setError(null);
     try {
       const token = getAccessToken();
@@ -129,6 +146,7 @@ export default function AnalyticsPage() {
               download
             </span>
             <span>Revenue Ledger CSV</span>
+            {!canCsvExport && <PlanTierBadge tier="pro" />}
           </button>
           <button
             type="button"
@@ -136,6 +154,7 @@ export default function AnalyticsPage() {
             className="inline-flex items-center gap-gutter-xs rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-95"
           >
             <span>Tax Summary CSV</span>
+            {!canCsvExport && <PlanTierBadge tier="pro" />}
           </button>
         </div>
       </div>
@@ -283,6 +302,54 @@ export default function AnalyticsPage() {
               )}
             </section>
           </div>
+
+          {/* Multi-Property Portfolio Analytics (Collection / Enterprise) */}
+          {canMultiProp ? (
+            <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-headline text-headline-md text-light-on-surface">
+                      Multi-Property Portfolio Overview
+                    </h2>
+                    <PlanTierBadge tier="enterprise" />
+                  </div>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    Connected hotel properties under your Collection / Enterprise organization
+                  </p>
+                </div>
+                <span className="font-mono text-mono-sm text-light-primary">
+                  {properties.length} active propert{properties.length === 1 ? "y" : "ies"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {properties.map((p) => (
+                  <div
+                    key={p.uuid}
+                    className={`rounded-lg border p-3.5 ${
+                      p.uuid === selectedProperty.uuid
+                        ? "border-light-primary bg-light-primary-container/25"
+                        : "border-light-outline-variant bg-light-surface-container-low"
+                    }`}
+                  >
+                    <div className="font-label text-label-md text-light-on-surface">{p.name}</div>
+                    <div className="text-xs text-light-on-surface-variant mt-0.5">
+                      {p.city || "Sri Lanka"} · {p.roomsCount} rooms · {p.currencyCode}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <EmeraldUpgradeAdBanner
+              tier="enterprise"
+              featureName="Multi-Property Portfolio Analytics"
+              propertyName={selectedProperty.name}
+              currentPlan={entitlements?.packageName ?? "Starter"}
+              compact
+              onRequestUpgrade={() => openSalesModal("Collection / Enterprise Multi-Property Analytics")}
+            />
+          )}
         </>
       ) : null}
     </div>

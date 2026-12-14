@@ -1,3 +1,21 @@
+import { dispatchUpgradeBanner } from "@/components/PlanUpgradeBanner";
+
+export class PlanUpgradeRequiredError extends Error {
+  readonly isUpgradePrompt = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "PlanUpgradeRequiredError";
+  }
+}
+
+export function isPlanUpgradeError(err: unknown): boolean {
+  return Boolean(
+    err &&
+      typeof err === "object" &&
+      ("isUpgradePrompt" in err || (err instanceof Error && err.name === "PlanUpgradeRequiredError"))
+  );
+}
+
 export function getApiBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
@@ -187,6 +205,19 @@ export async function apiFetch<T>(
     } catch {
       const txt = await res.text().catch(() => "");
       if (txt) message = txt;
+    }
+    if (res.status === 402) {
+      const lower = (message || "").toLowerCase();
+      const tier =
+        lower.includes("property") || lower.includes("multi-property") || lower.includes("enterprise")
+          ? "enterprise"
+          : "pro";
+      dispatchUpgradeBanner({
+        featureLabel: "VORWIK Premium Capabilities",
+        tier,
+        description: message,
+      });
+      throw new PlanUpgradeRequiredError(message || "Upgrade required");
     }
     throw new Error(message || `HTTP ${res.status}`);
   }

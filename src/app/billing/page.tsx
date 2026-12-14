@@ -7,6 +7,7 @@ import { CorporateArPanel } from "@/components/CorporateArPanel";
 import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
+import { dispatchUpgradeBanner, PlanTierBadge } from "@/components/PlanUpgradeBanner";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 
 interface LiveChargeItem {
@@ -48,9 +49,10 @@ function folioBadge(status: string) {
 
 export default function BillingPage() {
   const { globalSearch, selectedProperty } = useAppContext();
-  const { hasPermission } = useBackend();
+  const { hasPermission, hasFeature, isSuperadmin } = useBackend();
   const canWrite = hasPermission("billing:write");
   const canRefund = hasPermission("billing:refund");
+  const canSplitFolios = isSuperadmin || hasFeature("split_folios");
   const currency = selectedProperty.currencyCode || "USD";
 
   const { data: folios, loading, reload } = useServiceData<LiveFolio[]>("/folios", []);
@@ -368,14 +370,26 @@ export default function BillingPage() {
         </button>
         <button
           type="button"
-          onClick={() => setBillingTab("ar")}
-          className={`px-3.5 py-1.5 rounded-md font-label text-label-sm ${
+          onClick={() => {
+            if (!canSplitFolios) {
+              dispatchUpgradeBanner({
+                featureLabel: "Split Corporate Folios & AR Aging",
+                tier: "pro",
+                description:
+                  "Separate Guest Window 1 from Corporate Window 2 charges, track 30/60+ day corporate receivables, and download client AR statements.",
+              });
+              return;
+            }
+            setBillingTab("ar");
+          }}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md font-label text-label-sm ${
             billingTab === "ar"
               ? "bg-light-primary text-light-on-primary"
               : "text-light-on-surface-variant hover:text-light-on-surface"
           }`}
         >
-          Corporate AR &amp; Aging
+          <span>Corporate AR &amp; Aging</span>
+          {!canSplitFolios && <PlanTierBadge tier="pro" />}
         </button>
       </div>
 
@@ -540,14 +554,26 @@ export default function BillingPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveWindow("2")}
-                  className={`px-3 py-1.5 rounded font-label text-label-sm border ${
+                  onClick={() => {
+                    if (!canSplitFolios) {
+                      dispatchUpgradeBanner({
+                        featureLabel: "Split Guest & Corporate Folio Windows",
+                        tier: "pro",
+                        description:
+                          "Move corporate room & meal charges cleanly into Window 2 for company invoicing while guests settle incidentals on Window 1.",
+                      });
+                      return;
+                    }
+                    setActiveWindow("2");
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm border ${
                     activeWindow === "2"
                       ? "bg-light-primary text-light-on-primary border-light-primary"
                       : "border-light-outline-variant hover:bg-light-surface-container-low"
                   }`}
                 >
-                  Window 2 · Corporate ({currency} {selected.window2Balance.toFixed(2)})
+                  <span>Window 2 · Corporate ({currency} {selected.window2Balance.toFixed(2)})</span>
+                  {!canSplitFolios && <PlanTierBadge tier="pro" />}
                 </button>
               </div>
 

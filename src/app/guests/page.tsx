@@ -4,15 +4,18 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { type Guest } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { GuestDuplicateMergeModal } from "@/components/GuestDuplicateMergeModal";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
+import { dispatchUpgradeBanner, PlanTierBadge } from "@/components/PlanUpgradeBanner";
 import { apiFetch } from "@/lib/api";
 
 export default function GuestsPage() {
   const { globalSearch, selectedProperty } = useAppContext();
+  const { hasFeature, isSuperadmin } = useBackend();
+  const canCrossPropVip = isSuperadmin || hasFeature("cross_property_vip");
   const currency = selectedProperty.currencyCode || "USD";
   const {
     data: guests,
@@ -341,9 +344,28 @@ export default function GuestsPage() {
               </div>
 
               <div className="flex flex-col gap-gutter-xs border-t border-light-outline-variant pt-gutter-md">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Recent Stays &amp; Payments
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Recent Stays &amp; Payments
+                  </span>
+                  {!canCrossPropVip && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatchUpgradeBanner({
+                          featureLabel: "Cross-Property Guest VIP Recognition",
+                          tier: "enterprise",
+                          description:
+                            "Share VIP preferences, lifetime spend, and stay notes automatically across all properties in your hotel collection.",
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 text-[11px] font-label text-light-primary hover:underline"
+                    >
+                      <span>Cross-Property VIP Sync</span>
+                      <PlanTierBadge tier="enterprise" />
+                    </button>
+                  )}
+                </div>
                 {selected.recentStays.length > 0 ? (
                   selected.recentStays.map((stay) => (
                     <div key={stay.ref} className="flex justify-between font-body text-body-sm py-1">

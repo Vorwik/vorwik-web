@@ -7,6 +7,11 @@ import { useBackend } from "@/components/BackendProvider";
 import { ChannelManagerPanel } from "@/components/ChannelManagerPanel";
 import { HotelWebsiteBuilder } from "@/components/HotelWebsiteBuilder";
 import { MigrationAutomationPanel } from "@/components/MigrationAutomationPanel";
+import {
+  dispatchUpgradeBanner,
+  EmeraldUpgradeAdBanner,
+  PlanTierBadge,
+} from "@/components/PlanUpgradeBanner";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -169,11 +174,7 @@ export default function SettingsPage() {
           }`}
         >
           <span>Hotel Website, Photos &amp; Reviews</span>
-          {!canHotelWebsite && (
-            <span className="material-symbols-outlined text-[15px] text-warning" aria-hidden="true">
-              lock
-            </span>
-          )}
+          {!canHotelWebsite && <PlanTierBadge tier="pro" />}
         </button>
       </div>
 
@@ -181,24 +182,15 @@ export default function SettingsPage() {
         canHotelWebsite ? (
           <HotelWebsiteBuilder />
         ) : (
-          <section className="rounded-xl border border-light-primary/40 bg-light-surface-container-lowest p-8 text-center max-w-xl mx-auto my-6 space-y-4">
-            <span className="inline-block rounded-full bg-warning-container text-on-warning-container px-3 py-1 font-label text-xs">
-              Pro Feature · Current Plan: {entitlements?.packageName ?? "Starter"}
-            </span>
-            <h2 className="font-headline text-headline-md text-light-on-surface">
-              Unlock Your Boutique Hotel Website, Photo Gallery &amp; Reviews
-            </h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Publish a full editorial website for <strong>{selectedProperty.name}</strong> with custom themes, hero &amp; room photography, verified guest reviews, and a built-in 0% commission booking engine.
-            </p>
-            <button
-              type="button"
-              onClick={() => openSalesModal("Personal Boutique Hotel Website, Photo Gallery & Reviews")}
-              className="rounded bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95"
-            >
-              Talk to Sales to Upgrade →
-            </button>
-          </section>
+          <EmeraldUpgradeAdBanner
+            tier="pro"
+            featureName="Boutique Hotel Website, Photo Gallery & Reviews"
+            propertyName={selectedProperty.name}
+            currentPlan={entitlements?.packageName ?? "Starter"}
+            description={`Publish a full editorial website for ${selectedProperty.name} with custom themes, hero & room photography, verified guest reviews, and a built-in 0% commission booking engine.`}
+            compact
+            onRequestUpgrade={() => openSalesModal("Personal Boutique Hotel Website, Photo Gallery & Reviews")}
+          />
         )
       ) : (
         <>
@@ -216,21 +208,19 @@ export default function SettingsPage() {
             <span className="rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-label text-[11px]">
               0% OTA Commission
             </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${
-                !canDirectBooking
-                  ? "bg-warning-container text-on-warning-container"
-                  : bookingEnabled
-                  ? "bg-success-container text-on-success-container"
-                  : "bg-warning-container text-on-warning-container"
-              }`}
-            >
-              {!canDirectBooking
-                ? `Locked on ${entitlements?.packageName ?? "Starter"}`
-                : bookingEnabled
-                ? "Live & Accepting Bookings"
-                : "Paused"}
-            </span>
+            {!canDirectBooking ? (
+              <PlanTierBadge tier="pro" />
+            ) : (
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${
+                  bookingEnabled
+                    ? "bg-success-container text-on-success-container"
+                    : "bg-warning-container text-on-warning-container"
+                }`}
+              >
+                {bookingEnabled ? "Live & Accepting Bookings" : "Paused"}
+              </span>
+            )}
           </div>
           <h2 className="font-headline text-title-md text-light-on-surface">
             Public Direct Booking Engine Link
@@ -265,10 +255,17 @@ export default function SettingsPage() {
           ) : (
             <button
               type="button"
-              onClick={() => openSalesModal("Commission-Free Direct Booking Engine")}
-              className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
+              onClick={() =>
+                dispatchUpgradeBanner({
+                  featureLabel: "0% Commission Direct Booking Website",
+                  tier: "pro",
+                  description:
+                    "Accept commission-free direct bookings directly into your Tape Chart & Front Desk.",
+                })
+              }
+              className="rounded bg-[#0D3B2E] text-white px-4 py-2 font-label text-label-sm hover:opacity-95"
             >
-              Upgrade to Enable →
+              Get Pro to Enable →
             </button>
           )}
         </div>

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
+import { EmeraldUpgradeAdBanner } from "@/components/PlanUpgradeBanner";
 import { apiFetch } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageCompress";
 import { buildPartnerRelayMessage, openWhatsAppLink } from "@/lib/whatsapp";
@@ -166,31 +167,20 @@ export function ConciergePanel() {
 
   if (!enabled) {
     return (
-      <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">
-              lock
-            </span>
-            <h2 className="font-headline text-title-md text-light-on-surface">
-              In-Room QR Digital Concierge &amp; Upsell Queue
-            </h2>
-            <span className="rounded-full bg-warning-container text-on-warning-container px-2.5 py-0.5 font-label text-[11px]">
-              Pro Feature · Current: {entitlements?.packageName ?? "Starter"}
-            </span>
-          </div>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Let guests scan a room QR tent card to order late checkout, airport transfers, or extra towels and post charges directly to Folio Window 2.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => openSalesModal("In-Room QR Digital Concierge & Upsell Menu")}
-          className="shrink-0 rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95"
-        >
-          Upgrade to Unlock →
-        </button>
-      </section>
+      <EmeraldUpgradeAdBanner
+        tier="pro"
+        featureName="In-Room QR Digital Concierge & Local Partner Dispatch"
+        currentPlan={entitlements?.packageName ?? "Starter"}
+        compact
+        description="Let guests scan a room QR tent card to order room service, spa sessions, or airport transfers—and dispatch trusted local drivers via WhatsApp with 4-digit pickup codes."
+        bullets={[
+          "Room-specific QR menus with 1-click Folio Window 2 posting",
+          "Trusted driver & tour guide directory with zero-login magic links",
+          "4-digit guest pickup verification codes",
+          "Automated weekly partner payouts synced to Live Hotel P&L",
+        ]}
+        onRequestUpgrade={() => openSalesModal("In-Room QR Digital Concierge & Local Partners")}
+      />
     );
   }
 
