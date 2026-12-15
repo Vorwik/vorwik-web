@@ -59,6 +59,5 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: `${base.replace(/\/+$/, "")}/sitemap.xml`,
-    host: base.replace(/\/+$/, ""),
   };
 }

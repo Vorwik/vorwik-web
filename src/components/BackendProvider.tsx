@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   API_BASE_URL,
   apiFetch,
+  hasStoredSessionHint,
   setActivePropertyHeader,
   setAuthSession,
   type AuthUser,
@@ -11,6 +12,41 @@ import {
   type OrgEntitlements,
   type OrgMembership,
 } from "@/lib/api";
+
+const PUBLIC_MARKETING_EXACT = new Set([
+  "/",
+  "/about",
+  "/features",
+  "/modules",
+  "/architecture",
+  "/pricing",
+  "/security",
+  "/onboarding-process",
+  "/contact",
+  "/quotation-template",
+  "/privacy",
+  "/terms",
+  "/refund-policy",
+  "/data-policy",
+  "/signup",
+]);
+
+const PUBLIC_MARKETING_PREFIXES = [
+  "/hotel/",
+  "/book/",
+  "/pulse/",
+  "/feedback/",
+  "/dining-vote/",
+  "/room/",
+  "/checkin/",
+  "/stay/",
+  "/driver/",
+];
+
+function isPublicSeoRoute(pathname: string): boolean {
+  if (PUBLIC_MARKETING_EXACT.has(pathname)) return true;
+  return PUBLIC_MARKETING_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
 
 export type BackendStatus = "connecting" | "live" | "unauthenticated";
 
@@ -179,6 +215,14 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
+    if (isPublicSeoRoute(pathname) && !hasStoredSessionHint()) {
+      setStatus("unauthenticated");
+      return () => {
+        active = false;
+      };
+    }
+
     fetch(`${API_BASE_URL}/auth/refresh`, {
       method: "POST",
       credentials: "include",
@@ -193,6 +237,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
           setStatus("live");
           await Promise.all([reloadProperties(), reloadEntitlements()]);
         } else {
+          setAuthSession(null, null);
           setStatus("unauthenticated");
         }
       })

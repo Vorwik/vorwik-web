@@ -114,9 +114,31 @@ let inMemoryAccessToken: string | null = null;
 let inMemoryOrgId: string | null = null;
 let inMemoryPropertyId: string | null = null;
 
+const SESSION_HINT_KEY = "vorwik_has_session";
+
+export function hasStoredSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function setAuthSession(token: string | null, orgId: string | null) {
   inMemoryAccessToken = token;
   inMemoryOrgId = orgId;
+  if (typeof window !== "undefined") {
+    try {
+      if (token) {
+        window.localStorage.setItem(SESSION_HINT_KEY, "1");
+      } else {
+        window.localStorage.removeItem(SESSION_HINT_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
   if (!token) {
     inMemoryPropertyId = null;
   }

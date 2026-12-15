@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -190,19 +190,31 @@ const ENQUIRY_TYPES = [
   "Security Enquiry",
 ] as const;
 
-export function ContactPageClient() {
+function ContactQueryTypeSync({
+  onMatchType,
+}: {
+  onMatchType: (matched: string) => void;
+}) {
   const searchParams = useSearchParams();
   const initialType = searchParams.get("type");
-  const matchedType =
-    ENQUIRY_TYPES.find((t) => t.toLowerCase() === (initialType || "").toLowerCase()) ||
-    "Sales Enquiry";
 
+  useEffect(() => {
+    const matched = ENQUIRY_TYPES.find(
+      (t) => t.toLowerCase() === (initialType || "").toLowerCase()
+    );
+    if (matched) onMatchType(matched);
+  }, [initialType, onMatchType]);
+
+  return null;
+}
+
+export function ContactPageClient() {
   const [name, setName] = useState("");
   const [hotelName, setHotelName] = useState("");
   const [email, setEmail] = useState("");
   const [country, setCountry] = useState("");
   const [roomsCount, setRoomsCount] = useState("20");
-  const [enquiryType, setEnquiryType] = useState<string>(matchedType);
+  const [enquiryType, setEnquiryType] = useState<string>("Sales Enquiry");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -286,6 +298,9 @@ export function ContactPageClient() {
 
   return (
     <Site>
+      <Suspense fallback={null}>
+        <ContactQueryTypeSync onMatchType={setEnquiryType} />
+      </Suspense>
       <main>
         <PageIntro
           label="CONTACT VORWIK"

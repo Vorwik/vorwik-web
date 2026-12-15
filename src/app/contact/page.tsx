@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { ContactPageClient } from "@/components/marketing/OnboardingContactClient";
 import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
@@ -23,9 +22,7 @@ export default function ContactPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSONLD) }}
       />
-      <Suspense fallback={null}>
-        <ContactPageClient />
-      </Suspense>
+      <ContactPageClient />
     </>
   );
 }

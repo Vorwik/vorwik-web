@@ -4,7 +4,7 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata, SITE_URL } from "@/lib/
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/about",
-  title: "About VORWIK & Founder Sachini Gunasekara — Hotel PMS Developer",
+  title: "About VORWIK & Founder Sachini Gunasekara",
   description:
     "Meet Sachini Gunasekara (Computer Science & Engineering undergraduate, University of Moratuwa, Sri Lanka), founder and developer of VORWIK PMS — transparent hotel management software for independent hotels.",
   keywords: [
