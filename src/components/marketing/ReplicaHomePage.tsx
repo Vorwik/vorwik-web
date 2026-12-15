@@ -1056,37 +1056,6 @@ export function ReplicaHomePage() {
           </div>
         </section>
 
-        {/* Founder & Leadership */}
-        <section id="founder" className="section">
-          <div className="max-w-5xl mx-auto px-6">
-            <div className="rounded-2xl border border-[#cfe2d8] bg-[#f4faf7] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-2.5 max-w-2xl">
-                <span className="eyebrow">
-                  <span /> FOUNDER &amp; ENGINEERING
-                </span>
-                <h2 className="text-2xl font-semibold text-[#141f1a]">
-                  Built for independent hoteliers by Sachini Gunasekara
-                </h2>
-                <p className="text-sm text-[#465850] leading-relaxed">
-                  <strong>VORWIK PMS</strong> was founded and engineered by{" "}
-                  <strong>Sachini Gunasekara</strong> (Computer Science &amp; Engineering,
-                  University of Moratuwa, Sri Lanka) to give boutique hotels, resorts, and
-                  villas unified reservations, 0% commission direct bookings, and real financial
-                  control with responsive founder-led onboarding.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
-                <Link href="/about" rel="author" className="button button-primary">
-                  About Sachini Gunasekara <ArrowRight size={15} />
-                </Link>
-                <Link href="/contact" className="button button-outline">
-                  Schedule Live Demo <ArrowUpRight size={15} />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* Product Hunt Launch Strip */}
         <section className="max-w-3xl mx-auto px-6 pb-10 flex flex-col items-center gap-4">
           <a
@@ -1201,6 +1170,22 @@ export function ReplicaHomePage() {
             Product Hunt <ArrowUpRight size={12} />
           </a>
         </div>
+        <p id="founder" className="mt-4 pt-3 border-t border-[var(--border)]/60 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+          Founder &amp; Engineering: Built for independent hoteliers by{" "}
+          <Link href="/about" rel="author" className="underline hover:text-[var(--primary)]">
+            Sachini Gunasekara
+          </Link>{" "}
+          (Computer Science &amp; Engineering, University of Moratuwa, Sri Lanka) to give boutique
+          hotels, resorts, and villas unified reservations, 0% commission direct bookings, and real
+          financial control with responsive founder-led onboarding.{" "}
+          <Link href="/about" className="underline hover:text-[var(--primary)]">
+            About Sachini Gunasekara
+          </Link>{" "}
+          ·{" "}
+          <Link href="/contact" className="underline hover:text-[var(--primary)]">
+            Schedule Live Demo
+          </Link>
+        </p>
       </footer>
 
       {/* Floating WhatsApp Chat Button */}
