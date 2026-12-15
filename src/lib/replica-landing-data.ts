@@ -343,8 +343,8 @@ export const faqs: [string, string][] = [
     "Seven role-based permission levels restrict every staff member strictly to what they need, backed by 6-digit email PIN verification, tenant isolation, and an append-only audit log.",
   ],
   [
-    "Who founded VORWIK PMS?",
-    "VORWIK PMS was founded and engineered by Sachini Gunasekara, a Computer Science and Engineering undergraduate at the University of Moratuwa in Sri Lanka, to provide independent hotels, resorts, and villas with modern hotel management software and direct founder-led support.",
+    "Who is behind VORWIK?",
+    "VORWIK is founded and maintained by Sachini Gunasekara, a Computer Science and Engineering undergraduate at the University of Moratuwa in Sri Lanka. Instead of anonymous ticket queues, hoteliers have a real, accountable person standing directly behind the platform—personally overseeing onboarding, staff training, and responsive ongoing support.",
   ],
 ];
 
