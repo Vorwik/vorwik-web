@@ -15,7 +15,7 @@ interface PublicPkg {
   code: string;
   name: string;
   tagline: string;
-  monthlyPriceUsd: number;
+  monthlyPriceUsd?: number;
   maxProperties: number;
   maxRooms: number;
   maxStaff: number;
@@ -138,6 +138,12 @@ export function LivePricingClient() {
                     )}
                   </div>
                   <p className="text-sm text-[#18392b]/75 min-h-[42px]">{tier.tagline}</p>
+                  <div className="pt-2 border-t border-[#e3ece7]">
+                    <div className="text-xl font-bold text-[#066839]">Custom or package quote</div>
+                    <p className="text-xs text-[#18392b]/65 mt-0.5">
+                      Monthly &amp; annual options tailored to your room count
+                    </p>
+                  </div>
                   <ul className="space-y-2 pt-2 border-t border-[#e3ece7] text-sm">
                     {tier.points.map((pt) => (
                       <li key={pt} className="flex items-start gap-2 text-[#18392b]">
@@ -187,13 +193,11 @@ export function LivePricingClient() {
                     <p className="text-sm text-[#18392b]/75 min-h-[42px]">{pkg.tagline}</p>
 
                     <div className="pt-2 border-t border-[#e3ece7]">
-                      <div className="text-3xl font-bold font-mono text-[#066839]">
-                        {pkg.monthlyPriceUsd === 0 ? "Free" : `$${pkg.monthlyPriceUsd.toFixed(0)}`}
-                        {pkg.monthlyPriceUsd > 0 && (
-                          <span className="text-sm font-normal text-[#18392b]/65"> / month</span>
-                        )}
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-2 text-xs font-mono text-[#18392b]/80">
+                      <div className="text-xl font-bold text-[#066839]">Custom or package quote</div>
+                      <p className="text-xs text-[#18392b]/65 mt-0.5">
+                        Monthly &amp; annual options tailored to your room count
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2 text-xs font-mono text-[#18392b]/80">
                         <span className="rounded bg-[#eef6f1] px-2 py-0.5">
                           Up to {pkg.maxRooms >= 9999 ? "Unlimited" : pkg.maxRooms} rooms
                         </span>

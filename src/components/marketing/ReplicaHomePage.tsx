@@ -995,7 +995,7 @@ export function ReplicaHomePage() {
                       marginTop: 10,
                     }}
                   >
-                    View live package rates →
+                    Compare full package features →
                   </Link>
 
                   <div className="plan-includes">
