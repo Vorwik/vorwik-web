@@ -167,7 +167,7 @@ export function QuotationTemplateClient() {
           <div className="font-mono text-[10px] uppercase tracking-wider text-[#066839]">Service Provider (Individual)</div>
           <div className="font-semibold text-[#141f1a]">{VORWIK_LEGAL_PROFILE.founderName} (operating VORWIK PMS)</div>
           <p className="text-[#465850]">
-            Independent Software Developer, Sri Lanka. Note: VORWIK is an early-stage independent software venture and is not currently an incorporated company.
+            Independent Software Engineer, Sri Lanka (individual service provider operating VORWIK PMS; not an incorporated corporate entity).
           </p>
           <div>Sales: {VORWIK_LEGAL_PROFILE.salesEmail} · Support: {VORWIK_LEGAL_PROFILE.supportEmail}</div>
         </div>
