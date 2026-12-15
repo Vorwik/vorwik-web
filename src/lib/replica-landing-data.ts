@@ -342,6 +342,10 @@ export const faqs: [string, string][] = [
     "How does staff access stay secure across departments?",
     "Seven role-based permission levels restrict every staff member strictly to what they need, backed by 6-digit email PIN verification, tenant isolation, and an append-only audit log.",
   ],
+  [
+    "Who founded VORWIK PMS?",
+    "VORWIK PMS was founded and engineered by Sachini Gunasekara, a Computer Science and Engineering undergraduate at the University of Moratuwa in Sri Lanka, to provide independent hotels, resorts, and villas with modern hotel management software and direct founder-led support.",
+  ],
 ];
 
 /** Illustrative estimate: 70% occupancy, 15% OTA commission, 30% direct shift, 15m saved/room-night. */

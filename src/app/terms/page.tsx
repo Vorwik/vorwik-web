@@ -4,9 +4,9 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/terms",
-  title: "Terms of Service (Preliminary Draft)",
+  title: "Terms of Service",
   description:
-    "Preliminary Terms of Service covering VORWIK PMS packages, room limits, customer responsibilities, support scope, and limitations of liability.",
+    "VORWIK PMS Terms of Service covering subscription packages, room limits, customer responsibilities, support scope, and service terms.",
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

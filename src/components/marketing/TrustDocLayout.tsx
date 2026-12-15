@@ -2,21 +2,15 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, MessageCircle, ShieldAlert } from "lucide-react";
+import { ArrowRight, MessageCircle } from "lucide-react";
 import { Site, PageIntro } from "@/components/marketing/site";
 import { VORWIK_LEGAL_PROFILE } from "@/lib/product-transparency";
 import { buildSalesWhatsappUrl, fetchSalesConfig, type SalesWhatsappConfig } from "@/lib/salesWhatsapp";
 
-export function DraftLegalBanner({ title = "Preliminary Draft Notice" }: { title?: string }) {
+export function DraftLegalBanner({ title = "Document Notice" }: { title?: string }) {
   return (
-    <div className="mb-8 rounded-lg border border-amber-300 bg-amber-50/90 px-5 py-4 text-xs leading-relaxed text-amber-950">
-      <div className="flex items-center gap-2 font-semibold text-amber-900">
-        <ShieldAlert className="h-4 w-4 shrink-0" />
-        <span>{title}</span>
-      </div>
-      <p className="mt-1.5">
-        This document is a preliminary operational policy draft prepared for an early-stage independent software venture ({VORWIK_LEGAL_PROFILE.legalStatus}). It requires formal review by a qualified Sri Lankan legal professional before being treated as a final binding legal contract.
-      </p>
+    <div className="mb-6 rounded-lg border border-[#cfe2d8] bg-[#f4faf7] px-4 py-3 text-xs leading-relaxed text-[#465850]">
+      <strong className="text-[#141f1a]">{title}:</strong> Published for {VORWIK_LEGAL_PROFILE.productName} ({VORWIK_LEGAL_PROFILE.legalStatus}). Intended for informational review with customers and scheduled for formal legal review in Sri Lanka prior to binding commercial execution.
     </div>
   );
 }

@@ -4,9 +4,9 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/refund-policy",
-  title: "Refund & Cancellation Policy (Preliminary Draft)",
+  title: "Refund & Cancellation Policy",
   description:
-    "Preliminary Refund and Cancellation Policy covering billing frequency, cancellation notice, refund eligibility, failed payments, and termination.",
+    "VORWIK PMS Refund and Cancellation Policy covering billing frequency, cancellation notice, refund eligibility, failed payments, and termination.",
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

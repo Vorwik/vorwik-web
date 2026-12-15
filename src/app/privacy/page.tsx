@@ -4,9 +4,9 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/privacy",
-  title: "Privacy Policy (Preliminary Draft)",
+  title: "Privacy Policy",
   description:
-    "Preliminary Privacy Policy explaining what data VORWIK PMS collects, how guest and hotel information is handled, third-party infrastructure, and deletion requests.",
+    "VORWIK PMS Privacy Policy covering account, hotel, and guest data collection, security practices, infrastructure categories, and data deletion requests.",
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

@@ -388,10 +388,9 @@ export function ReplicaHomePage() {
             </p>
 
             <p className="hero-description">
-              Direct booking engine, AI passport check-in, multilingual guest pulse,
-              kitchen bills, payroll, and live hotel P&amp;L.
-              <br className="desktop-break" /> Together in one workspace without
-              enterprise bloat.
+              <strong>VORWIK PMS</strong> brings your direct booking engine, AI passport check-in,
+              multilingual guest pulse, kitchen bills, payroll, and live hotel P&amp;L
+              <br className="desktop-break" /> together in one workspace without enterprise bloat.
             </p>
 
             <div className="hero-buttons">
@@ -1057,6 +1056,37 @@ export function ReplicaHomePage() {
           </div>
         </section>
 
+        {/* Founder & Leadership */}
+        <section id="founder" className="section">
+          <div className="max-w-5xl mx-auto px-6">
+            <div className="rounded-2xl border border-[#cfe2d8] bg-[#f4faf7] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="space-y-2.5 max-w-2xl">
+                <span className="eyebrow">
+                  <span /> FOUNDER &amp; ENGINEERING
+                </span>
+                <h2 className="text-2xl font-semibold text-[#141f1a]">
+                  Built for independent hoteliers by Sachini Gunasekara
+                </h2>
+                <p className="text-sm text-[#465850] leading-relaxed">
+                  <strong>VORWIK PMS</strong> was founded and engineered by{" "}
+                  <strong>Sachini Gunasekara</strong> (Computer Science &amp; Engineering,
+                  University of Moratuwa, Sri Lanka) to give boutique hotels, resorts, and
+                  villas unified reservations, 0% commission direct bookings, and real financial
+                  control with responsive founder-led onboarding.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
+                <Link href="/about" rel="author" className="button button-primary">
+                  About Sachini Gunasekara <ArrowRight size={15} />
+                </Link>
+                <Link href="/contact" className="button button-outline">
+                  Schedule Live Demo <ArrowUpRight size={15} />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Product Hunt Launch Strip */}
         <section className="max-w-3xl mx-auto px-6 pb-10 flex flex-col items-center gap-4">
           <a
@@ -1161,8 +1191,8 @@ export function ReplicaHomePage() {
           </div>
         </div>
         <div className="footer-bottom pt-5">
-          <span>© 2026 VORWIK · Built independently by Sachini Gunasekara in Sri Lanka.</span>
-          <span>0% VORWIK booking commission · iCal OTA calendar sync · Preliminary legal drafts</span>
+          <span>© 2026 VORWIK · Founded by Sachini Gunasekara · Sri Lanka.</span>
+          <span>0% VORWIK booking commission · iCal OTA calendar sync · Role-based security</span>
           <a
             href="https://www.producthunt.com/products/vorwik-pms"
             target="_blank"

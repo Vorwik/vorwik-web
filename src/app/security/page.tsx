@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import { SecurityPageClient } from "@/components/marketing/pages";
 import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";

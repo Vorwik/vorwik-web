@@ -4,9 +4,9 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/data-policy",
-  title: "Data Processing & Customer Data Policy (Preliminary Draft)",
+  title: "Data Processing & Customer Data Policy",
   description:
-    "Preliminary policy detailing customer data ownership, strict multi-tenant data isolation, transient OCR handling, retention, and deletion.",
+    "VORWIK PMS customer data policy detailing hotel data ownership, strict multi-tenant isolation, transient ID OCR handling, retention, and deletion.",
 });
 
 const BREADCRUMB_JSONLD = buildBreadcrumbJsonLd([

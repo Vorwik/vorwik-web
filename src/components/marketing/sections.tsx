@@ -49,7 +49,7 @@ export function TrustBar() {
   return (
     <section className="trust container-shell">
       <p className="trust-intro">
-        Independently engineered in Sri Lanka. Clear architecture, transparent capabilities, direct accountability.
+        Engineered for modern independent hospitality. Strict multi-tenant isolation, conflict-locked inventory, and dedicated founder-led onboarding.
       </p>
       <div className="trust-grid">
         {[

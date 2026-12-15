@@ -83,8 +83,85 @@ export function LivePricingClient() {
           </p>
         </div>
 
-        {loading ? (
-          <div className="text-center py-12 text-sm text-[#18392b]/70">Loading live packages...</div>
+        {loading && packages.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                name: "Starter",
+                tagline: "Essential front-desk, reservations, housekeeping, and guest billing for independent hotels.",
+                badge: "",
+                points: [
+                  "Visual Tape Chart & Reservations Calendar",
+                  "Front Desk Arrivals, Departures & Dirty-Room Gate",
+                  "Housekeeping & Maintenance OOO Queues",
+                  "Guest Folios, Receipts & Legal Tax Invoice PDFs",
+                ],
+              },
+              {
+                name: "Pro",
+                tagline: "Complete AI hospitality operations, 0% commission direct booking engine, payroll & live P&L.",
+                badge: "Most Popular",
+                points: [
+                  "Everything in Starter",
+                  "0% VORWIK-Commission Direct Booking Website",
+                  "AI Passport / ID OCR Check-In & Guest Pulse AI",
+                  "Night Audit, Cash Shifts, Staff Payroll & Live Hotel P&L",
+                ],
+              },
+              {
+                name: "Collection",
+                tagline: "Unified portfolio visibility and multi-property management for hospitality groups.",
+                badge: "",
+                points: [
+                  "Everything in Pro",
+                  "Multi-Property Workspace & Portfolio Analytics",
+                  "Custom Room & Property Caps",
+                  "Cross-Property VIP Guest Recognition & Guided Onboarding",
+                ],
+              },
+            ].map((tier) => (
+              <section
+                key={tier.name}
+                className={`rounded-xl bg-white p-6 flex flex-col justify-between gap-6 ${
+                  tier.badge
+                    ? "border-2 border-[#066839] shadow-lg"
+                    : "border border-[#d7e2dc] shadow-sm"
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-bold">{tier.name}</h2>
+                    {tier.badge && (
+                      <span className="rounded-full bg-[#066839] text-white px-2.5 py-0.5 text-[11px] font-semibold">
+                        {tier.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-[#18392b]/75 min-h-[42px]">{tier.tagline}</p>
+                  <ul className="space-y-2 pt-2 border-t border-[#e3ece7] text-sm">
+                    {tier.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2 text-[#18392b]">
+                        <span className="text-[#066839] font-bold">✓</span>
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <a
+                  href={buildSalesWhatsappUrl(salesConfig, { packageName: tier.name })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`block w-full text-center rounded-lg py-2.5 text-sm font-semibold ${
+                    tier.badge
+                      ? "bg-[#066839] text-white hover:bg-[#0f5132]"
+                      : "border border-[#066839] text-[#066839] hover:bg-[#eef6f1]"
+                  }`}
+                >
+                  Talk to sales on WhatsApp · {tier.name}
+                </a>
+              </section>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {packages.map((pkg) => {

@@ -114,8 +114,8 @@ export function SecurityPageClient() {
       <main>
         <PageIntro
           label="TRUST & SECURITY"
-          title="Honest security architecture and operational practices."
-          text="Verified technical safeguards, real multi-tenant isolation, transparent third-party infrastructure, and clear disclosures on what is live vs under internal development."
+          title="Security architecture and operational practices."
+          text="Strict multi-tenant isolation, role-based access control, transient ID OCR processing, and transparent data protection practices."
         />
         <SecuritySection />
         <section className="container-shell pb-12">

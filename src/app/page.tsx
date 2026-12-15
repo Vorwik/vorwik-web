@@ -5,18 +5,18 @@ import { buildPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/",
-  absoluteTitle: "VORWIK — Cloud Hotel PMS, 0% Direct Booking & Boutique Hotel Software",
+  absoluteTitle: "VORWIK PMS — Hotel Management System & 0% Direct Booking Engine",
   description:
-    "VORWIK (VORWIK PMS), founded by Sachini Gunasekara in Sri Lanka, is the all-in-one cloud Hotel PMS for independent hotels: reservations, direct booking website, two-way OTA iCal sync, In-Room QR Concierge, staff payroll, and live hotel P&L.",
+    "VORWIK PMS, founded by Sachini Gunasekara, unifies cloud hotel reservations, 0% commission direct bookings, OTA iCal sync, QR concierge, payroll & live P&L.",
   keywords: [
     "VORWIK",
     "VORWIK PMS",
     "VORWIK Hotel Management System",
     "Sachini Gunasekara",
+    "Sachini Gunasekara VORWIK",
     "independent hotel PMS",
     "boutique hotel software Sri Lanka",
-    "direct hotel booking engine",
-    "two-way iCal OTA sync",
+    "commission-free direct booking engine",
   ],
 });
 

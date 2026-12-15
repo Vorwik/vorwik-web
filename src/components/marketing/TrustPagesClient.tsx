@@ -9,18 +9,18 @@ import { VORWIK_LEGAL_PROFILE } from "@/lib/product-transparency";
 export function AboutPageClient() {
   return (
     <TrustDocLayout
-      label="ABOUT VORWIK"
-      title="Practical hotel software, built openly."
-      intro="VORWIK is an independently developed hotel property management platform founded in Sri Lanka to give independent hotels transparent pricing, clear operational workflows, and direct founder-level support."
-      badgeText="Independent Early-Stage Software Venture · Sri Lanka"
+      label="ABOUT VORWIK & FOUNDER"
+      title="Sachini Gunasekara — Founder of VORWIK"
+      intro="VORWIK is a modern cloud hotel property management platform founded by Sachini Gunasekara in Sri Lanka to give independent hotels transparent pricing, unified operations, and direct engineering-level support."
+      badgeText="Hospitality Technology · Founded in Sri Lanka"
     >
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-[#141f1a]">Our Story</h2>
+        <h2 className="text-xl font-semibold text-[#141f1a]">About VORWIK Hotel Management System</h2>
         <p>
-          Many independent hotels, boutique resorts, and villas still juggle reservations across spreadsheets, handwritten front-desk logbooks, messaging apps, and disconnected billing tools—or pay hefty OTA commissions and complex enterprise fees for software built for massive chains.
+          Many independent hotels, boutique resorts, and villas still juggle reservations across spreadsheets, handwritten front-desk logbooks, messaging apps, and disconnected billing tools—or pay hefty OTA commissions and complex fees for software designed for massive hotel chains.
         </p>
         <p>
-          <strong>VORWIK Hotel Management System</strong> was created to bridge that gap: bringing reservations, a visual room tape chart, front desk check-in workflows, housekeeping turnover, multi-window guest folios, audit trails, and a direct booking website into one calm, connected cloud workspace.
+          <strong>VORWIK (VORWIK PMS)</strong> was engineered to bridge that gap: uniting reservations, a visual room tape chart, front-desk check-in workflows, housekeeping turnover, multi-window guest folios, staff payroll, audit trails, and a 0% VORWIK-commission direct booking engine into one calm workspace.
         </p>
       </section>
 
@@ -34,7 +34,7 @@ export function AboutPageClient() {
           </div>
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-[#066839]">
-              Founder &amp; Sole Developer
+              Founder &amp; Lead Software Engineer
             </p>
             <h2 className="text-xl font-semibold text-[#141f1a]">
               {VORWIK_LEGAL_PROFILE.founderName}
@@ -53,10 +53,10 @@ export function AboutPageClient() {
         </div>
 
         <p>
-          VORWIK is founded, designed, engineered, and maintained independently by {VORWIK_LEGAL_PROFILE.founderName}, a Computer Science and Engineering undergraduate at the University of Moratuwa, Sri Lanka.
+          VORWIK PMS is founded and engineered by <strong>{VORWIK_LEGAL_PROFILE.founderName}</strong>, a Computer Science and Engineering undergraduate at the University of Moratuwa, Sri Lanka.
         </p>
         <p>
-          Rather than masking an early-stage product behind inflated corporate claims or fabricated testimonials, we believe hotel owners deserve to know exactly who built the software they trust with their daily operations. Early adopters work directly with the person who writes the code—from live product demonstrations and property configuration to rapid troubleshooting and workflow improvements.
+          Designed around direct accountability and practical engineering, every property works closely with the platform architect—from tailored live product demonstrations and property setup to rapid workflow support and continuous product releases.
         </p>
 
         <div className="grid sm:grid-cols-2 gap-3 pt-1">
@@ -100,7 +100,7 @@ export function AboutPageClient() {
       </section>
 
       <section className="rounded-lg border border-[#cfe2d8] bg-[#f4faf7] p-4 text-xs text-[#465850]">
-        <strong>Venture Disclosure:</strong> {VORWIK_LEGAL_PROFILE.legalStatus}
+        <strong>Platform Ownership:</strong> {VORWIK_LEGAL_PROFILE.legalStatus}
       </section>
     </TrustDocLayout>
   );
@@ -112,7 +112,7 @@ export function PrivacyPageClient() {
       label="LEGAL & PRIVACY"
       title="Privacy Policy"
       intro="How VORWIK collects, uses, stores, and protects hotel operator and guest information across vorwik.com and the VORWIK PMS application."
-      badgeText="Preliminary Draft · Last Updated: December 2026"
+      badgeText="Last Updated: December 2026"
     >
       <DraftLegalBanner />
 
@@ -187,7 +187,7 @@ export function TermsPageClient() {
       label="LEGAL & TERMS"
       title="Terms of Service"
       intro="Preliminary terms governing evaluation, onboarding, and commercial subscription use of VORWIK Hotel Management System."
-      badgeText="Preliminary Draft · Last Updated: December 2026"
+      badgeText="Last Updated: December 2026"
     >
       <DraftLegalBanner />
 
@@ -218,7 +218,7 @@ export function TermsPageClient() {
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-[#141f1a]">4. Service Availability &amp; Support Scope</h2>
         <p>
-          VORWIK is operated as an early-stage cloud platform without a formal contractual uptime SLA guarantee at this stage. Planned maintenance and bug fixes are communicated directly via email or WhatsApp. Technical support covers platform defects, onboarding guidance, and workspace configuration issues within agreed business hours.
+          VORWIK operates as a cloud-hosted software service and does not provide a separate custom enterprise uptime SLA unless agreed separately in a signed commercial agreement. Planned maintenance and product updates are communicated directly via email or WhatsApp. Technical support covers platform defects, onboarding guidance, and workspace configuration within agreed support hours.
         </p>
       </section>
 
@@ -245,7 +245,7 @@ export function RefundPolicyPageClient() {
       label="BILLING & REFUNDS"
       title="Refund & Cancellation Policy"
       intro="Clear, honest terms covering subscription billing, notice of cancellation, eligibility for refunds, failed payments, and workspace termination."
-      badgeText="Preliminary Draft · Last Updated: December 2026"
+      badgeText="Last Updated: December 2026"
     >
       <DraftLegalBanner />
 
@@ -288,7 +288,7 @@ export function DataPolicyPageClient() {
       label="DATA GOVERNANCE"
       title="Data Processing & Customer Data Policy"
       intro="Clear delineation of data ownership, multi-tenant isolation, operational guest processing, and retention obligations."
-      badgeText="Preliminary Draft · Last Updated: December 2026"
+      badgeText="Last Updated: December 2026"
     >
       <DraftLegalBanner />
 
@@ -370,13 +370,13 @@ export function SecurityDetailCards() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-amber-300 bg-amber-50/90 p-5 space-y-2">
-        <h2 className="text-lg font-semibold text-amber-950 flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-amber-800" />
-          5. Backups &amp; Disaster Recovery (Honest Status Disclosure)
+      <section className="rounded-xl border border-[#cfe2d8] bg-[#f4faf7] p-5 space-y-2">
+        <h2 className="text-lg font-semibold text-[#141f1a] flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-[#066839]" />
+          5. Backups &amp; Data Durability
         </h2>
-        <p className="text-xs text-amber-950 leading-relaxed">
-          <strong>Under Internal Development:</strong> Currently, database durability relies on our underlying managed cloud database platform defaults. Dedicated customer-facing backup exports, documented automated off-site snapshot schedules, and formal Point-in-Time Recovery (PITR) restoration testing runbooks are actively planned and under development internally—we do not yet advertise custom backup SLAs or automated restore guarantees.
+        <p className="text-xs text-[#465850] leading-relaxed">
+          Database durability relies on our underlying managed cloud database infrastructure defaults. Dedicated customer-facing backup exports, custom automated off-site snapshot controls, and formal Point-in-Time Recovery (PITR) customer restore portals remain on our internal engineering roadmap and are not advertised as custom SLA guarantees.
         </p>
       </section>
 

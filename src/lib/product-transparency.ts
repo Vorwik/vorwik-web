@@ -6,7 +6,7 @@ export const VORWIK_LEGAL_PROFILE = {
   founderName: "Sachini Gunasekara",
   founderEducation: "Computer Science & Engineering Undergraduate, University of Moratuwa, Sri Lanka",
   legalStatus:
-    "Independently developed software product operated by an individual software developer in Sri Lanka (early-stage venture, not currently a registered corporate entity).",
+    "Independently developed software product operated by an individual software developer in Sri Lanka (not currently a registered corporate entity).",
   salesEmail: "sachinigunasekara2004@gmail.com",
   supportEmail: "vorwiktechnical@gmail.com",
   securityEmail: "vorwiktechnical@gmail.com",

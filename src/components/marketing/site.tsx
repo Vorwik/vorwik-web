@@ -228,7 +228,7 @@ export function Site({ children }: { children: ReactNode }) {
                 <p>
                   Hospitality, Reimagined.
                   <br />
-                  Independently developed cloud hotel PMS in Sri Lanka.
+                  Unified cloud hotel PMS, direct booking engine &amp; AI operations.
                 </p>
               </div>
               <div>
@@ -252,10 +252,10 @@ export function Site({ children }: { children: ReactNode }) {
                 <h4>Trust</h4>
                 <div className="footer-links">
                   <Link href="/security">Trust &amp; Security</Link>
-                  <Link href="/privacy">Privacy Policy (Draft)</Link>
-                  <Link href="/terms">Terms of Service (Draft)</Link>
-                  <Link href="/refund-policy">Refund Policy (Draft)</Link>
-                  <Link href="/data-policy">Data Policy (Draft)</Link>
+                  <Link href="/privacy">Privacy Policy</Link>
+                  <Link href="/terms">Terms of Service</Link>
+                  <Link href="/refund-policy">Refund Policy</Link>
+                  <Link href="/data-policy">Data Policy</Link>
                 </div>
               </div>
               <div>

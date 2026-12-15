@@ -4,14 +4,14 @@ import { buildBreadcrumbJsonLd, buildPublicPageMetadata, SITE_URL } from "@/lib/
 
 export const metadata: Metadata = buildPublicPageMetadata({
   path: "/about",
-  title: "About VORWIK & Founder Sachini Gunasekara",
+  absoluteTitle: "Sachini Gunasekara — Founder of VORWIK Hotel PMS",
   description:
-    "Meet Sachini Gunasekara (Computer Science & Engineering undergraduate, University of Moratuwa, Sri Lanka), founder and developer of VORWIK PMS — transparent hotel management software for independent hotels.",
+    "Sachini Gunasekara is the founder and lead software engineer of VORWIK PMS (vorwik.com), an independent cloud hotel management system built in Sri Lanka (University of Moratuwa).",
   keywords: [
     "Sachini Gunasekara",
     "Sachini Gunasekara VORWIK",
     "Sachini Gunasekara University of Moratuwa",
-    "Sachini Gunasekara Sri Lanka developer",
+    "Sachini Gunasekara software engineer",
     "VORWIK PMS founder",
     "About VORWIK",
   ],
@@ -22,27 +22,40 @@ const ABOUT_JSONLD = {
   "@graph": [
     buildBreadcrumbJsonLd([
       { name: "Home", path: "/" },
-      { name: "About VORWIK & Founder", path: "/about" },
+      { name: "Sachini Gunasekara — About VORWIK", path: "/about" },
     ]),
     {
       "@type": "ProfilePage",
       "@id": `${SITE_URL}/about#profilepage`,
       url: `${SITE_URL}/about`,
-      name: "About VORWIK & Founder Sachini Gunasekara",
-      dateModified: "2026-12-14",
+      name: "Sachini Gunasekara — Founder of VORWIK Hotel PMS",
+      dateModified: "2026-12-15",
       mainEntity: {
         "@type": "Person",
         "@id": `${SITE_URL}/about#founder`,
         name: "Sachini Gunasekara",
-        jobTitle: "Founder & Software Developer",
+        givenName: "Sachini",
+        familyName: "Gunasekara",
+        jobTitle: "Founder & Lead Software Engineer",
         description:
-          "Independent hospitality software developer in Sri Lanka and Computer Science & Engineering undergraduate at the University of Moratuwa. Creator of VORWIK Hotel Management System (VORWIK PMS).",
+          "Hospitality software engineer in Sri Lanka and Computer Science & Engineering undergraduate at the University of Moratuwa. Founder and architect of VORWIK Hotel Management System (VORWIK PMS).",
         url: `${SITE_URL}/about`,
+        alumniOf: {
+          "@type": "CollegeOrUniversity",
+          name: "University of Moratuwa",
+          sameAs: "https://uom.lk",
+        },
         affiliation: {
           "@type": "CollegeOrUniversity",
           name: "University of Moratuwa",
         },
+        founderOf: { "@id": `${SITE_URL}/#organization` },
         worksFor: { "@id": `${SITE_URL}/#organization` },
+        sameAs: [
+          `${SITE_URL}/about`,
+          "https://github.com/Vorwik",
+          "https://www.producthunt.com/products/vorwik-pms",
+        ],
       },
     },
   ],
