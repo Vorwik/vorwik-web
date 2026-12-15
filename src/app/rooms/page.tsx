@@ -7,6 +7,7 @@ import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { apiFetch, isPlanUpgradeError } from "@/lib/api";
+import { escapeHtml } from "@/lib/html";
 
 type OccupancyStatus = "Occupied" | "Reserved" | "Available" | "Out of Order";
 type HousekeepingStatus = "Inspected" | "Clean" | "Cleaning" | "Dirty" | "Maintenance";
@@ -356,14 +357,15 @@ export default function RoomsPage() {
     if (rooms.length === 0) return;
     const slug = selectedProperty.slug || selectedProperty.id;
     const origin = typeof window !== "undefined" ? window.location.origin : "https://vorwik.com";
+    const h = escapeHtml;
     const cardsHtml: string[] = [];
     for (const rm of rooms) {
       const url = `${origin}/room/${encodeURIComponent(slug)}/${encodeURIComponent(rm.number)}`;
       const svg = await QRCode.toString(url, { type: "svg", margin: 1, width: 170 });
       cardsHtml.push(`
         <div class="card">
-          <div class="hotel">${selectedProperty.name}</div>
-          <div class="room">${rm.number} · ${rm.type}</div>
+          <div class="hotel">${h(selectedProperty.name)}</div>
+          <div class="room">${h(rm.number)} · ${h(rm.type)}</div>
           <div class="qr">${svg}</div>
           <div class="cta">Scan for In-Room Digital Concierge</div>
           <div class="sub">Late Checkout · Breakfast · Transfers · Extra Towels · Housekeeping</div>
@@ -372,10 +374,11 @@ export default function RoomsPage() {
     }
     const win = window.open("", "_blank", "width=900,height=900");
     if (!win) return;
+    win.opener = null;
     win.document.write(`
       <html>
         <head>
-          <title>Room QR Tent Cards — ${selectedProperty.name}</title>
+          <title>Room QR Tent Cards — ${h(selectedProperty.name)}</title>
           <style>
             body { font-family: Inter, Arial, sans-serif; margin: 24px; color: #18392B; }
             .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }

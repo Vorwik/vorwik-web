@@ -12,6 +12,7 @@ import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
+import { escapeCsvCell } from "@/lib/html";
 import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
 function paymentBadge(status: Reservation["paymentStatus"]) {
@@ -171,7 +172,7 @@ export default function ReservationsPage() {
       r.paymentStatus,
       r.bookingStatus,
     ]);
-    const csv = [header, ...rows].map((row) => row.join(",")).join("\n");
+    const csv = [header, ...rows].map((row) => row.map(escapeCsvCell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

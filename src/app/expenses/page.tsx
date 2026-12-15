@@ -6,6 +6,7 @@ import { useBackend } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { apiFetch } from "@/lib/api";
+import { escapeCsvCell, escapeHtml } from "@/lib/html";
 
 interface ExpenseItem {
   id: string;
@@ -341,10 +342,12 @@ export default function ExpensesAndPayrollPage() {
   const handlePrintPayslip = (run: PayrollRun) => {
     const win = window.open("", "_blank", "width=720,height=780");
     if (!win) return;
+    win.opener = null;
+    const h = escapeHtml;
     win.document.write(`
       <html>
         <head>
-          <title>Payslip — ${run.employeeName} (${run.payMonth})</title>
+          <title>Payslip — ${h(run.employeeName)} (${h(run.payMonth)})</title>
           <style>
             body { font-family: Inter, Arial, sans-serif; padding: 36px; color: #18392B; }
             .hdr { border-bottom: 2px solid #066839; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; }
@@ -356,17 +359,17 @@ export default function ExpensesAndPayrollPage() {
         </head>
         <body>
           <div class="hdr">
-            <div><h2 style="margin:0">${selectedProperty.name}</h2><div style="font-size:12px;color:#555">Official Staff Payslip · ${run.payMonth}</div></div>
-            <div style="text-align:right;font-family:monospace"><strong>${run.code}</strong><div>${run.status}</div></div>
+            <div><h2 style="margin:0">${h(selectedProperty.name)}</h2><div style="font-size:12px;color:#555">Official Staff Payslip · ${h(run.payMonth)}</div></div>
+            <div style="text-align:right;font-family:monospace"><strong>${h(run.code)}</strong><div>${h(run.status)}</div></div>
           </div>
-          <p><strong>Employee:</strong> ${run.employeeName} · <strong>Role:</strong> ${run.roleTitle} (${run.department})</p>
+          <p><strong>Employee:</strong> ${h(run.employeeName)} · <strong>Role:</strong> ${h(run.roleTitle)} (${h(run.department)})</p>
           <table>
-            <tr><th>Earnings / Deductions</th><th class="amt">Amount (${run.currency})</th></tr>
+            <tr><th>Earnings / Deductions</th><th class="amt">Amount (${h(run.currency)})</th></tr>
             <tr><td>Base Monthly Salary</td><td class="amt">${run.baseSalary.toFixed(2)}</td></tr>
             <tr><td>Allowance / Overtime Bonus</td><td class="amt">${run.overtimeBonus.toFixed(2)}</td></tr>
             <tr><td>Service Charge Share</td><td class="amt">${run.serviceChargeShare.toFixed(2)}</td></tr>
             <tr><td>Deductions / Advances</td><td class="amt">-${run.deductions.toFixed(2)}</td></tr>
-            <tr class="tot"><td>Net Salary Payable</td><td class="amt">${run.currency} ${run.netPay.toFixed(2)}</td></tr>
+            <tr class="tot"><td>Net Salary Payable</td><td class="amt">${h(run.currency)} ${run.netPay.toFixed(2)}</td></tr>
           </table>
           <script>window.onload = function(){ window.print(); };</script>
         </body>
@@ -382,7 +385,7 @@ export default function ExpensesAndPayrollPage() {
       r.code, r.payMonth, r.employeeName, r.roleTitle, r.department,
       r.baseSalary, r.overtimeBonus, r.serviceChargeShare, r.deductions, r.netPay, r.currency, r.status,
     ]);
-    const csv = [header, ...rows].map((row) => row.join(",")).join("\n");
+    const csv = [header, ...rows].map((row) => row.map(escapeCsvCell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
 import { VorwikLogo } from "@/components/VorwikLogo";
 import { apiFetch } from "@/lib/api";
+import { sanitizeInternalRedirect } from "@/lib/html";
 
 type AuthMode = "password" | "forgot" | "verify_email" | "kiosk";
 
@@ -20,7 +21,7 @@ interface SetupTokenInfo {
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const nextPath = params.get("next") || "/overview";
+  const nextPath = sanitizeInternalRedirect(params.get("next"), "/overview");
   const prefilledEmail = params.get("email") || "";
   const setupToken = params.get("setup_token") || "";
   const {

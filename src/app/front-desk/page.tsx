@@ -12,6 +12,7 @@ import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
 import { UnifiedInboxPanel } from "@/components/UnifiedInboxPanel";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
+import { escapeHtml } from "@/lib/html";
 import {
   buildCheckoutReviewMessage,
   buildPreCheckinMessage,
@@ -158,10 +159,12 @@ export default function FrontDeskPage() {
   const handlePrintRegCard = (item: LiveFrontDeskItem) => {
     const win = window.open("", "_blank", "width=760,height=860");
     if (!win) return;
+    win.opener = null;
+    const h = escapeHtml;
     win.document.write(`
       <html>
         <head>
-          <title>Guest Registration Card — ${item.id}</title>
+          <title>Guest Registration Card — ${h(item.id)}</title>
           <style>
             body { font-family: Inter, Arial, sans-serif; color: #212224; padding: 36px; line-height: 1.5; }
             .hdr { border-bottom: 2px solid #066839; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; }
@@ -176,22 +179,22 @@ export default function FrontDeskPage() {
         <body>
           <div class="hdr">
             <div>
-              <h2 style="margin:0;color:#066839">${selectedProperty.name}</h2>
+              <h2 style="margin:0;color:#066839">${h(selectedProperty.name)}</h2>
               <div style="font-size:12px;color:#4c5852">Guest Registration & Legal Check-In Card</div>
             </div>
             <div style="text-align:right;font-family:monospace">
-              <strong>${item.id}</strong><br/>Room: ${item.room || "TBD"}
+              <strong>${h(item.id)}</strong><br/>Room: ${h(item.room || "TBD")}
             </div>
           </div>
           <div class="grid">
-            <div class="box"><div class="lbl">Guest Name</div><div class="val">${item.guestName}</div></div>
-            <div class="box"><div class="lbl">Email / Phone</div><div class="val">${item.email || "-"} · ${item.phone || "-"}</div></div>
-            <div class="box"><div class="lbl">Stay Dates</div><div class="val">${item.checkInDate || "-"} → ${item.checkOutDate || "-"}</div></div>
-            <div class="box"><div class="lbl">Room Category</div><div class="val">${item.roomType}</div></div>
-            <div class="box"><div class="lbl">ID / Passport Type</div><div class="val">${idType || item.guestIdType || "-"}</div></div>
-            <div class="box"><div class="lbl">ID / Passport Number</div><div class="val">${idNumber || item.guestIdNumber || "-"}</div></div>
-            <div class="box"><div class="lbl">Nationality</div><div class="val">${nationality || item.guestNationality || "-"}</div></div>
-            <div class="box"><div class="lbl">Home Address</div><div class="val">${address || item.guestAddress || "-"}</div></div>
+            <div class="box"><div class="lbl">Guest Name</div><div class="val">${h(item.guestName)}</div></div>
+            <div class="box"><div class="lbl">Email / Phone</div><div class="val">${h(item.email || "-")} · ${h(item.phone || "-")}</div></div>
+            <div class="box"><div class="lbl">Stay Dates</div><div class="val">${h(item.checkInDate || "-")} → ${h(item.checkOutDate || "-")}</div></div>
+            <div class="box"><div class="lbl">Room Category</div><div class="val">${h(item.roomType)}</div></div>
+            <div class="box"><div class="lbl">ID / Passport Type</div><div class="val">${h(idType || item.guestIdType || "-")}</div></div>
+            <div class="box"><div class="lbl">ID / Passport Number</div><div class="val">${h(idNumber || item.guestIdNumber || "-")}</div></div>
+            <div class="box"><div class="lbl">Nationality</div><div class="val">${h(nationality || item.guestNationality || "-")}</div></div>
+            <div class="box"><div class="lbl">Home Address</div><div class="val">${h(address || item.guestAddress || "-")}</div></div>
           </div>
           <p style="font-size:12px;color:#4c5852">
             I confirm that the identification details above are accurate and agree to the property's terms, check-out policies, and settlement of room and incidental charges.
