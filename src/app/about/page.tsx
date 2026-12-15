@@ -53,6 +53,7 @@ const ABOUT_JSONLD = {
         worksFor: { "@id": `${SITE_URL}/#organization` },
         sameAs: [
           `${SITE_URL}/about`,
+          "https://github.com/scriptspectra",
           "https://github.com/Vorwik",
           "https://www.producthunt.com/products/vorwik-pms",
         ],
