@@ -91,11 +91,11 @@ interface SalesInquiry {
   createdAt: string | null;
 }
 
-type AdminTab = "analytics" | "tenants" | "packages" | "inquiries";
+type AdminTab = "analytics" | "tenants" | "packages" | "inquiries" | "security";
 
 export default function SuperadminPage() {
   const router = useRouter();
-  const { user, status: authStatus, impersonateTenant } = useBackend();
+  const { user, status: authStatus, impersonateTenant, logout } = useBackend();
   const isSuperadmin = user?.role === "Superadmin";
 
   const [tab, setTab] = useState<AdminTab>("analytics");
@@ -123,6 +123,10 @@ export default function SuperadminPage() {
   const [salesWaPrompt, setSalesWaPrompt] = useState(
     "Hi VORWIK team! I would like to talk to sales about VORWIK PMS ({package}) for {hotel} ({rooms} rooms)."
   );
+  const [secCurrentPassword, setSecCurrentPassword] = useState("");
+  const [secNewEmail, setSecNewEmail] = useState("");
+  const [secNewPassword, setSecNewPassword] = useState("");
+  const [secConfirmPassword, setSecConfirmPassword] = useState("");
 
   // Hotel Provisioning (Register Hotel + Issue Sign-In Link & Password)
   const [provisionOpen, setProvisionOpen] = useState(false);
@@ -173,6 +177,12 @@ export default function SuperadminPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (user?.email && !secNewEmail) {
+      setSecNewEmail(user.email);
+    }
+  }, [user?.email, secNewEmail]);
 
   const filteredTenants = useMemo(() => {
     const q = tenantSearch.trim().toLowerCase();
@@ -479,6 +489,54 @@ export default function SuperadminPage() {
     }
   };
 
+  const handleUpdateCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (!secCurrentPassword) {
+      setError("Enter your current Superadmin password to authorize changes.");
+      return;
+    }
+    const cleanEmail = secNewEmail.trim().toLowerCase();
+    const hasNewPw = secNewPassword.trim().length > 0;
+    if (hasNewPw) {
+      if (secNewPassword.trim().length < 10) {
+        setError("New password must be at least 10 characters.");
+        return;
+      }
+      if (secNewPassword !== secConfirmPassword) {
+        setError("New password and confirmation do not match.");
+        return;
+      }
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ status: string; email: string; emailChanged: boolean; passwordChanged: boolean }>(
+        "/superadmin/credentials",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            current_password: secCurrentPassword,
+            new_email: cleanEmail || undefined,
+            new_password: hasNewPw ? secNewPassword.trim() : undefined,
+          }),
+        }
+      );
+      setSecCurrentPassword("");
+      setSecNewPassword("");
+      setSecConfirmPassword("");
+      setNotice(
+        `Superadmin credentials updated for ${res.email}. Signing out so you can log in with your updated credentials...`
+      );
+      await logout();
+      router.push(`/login?email=${encodeURIComponent(res.email)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update Superadmin credentials");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!isSuperadmin) {
     return (
       <div className="rounded-lg border border-light-error/40 bg-light-error-container/50 p-8 text-center space-y-2">
@@ -547,6 +605,7 @@ export default function SuperadminPage() {
             ["tenants", `Tenant Billing (${tenants.length})`],
             ["packages", `Packages & Capabilities (${packages.length})`],
             ["inquiries", `Sales Inquiries (${inquiries.filter((i) => i.status === "New").length} new)`],
+            ["security", "Admin Account & Security"],
           ] as Array<[AdminTab, string]>
         ).map(([id, label]) => (
           <button
@@ -1431,6 +1490,91 @@ export default function SuperadminPage() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* TAB 5: ADMIN ACCOUNT & SECURITY */}
+      {tab === "security" && (
+        <div className="max-w-xl space-y-4">
+          <form
+            onSubmit={handleUpdateCredentials}
+            className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4"
+          >
+            <div>
+              <h2 className="font-title text-title-md text-light-on-surface">
+                Rotate Superadmin Email &amp; Password
+              </h2>
+              <p className="text-xs text-light-on-surface-variant mt-1">
+                Signed in as <span className="font-mono text-light-on-surface">{user?.email}</span>. Changes apply directly in PostgreSQL and revoke older sessions without storing any secret in source control.
+              </p>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Current Password</span>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={secCurrentPassword}
+                onChange={(e) => setSecCurrentPassword(e.target.value)}
+                placeholder="Enter current Superadmin password"
+                className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Superadmin Login Email</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={secNewEmail}
+                onChange={(e) => setSecNewEmail(e.target.value)}
+                placeholder="vorwiktechnical@gmail.com"
+                className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">New Password (optional if email-only)</span>
+                <input
+                  type="password"
+                  minLength={10}
+                  autoComplete="new-password"
+                  value={secNewPassword}
+                  onChange={(e) => setSecNewPassword(e.target.value)}
+                  placeholder="Min 10 characters"
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Confirm New Password</span>
+                <input
+                  type="password"
+                  minLength={10}
+                  autoComplete="new-password"
+                  value={secConfirmPassword}
+                  onChange={(e) => setSecConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-body-sm"
+                />
+              </label>
+            </div>
+
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm hover:opacity-95 disabled:opacity-50"
+              >
+                {busy ? "Updating..." : "Update Superadmin Credentials & Sign Out"}
+              </button>
+              <span className="text-[11px] text-light-on-surface-variant">
+                Tip: Also update <code>SUPERADMIN_EMAIL</code> &amp; <code>SUPERADMIN_PASSWORD</code> in Vercel if set.
+              </span>
+            </div>
+          </form>
         </div>
       )}
     </div>
