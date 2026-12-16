@@ -4,6 +4,24 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
 
+const PUBLIC_MARKETING_ROUTES = new Set([
+  "/",
+  "/about",
+  "/features",
+  "/modules",
+  "/architecture",
+  "/pricing",
+  "/security",
+  "/onboarding-process",
+  "/contact",
+  "/quotation-template",
+  "/privacy",
+  "/terms",
+  "/refund-policy",
+  "/data-policy",
+  "/signup",
+]);
+
 function getSessionId(): string {
   if (typeof window === "undefined") return "";
   try {
@@ -23,9 +41,9 @@ export function WebAnalyticsTracker() {
   const initialTrackedRef = useRef(false);
 
   useEffect(() => {
-    if (!pathname) return;
+    if (!pathname || !PUBLIC_MARKETING_ROUTES.has(pathname)) return;
 
-    // Fire Meta Pixel PageView on subsequent client-side SPA transitions (initial load fires in Script)
+    // Fire Meta Pixel PageView on subsequent client-side SPA transitions within marketing routes only
     if (initialTrackedRef.current) {
       const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
       if (typeof fbq === "function") {
@@ -35,7 +53,6 @@ export function WebAnalyticsTracker() {
       initialTrackedRef.current = true;
     }
 
-    if (pathname.startsWith("/superadmin")) return;
     const width = typeof window !== "undefined" ? window.innerWidth : 1200;
     const deviceType = width < 768 ? "mobile" : width < 1024 ? "tablet" : "desktop";
     const referrer = typeof document !== "undefined" ? document.referrer || "" : "";

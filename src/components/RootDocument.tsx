@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import "./globals.css";
+import React from "react";
 import { BackendProvider } from "@/components/BackendProvider";
 import { AppShell } from "@/components/AppShell";
 import { WebAnalyticsTracker } from "@/components/WebAnalyticsTracker";
@@ -10,7 +10,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 const RAW_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.vorwik.com").replace(/\/+$/, "");
 const SITE_URL = RAW_SITE_URL === "https://vorwik.com" ? "https://www.vorwik.com" : RAW_SITE_URL;
 
-export const metadata: Metadata = {
+export const SHARED_ROOT_METADATA: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: "VORWIK — Hotel PMS, Direct Booking Engine & Boutique Hotel Software",
@@ -98,14 +98,8 @@ const STRUCTURED_DATA = {
         "Founder and lead software engineer of VORWIK Hotel Management System (VORWIK PMS), and Computer Science and Engineering undergraduate at the University of Moratuwa, Sri Lanka.",
       url: `${SITE_URL}/about`,
       mainEntityOfPage: `${SITE_URL}/about`,
-      nationality: {
-        "@type": "Country",
-        name: "Sri Lanka",
-      },
-      homeLocation: {
-        "@type": "Place",
-        name: "Sri Lanka",
-      },
+      nationality: { "@type": "Country", name: "Sri Lanka" },
+      homeLocation: { "@type": "Place", name: "Sri Lanka" },
       alumniOf: {
         "@type": "CollegeOrUniversity",
         name: "University of Moratuwa",
@@ -141,10 +135,7 @@ const STRUCTURED_DATA = {
         "VORWIK (vorwik.com) is a cloud Hotel Property Management System (PMS), 0% commission direct booking engine, and AI hospitality platform built for independent hotels—unrelated to Vorwerk household appliances.",
       url: SITE_URL,
       logo: `${SITE_URL}/vorwik-logo.png`,
-      foundingLocation: {
-        "@type": "Place",
-        name: "Sri Lanka",
-      },
+      foundingLocation: { "@type": "Place", name: "Sri Lanka" },
       founder: { "@id": `${SITE_URL}/about#founder` },
       contactPoint: {
         "@type": "ContactPoint",
@@ -192,11 +183,13 @@ const STRUCTURED_DATA = {
   ],
 };
 
-export default function RootLayout({
+export function RootDocument({
   children,
-}: Readonly<{
+  includeMarketingTrackers,
+}: {
   children: React.ReactNode;
-}>) {
+  includeMarketingTrackers: boolean;
+}) {
   return (
     <html lang="en">
       <head>
@@ -206,14 +199,16 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
           rel="stylesheet"
         />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
-        />
-        {/* Meta Pixel Code */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `!function(f,b,e,v,n,t,s)
+        {includeMarketingTrackers && (
+          <>
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+            />
+            {/* Meta Pixel Code — strictly restricted to public marketing routes only (autoConfig disabled to prevent form scraping) */}
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `!function(f,b,e,v,n,t,s)
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
 if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
@@ -221,29 +216,36 @@ n.queue=[];t=b.createElement(e);t.async=!0;
 t.src=v;s=b.getElementsByTagName(e)[0];
 s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
+fbq('set', 'autoConfig', false, '1126782333770120');
 fbq('init', '1126782333770120');
 fbq('track', 'PageView');`,
-          }}
-        />
+              }}
+            />
+          </>
+        )}
       </head>
       <body className="bg-light-surface text-light-on-surface antialiased font-body">
         <BackendProvider>
-          <WebAnalyticsTracker />
+          {includeMarketingTrackers && <WebAnalyticsTracker />}
           <WhatsAppSendModal />
           <AppShell>{children}</AppShell>
         </BackendProvider>
-        <Analytics />
-        <SpeedInsights />
-        <noscript>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            height="1"
-            width="1"
-            style={{ display: "none" }}
-            alt=""
-            src="https://www.facebook.com/tr?id=1126782333770120&ev=PageView&noscript=1"
-          />
-        </noscript>
+        {includeMarketingTrackers && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+            <noscript>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                height="1"
+                width="1"
+                style={{ display: "none" }}
+                alt=""
+                src="https://www.facebook.com/tr?id=1126782333770120&ev=PageView&noscript=1"
+              />
+            </noscript>
+          </>
+        )}
       </body>
     </html>
   );
