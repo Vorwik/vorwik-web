@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
+import { sanitizeExternalUrl } from "@/lib/html";
 
 interface PreCheckinInfo {
   reservationCode: string;
@@ -144,11 +145,11 @@ export default function PublicPreCheckinPage() {
                   <strong>{info.checkOutDate} ({info.checkOutTime})</strong>
                 </div>
               </div>
-              {info.mapUrl && (
+              {sanitizeExternalUrl(info.mapUrl, "") && (
                 <a
-                  href={info.mapUrl}
+                  href={sanitizeExternalUrl(info.mapUrl, "")}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-block pt-1 text-xs underline text-white/95"
                 >
                   Open Hotel Directions in Google Maps ↗

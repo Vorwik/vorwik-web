@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
+import { sanitizeExternalUrl } from "@/lib/html";
 
 interface DriverJobPayload {
   id: string;
@@ -157,9 +158,9 @@ export default function DriverMagicJobPage() {
                 )}
               </div>
 
-              {job.hotelMapUrl && (
+              {sanitizeExternalUrl(job.hotelMapUrl, "") && (
                 <a
-                  href={job.hotelMapUrl}
+                  href={sanitizeExternalUrl(job.hotelMapUrl, "")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="block w-full text-center rounded-lg border border-gray-300 py-2.5 text-xs font-semibold text-gray-800 hover:bg-gray-50"

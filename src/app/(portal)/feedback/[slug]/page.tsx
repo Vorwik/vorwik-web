@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { getApiBaseUrl } from "@/lib/api";
+import { sanitizeExternalUrl } from "@/lib/html";
 
 type Lang = "en" | "si" | "ta";
 
@@ -254,7 +255,7 @@ export default function PublicFeedbackPage() {
                 <p className="text-sm text-slate-600 max-w-md mx-auto">{t.thanksBody}</p>
               </div>
 
-              {config.googleReviewUrl && (
+              {sanitizeExternalUrl(config.googleReviewUrl, "") && (
                 <>
                   <div className="w-full border-t border-slate-200 my-1" />
                   <div className="w-full rounded-xl bg-[#F8FAFC] border border-slate-200 p-4 flex flex-col items-center text-center gap-2.5">
@@ -271,7 +272,7 @@ export default function PublicFeedbackPage() {
                       Every guest review—positive or constructive—helps future travelers.
                     </p>
                     <a
-                      href={config.googleReviewUrl}
+                      href={sanitizeExternalUrl(config.googleReviewUrl, "")}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-white border border-slate-300 hover:border-slate-500 text-sm font-medium text-slate-800 transition"

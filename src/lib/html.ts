@@ -33,3 +33,22 @@ export function sanitizeInternalRedirect(raw: string | null | undefined, fallbac
   if (candidate.startsWith("/login")) return fallback;
   return candidate;
 }
+
+/** Allow only http(s) URLs before binding untrusted DB values to href attributes (blocks javascript:/data: XSS). */
+export function sanitizeExternalUrl(raw: string | null | undefined, fallback = "#"): string {
+  const candidate = (raw || "").trim();
+  if (!candidate) return fallback;
+  try {
+    const parsed = new URL(candidate, "https://www.vorwik.com");
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      // Reject relative paths if input wasn't explicitly http(s) unless fallback desired
+      if (!/^https?:\/\//i.test(candidate)) {
+        return fallback;
+      }
+      return parsed.toString();
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}

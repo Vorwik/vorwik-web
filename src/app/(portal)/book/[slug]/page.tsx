@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
+import { sanitizeExternalUrl } from "@/lib/html";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 interface WebsitePhoto {
@@ -1021,11 +1022,11 @@ export default function PublicDirectBookingPage() {
                             </span>
                           )}
                         </div>
-                        {hotel.googleReviewUrl && (
+                        {sanitizeExternalUrl(hotel.googleReviewUrl, "") && (
                           <a
-                            href={hotel.googleReviewUrl}
+                            href={sanitizeExternalUrl(hotel.googleReviewUrl, "")}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="text-xs font-bold underline underline-offset-2"
                             style={{ color: palette.secondary }}
                           >
@@ -1273,22 +1274,22 @@ export default function PublicDirectBookingPage() {
                         Chat on WhatsApp ↗
                       </a>
                     )}
-                    {hotel.mapUrl && (
+                    {sanitizeExternalUrl(hotel.mapUrl, "") && (
                       <a
-                        href={hotel.mapUrl}
+                        href={sanitizeExternalUrl(hotel.mapUrl, "")}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="rounded border px-4 py-2 text-xs font-semibold"
                         style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard }}
                       >
                         Directions ↗
                       </a>
                     )}
-                    {hotel.instagram && (
+                    {sanitizeExternalUrl(hotel.instagram, "") && (
                       <a
-                        href={hotel.instagram}
+                        href={sanitizeExternalUrl(hotel.instagram, "")}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="rounded border px-4 py-2 text-xs font-semibold"
                         style={{ borderColor: palette.border, backgroundColor: palette.surfaceCard }}
                       >

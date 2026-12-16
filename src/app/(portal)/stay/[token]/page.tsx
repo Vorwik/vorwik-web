@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
+import { sanitizeExternalUrl } from "@/lib/html";
 
 interface StaySummary {
   reservationCode: string;
@@ -105,7 +106,7 @@ export default function PublicStaySummaryPage() {
             </section>
 
             {/* 5-Star Google Review Booster */}
-            {stay.googleReviewUrl && (
+            {sanitizeExternalUrl(stay.googleReviewUrl, "") && (
               <section className="rounded-xl bg-amber-50 border border-amber-200 p-6 text-center space-y-3">
                 <div className="text-2xl tracking-widest text-amber-500">★★★★★</div>
                 <h2 className="text-lg font-bold text-gray-900">Enjoyed Your Stay?</h2>
@@ -113,9 +114,9 @@ export default function PublicStaySummaryPage() {
                   A 30-second Google review helps our local hospitality team welcome more travelers directly.
                 </p>
                 <a
-                  href={stay.googleReviewUrl}
+                  href={sanitizeExternalUrl(stay.googleReviewUrl, "")}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-block w-full rounded-lg bg-[#066839] text-white py-3 text-sm font-semibold hover:bg-[#0F5132]"
                 >
                   Leave a 5-Star Google Review ↗
