@@ -14,11 +14,15 @@ interface TapeRoom {
   uuid: string;
   id: string;
   number: string;
+  unitName?: string;
   type: string;
+  category?: string;
+  parentUnitId?: string | null;
   roomTypeId: string | null;
   floor: number;
   occupancy: string;
   housekeeping: string;
+  operationalStatus?: string;
   baseRate: number;
 }
 
@@ -129,6 +133,7 @@ export default function TapeChartPage() {
 
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [days, setDays] = useState<number>(14);
+  const [catFilter, setCatFilter] = useState<"all" | "standard_room" | "dormitories" | "villa">("all");
   const [chart, setChart] = useState<TapeChartPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -199,11 +204,37 @@ export default function TapeChartPage() {
   const visibleRooms = useMemo(() => {
     if (!chart) return [];
     const q = globalSearch.trim().toLowerCase();
-    if (!q) return chart.rooms;
-    return chart.rooms.filter(
-      (r) => r.number.toLowerCase().includes(q) || r.type.toLowerCase().includes(q)
-    );
-  }, [chart, globalSearch]);
+    return chart.rooms.filter((r) => {
+      const cat = r.category || "standard_room";
+      if (catFilter === "standard_room" && cat !== "standard_room") return false;
+      if (catFilter === "dormitories" && cat !== "dormitory_hall" && cat !== "dormitory_bed") return false;
+      if (catFilter === "villa" && cat !== "villa") return false;
+      if (!q) return true;
+      return (
+        r.number.toLowerCase().includes(q) ||
+        (r.unitName || "").toLowerCase().includes(q) ||
+        r.type.toLowerCase().includes(q)
+      );
+    });
+  }, [chart, globalSearch, catFilter]);
+
+  const roomsByUuid = useMemo(() => {
+    const map = new Map<string, TapeRoom>();
+    (chart?.rooms || []).forEach((r) => map.set(r.uuid, r));
+    return map;
+  }, [chart]);
+
+  const childBedNumbersByHallUuid = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    (chart?.rooms || []).forEach((r) => {
+      if (r.category === "dormitory_bed" && r.parentUnitId) {
+        const s = map.get(r.parentUnitId) || new Set<string>();
+        s.add(r.number);
+        map.set(r.parentUnitId, s);
+      }
+    });
+    return map;
+  }, [chart]);
 
   const openQuickBook = (room: TapeRoom, clickedDate: string) => {
     setError(null);
@@ -352,23 +383,52 @@ export default function TapeChartPage() {
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-light-primary" /> Confirmed
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-accent" /> Checked In (In-House)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-light-error-container border border-light-error" /> OOO / Maintenance Block
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-success" /> Inspected
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-warning" /> Dirty / Cleaning
-        </span>
+      {/* Legend & Category Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded bg-light-primary" /> Confirmed
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded bg-accent" /> Checked In (In-House)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded bg-indigo-100 border border-indigo-400 border-dashed" /> Dorm Hall / Bed Lock
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded bg-light-error-container border border-light-error" /> OOO / Maintenance Block
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-success" /> Inspected
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-warning" /> Dirty / Cleaning
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "standard_room", label: "Rooms" },
+              { id: "dormitories", label: "Dormitories" },
+              { id: "villa", label: "Villas" },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setCatFilter(f.id)}
+              className={`px-2.5 py-1 rounded-full text-xs font-label border ${
+                catFilter === f.id
+                  ? "bg-light-primary text-light-on-primary border-light-primary"
+                  : "bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {notice && (
@@ -446,6 +506,31 @@ export default function TapeChartPage() {
             {visibleRooms.map((room) => {
               const roomStays = chart.reservations.filter((s) => s.roomNumber === room.number);
               const roomBlocks = chart.blocks.filter((b) => b.roomNumber === room.number);
+              const parentHall =
+                room.category === "dormitory_bed" && room.parentUnitId
+                  ? roomsByUuid.get(room.parentUnitId)
+                  : undefined;
+              const inheritedHallStays = parentHall
+                ? chart.reservations.filter((s) => s.roomNumber === parentHall.number)
+                : [];
+              const inheritedHallBlocks = parentHall
+                ? chart.blocks.filter((b) => b.roomNumber === parentHall.number)
+                : [];
+              const childBedSet =
+                room.category === "dormitory_hall"
+                  ? childBedNumbersByHallUuid.get(room.uuid)
+                  : undefined;
+              const childBedStays = childBedSet
+                ? chart.reservations.filter((s) => childBedSet.has(s.roomNumber))
+                : [];
+              const catLabel =
+                room.category === "dormitory_hall"
+                  ? "Hall"
+                  : room.category === "dormitory_bed"
+                    ? "Bed"
+                    : room.category === "villa"
+                      ? "Villa"
+                      : "";
 
               return (
                 <div
@@ -462,10 +547,24 @@ export default function TapeChartPage() {
                           className={`w-2 h-2 rounded-full shrink-0 ${hkDot(room.housekeeping)}`}
                         />
                         <span className="font-mono text-mono-sm font-semibold text-light-on-surface truncate">
-                          {room.number}
+                          {room.unitName && room.unitName !== room.number ? room.unitName : room.number}
                         </span>
+                        {catLabel && (
+                          <span
+                            className={`rounded px-1 py-0.5 text-[9px] font-label shrink-0 ${
+                              room.category === "dormitory_hall"
+                                ? "bg-indigo-100 text-indigo-800"
+                                : room.category === "dormitory_bed"
+                                  ? "bg-sky-100 text-sky-800"
+                                  : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {catLabel}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-light-on-surface-variant truncate">
+                        {parentHall ? `${parentHall.unitName || parentHall.number} · ` : ""}
                         {room.type} · {currency} {room.baseRate}
                       </div>
                     </div>
@@ -476,13 +575,13 @@ export default function TapeChartPage() {
                     <button
                       key={iso}
                       type="button"
-                      title={`Book ${room.number} starting ${iso}`}
+                      title={`Book ${room.unitName || room.number} starting ${iso}`}
                       onClick={() => openQuickBook(room, iso)}
                       className="h-14 border-r border-light-outline-variant/70 last:border-r-0 hover:bg-light-primary-container/35 transition-colors"
                     />
                   ))}
 
-                  {/* Overlay Layer for Reservations & OOO Blocks */}
+                  {/* Overlay Layer for Reservations, Dormitory Locks & OOO Blocks */}
                   <div
                     className="pointer-events-none absolute inset-y-0 right-0 grid items-center"
                     style={{
@@ -490,6 +589,60 @@ export default function TapeChartPage() {
                       gridTemplateColumns: `repeat(${chart.dates.length}, minmax(72px, 1fr))`,
                     }}
                   >
+                    {inheritedHallBlocks.map((blk) => {
+                      const rawStart = diffDays(chart.startDate, blk.startDate);
+                      const rawEnd = diffDays(chart.startDate, blk.endDate);
+                      const colStart = Math.max(0, rawStart) + 1;
+                      const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
+                      if (colEnd <= colStart) return null;
+                      return (
+                        <div
+                          key={`hb-${blk.id}`}
+                          style={{ gridColumn: `${colStart} / ${colEnd}` }}
+                          title={`Hall Maintenance Block (${parentHall?.number}): ${blk.reason}`}
+                          className="mx-0.5 h-10 rounded border border-dashed border-red-400 bg-red-50/90 text-red-800 px-2 flex items-center text-[10px] font-label truncate"
+                        >
+                          Hall Maint. · {blk.reason}
+                        </div>
+                      );
+                    })}
+
+                    {inheritedHallStays.map((stay) => {
+                      const rawStart = diffDays(chart.startDate, stay.checkInDate);
+                      const rawEnd = diffDays(chart.startDate, stay.checkOutDate);
+                      const colStart = Math.max(0, rawStart) + 1;
+                      const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
+                      if (colEnd <= colStart) return null;
+                      return (
+                        <div
+                          key={`hs-${stay.id}`}
+                          style={{ gridColumn: `${colStart} / ${colEnd}` }}
+                          title={`Blocked by Whole-Hall Reservation ${stay.id} (${stay.guestName})`}
+                          className="mx-0.5 h-10 rounded border border-dashed border-indigo-400 bg-indigo-50/90 text-indigo-800 px-2 flex items-center text-[10px] font-label truncate"
+                        >
+                          Hall Reserved · {stay.guestName}
+                        </div>
+                      );
+                    })}
+
+                    {childBedStays.map((stay) => {
+                      const rawStart = diffDays(chart.startDate, stay.checkInDate);
+                      const rawEnd = diffDays(chart.startDate, stay.checkOutDate);
+                      const colStart = Math.max(0, rawStart) + 1;
+                      const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
+                      if (colEnd <= colStart) return null;
+                      return (
+                        <div
+                          key={`cb-${stay.id}`}
+                          style={{ gridColumn: `${colStart} / ${colEnd}` }}
+                          title={`Whole-hall exclusive booking blocked: ${stay.roomNumber} reserved (${stay.id})`}
+                          className="mx-0.5 h-6 self-end mb-1 rounded border border-dashed border-amber-500 bg-amber-50/90 text-amber-900 px-1.5 flex items-center text-[9px] font-label truncate"
+                        >
+                          Bed {stay.roomNumber} Occupied
+                        </div>
+                      );
+                    })}
+
                     {roomBlocks.map((blk) => {
                       const rawStart = diffDays(chart.startDate, blk.startDate);
                       const rawEnd = diffDays(chart.startDate, blk.endDate);
@@ -574,7 +727,11 @@ export default function TapeChartPage() {
                     )
                   : undefined
               }
-              filterRoom={(r) => r.occupancy !== "Out of Order"}
+              filterRoom={(r) =>
+                r.occupancy !== "Out of Order" &&
+                r.operationalStatus !== "Out of Order" &&
+                r.operationalStatus !== "Maintenance"
+              }
               showAvailableToggle
               placeholder="Search room # or type..."
             />
@@ -771,7 +928,12 @@ export default function TapeChartPage() {
                     value={moveRoomTarget}
                     onChange={(num) => setMoveRoomTarget(num)}
                     rooms={chart?.rooms ?? []}
-                    filterRoom={(r) => r.number !== selectedStay.roomNumber && r.occupancy !== "Out of Order"}
+                    filterRoom={(r) =>
+                      r.number !== selectedStay.roomNumber &&
+                      r.occupancy !== "Out of Order" &&
+                      r.operationalStatus !== "Out of Order" &&
+                      r.operationalStatus !== "Maintenance"
+                    }
                     showAvailableToggle
                     placeholder="Search new room..."
                   />

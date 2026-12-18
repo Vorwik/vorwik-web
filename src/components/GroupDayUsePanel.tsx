@@ -64,10 +64,13 @@ interface GroupDetail {
 interface LiveRoom {
   id: string;
   number: string;
+  unitName?: string;
   type: string;
+  category?: string;
+  operationalStatus?: string;
   baseRate?: number;
   floor: number;
-  occupancy: "Occupied" | "Reserved" | "Available" | "Out of Order";
+  occupancy: "Occupied" | "Reserved" | "Available" | "Maintenance" | "Out of Order";
   housekeeping: string;
 }
 
@@ -230,7 +233,13 @@ export function GroupDayUsePanel({
   const isRoomBlockedForGroupDates = useCallback(
     (room: LiveRoom) => {
       if (grpUnavailable.has(room.number)) return true;
-      if (room.occupancy === "Out of Order") return true;
+      if (
+        room.occupancy === "Out of Order" ||
+        room.operationalStatus === "Out of Order" ||
+        room.operationalStatus === "Maintenance"
+      ) {
+        return true;
+      }
       const todayStr = new Date().toISOString().slice(0, 10);
       if (grpIn <= todayStr && todayStr < grpOut && room.occupancy === "Occupied") return true;
       return false;

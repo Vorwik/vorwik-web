@@ -8,10 +8,29 @@ export interface PickerRoom {
   id?: string;
   number: string;
   type: string;
+  category?: string;
+  unitName?: string;
+  parentHallId?: string | null;
+  parentHallName?: string | null;
+  operationalStatus?: string;
+  bedCount?: number;
   baseRate?: number;
   floor?: number;
   occupancy?: string;
   housekeeping?: string;
+}
+
+function categoryBadge(cat?: string): { label: string; cls: string } | null {
+  switch (cat) {
+    case "dormitory_hall":
+      return { label: "Dorm Hall", cls: "bg-indigo-100 text-indigo-800" };
+    case "dormitory_bed":
+      return { label: "Bed", cls: "bg-sky-100 text-sky-800" };
+    case "villa":
+      return { label: "Villa", cls: "bg-amber-100 text-amber-800" };
+    default:
+      return null;
+  }
 }
 
 export function formatRoomLabel(roomNumber: string): string {
@@ -110,7 +129,13 @@ export function RoomPicker({
   const isRoomUnavailable = useCallback(
     (r: PickerRoom) => {
       if (unavailableRoomNumbers && unavailableRoomNumbers.has(r.number)) return true;
-      if (unavailableRoomNumbers && r.occupancy === "Out of Order") return true;
+      if (
+        r.occupancy === "Out of Order" ||
+        r.operationalStatus === "Out of Order" ||
+        r.operationalStatus === "Maintenance"
+      ) {
+        return true;
+      }
       return false;
     },
     [unavailableRoomNumbers]
@@ -126,10 +151,13 @@ export function RoomPicker({
       if (!q) return true;
       return (
         r.number.toLowerCase().includes(q) ||
+        (r.unitName || "").toLowerCase().includes(q) ||
+        (r.parentHallName || "").toLowerCase().includes(q) ||
         (r.type || "").toLowerCase().includes(q) ||
+        (r.category || "").toLowerCase().includes(q) ||
         (r.floor != null && `floor ${r.floor}`.includes(q)) ||
         (r.floor != null && `f${r.floor}`.includes(q)) ||
-        (r.occupancy || "").toLowerCase().includes(q) ||
+        (r.operationalStatus || r.occupancy || "").toLowerCase().includes(q) ||
         (r.housekeeping || "").toLowerCase().includes(q)
       );
     });
@@ -189,7 +217,9 @@ export function RoomPicker({
                 filteredRooms.map((room) => {
                   const isSelected = room.number.toLowerCase() === value.trim().toLowerCase();
                   const unavail = isRoomUnavailable(room);
-                  const isAvailable = !unavail && room.occupancy === "Available";
+                  const opLabel = room.operationalStatus || room.occupancy || "Available";
+                  const isAvailable = !unavail && opLabel === "Available";
+                  const cat = categoryBadge(room.category);
                   return (
                     <button
                       key={room.id || room.number}
@@ -208,26 +238,36 @@ export function RoomPicker({
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono text-xs font-bold">
                             {formatRoomLabel(room.number)}
                           </span>
+                          {cat && (
+                            <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${cat.cls}`}>
+                              {cat.label}
+                            </span>
+                          )}
                           {room.floor != null && (
                             <span className="text-[10px] text-slate-400">F{room.floor}</span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
+                          {room.unitName && room.unitName !== room.number ? `${room.unitName} · ` : ""}
+                          {room.parentHallName ? `Inside ${room.parentHallName} · ` : ""}
                           {room.type}
+                          {room.bedCount ? ` · ${room.bedCount} beds` : ""}
                           {room.housekeeping ? ` · ${room.housekeeping}` : ""}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {unavail ? (
                           <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-semibold">
-                            {room.occupancy === "Out of Order" ? "Out of Order" : "Booked / Occupied"}
+                            {opLabel === "Out of Order" || opLabel === "Maintenance"
+                              ? opLabel
+                              : "Booked / Restricted"}
                           </span>
                         ) : (
-                          room.occupancy && (
+                          opLabel && (
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                 isAvailable
@@ -235,7 +275,7 @@ export function RoomPicker({
                                   : "bg-amber-100 text-amber-800"
                               }`}
                             >
-                              {room.occupancy}
+                              {opLabel}
                             </span>
                           )
                         )}
@@ -323,20 +363,27 @@ export function RoomPicker({
 
       {/* Selected Room Subtitle Pill when closed */}
       {!open && selectedRoom && !compact && (
-        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-light-on-surface-variant">
-          <span className="truncate">{selectedRoom.type}</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-light-on-surface-variant">
+          {categoryBadge(selectedRoom.category) && (
+            <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${categoryBadge(selectedRoom.category)!.cls}`}>
+              {categoryBadge(selectedRoom.category)!.label}
+            </span>
+          )}
+          <span className="truncate">{selectedRoom.unitName || selectedRoom.type}</span>
+          {selectedRoom.parentHallName && <span>· {selectedRoom.parentHallName}</span>}
           {selectedRoom.floor != null && <span>· Floor {selectedRoom.floor}</span>}
-          {selectedRoom.occupancy && (
+          {(selectedRoom.operationalStatus || selectedRoom.occupancy) && (
             <span
               className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                selectedRoom.occupancy === "Available"
+                (selectedRoom.operationalStatus || selectedRoom.occupancy) === "Available"
                   ? "bg-emerald-100 text-emerald-800"
-                  : selectedRoom.occupancy === "Out of Order"
+                  : (selectedRoom.operationalStatus || selectedRoom.occupancy) === "Out of Order" ||
+                      selectedRoom.operationalStatus === "Maintenance"
                     ? "bg-red-100 text-red-700"
                     : "bg-amber-100 text-amber-800"
               }`}
             >
-              {selectedRoom.occupancy}
+              {selectedRoom.operationalStatus || selectedRoom.occupancy}
             </span>
           )}
         </div>

@@ -49,7 +49,7 @@ export default function ReservationsPage() {
     isLive,
     reload,
   } = useServiceData<Reservation[]>("/reservations", []);
-  const { data: liveRoomTypes } = useServiceData<Array<{ id: string; name: string }>>("/room-types", []);
+  const { data: liveRoomTypes } = useServiceData<Array<{ id: string; name: string; category?: string }>>("/room-types", []);
   const { data: mealPlans } = useServiceData<Array<{ code: string; name: string; adultSupplement: number }>>("/meal-plans", []);
   const { data: corporateAccounts } = useServiceData<Array<{ contractCode: string; companyName: string; discountPct: number }>>("/corporate-accounts", []);
 
@@ -249,18 +249,23 @@ export default function ReservationsPage() {
 
   const handleExtendStay = async (delta: number) => {
     if (!selected) return;
-    if (isLive) {
-      await apiFetch(`/reservations/${selected.id}/nights`, {
-        method: "PATCH",
-        body: JSON.stringify({ delta }),
-      });
-      await reload();
-    } else {
-      setReservations((prev) =>
-        prev.map((r) =>
-          r.id === selected.id ? { ...r, nights: Math.max(1, r.nights + delta) } : r
-        )
-      );
+    setActionError("");
+    try {
+      if (isLive) {
+        await apiFetch(`/reservations/${selected.id}/nights`, {
+          method: "PATCH",
+          body: JSON.stringify({ delta }),
+        });
+        await reload();
+      } else {
+        setReservations((prev) =>
+          prev.map((r) =>
+            r.id === selected.id ? { ...r, nights: Math.max(1, r.nights + delta) } : r
+          )
+        );
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not modify stay dates");
     }
   };
 
@@ -794,14 +799,26 @@ export default function ReservationsPage() {
               className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
             >
               {Array.from(
-                new Set([
-                  ...(liveRoomTypes.map((rt) => rt.name)),
-                  ...(roomType ? [roomType] : []),
-                  ...(liveRoomTypes.length === 0 ? ["Standard Queen", "Deluxe King", "Harbor Suite"] : []),
-                ])
-              ).map((name) => (
+                new Map<string, string | undefined>([
+                  ...liveRoomTypes.map((rt): [string, string | undefined] => [rt.name, rt.category]),
+                  ...(roomType ? [[roomType, undefined] as [string, string | undefined]] : []),
+                  ...(liveRoomTypes.length === 0
+                    ? [
+                        ["Standard Queen", "standard_room"] as [string, string | undefined],
+                        ["Deluxe King", "standard_room"] as [string, string | undefined],
+                        ["Harbor Suite", "standard_room"] as [string, string | undefined],
+                      ]
+                    : []),
+                ]).entries()
+              ).map(([name, cat]) => (
                 <option key={name} value={name}>
-                  {name}
+                  {cat === "villa"
+                    ? `[Villa] ${name}`
+                    : cat === "dormitory_hall"
+                      ? `[Dorm Hall] ${name}`
+                      : cat === "dormitory_bed"
+                        ? `[Dorm Bed] ${name}`
+                        : name}
                 </option>
               ))}
             </select>

@@ -10,7 +10,15 @@ import { apiFetch } from "@/lib/api";
 interface RoomTypeItem {
   id: string;
   name: string;
+  category?: string;
   baseRate: number;
+}
+
+function formatCategoryPrefix(cat?: string) {
+  if (cat === "villa") return "[Villa] ";
+  if (cat === "dormitory_hall") return "[Dorm Hall] ";
+  if (cat === "dormitory_bed") return "[Dorm Bed] ";
+  return "";
 }
 
 interface RatePlanItem {
@@ -220,7 +228,7 @@ export default function RatesAndPromosPage() {
                 <option value="">All Room Types</option>
                 {roomTypes.map((rt) => (
                   <option key={rt.id} value={rt.id}>
-                    {rt.name}
+                    {formatCategoryPrefix(rt.category)}{rt.name}
                   </option>
                 ))}
               </select>
@@ -402,7 +410,7 @@ export default function RatesAndPromosPage() {
               >
                 {roomTypes.map((rt) => (
                   <option key={rt.id} value={rt.id}>
-                    {rt.name} ({currency} {rt.baseRate}/nt)
+                    {formatCategoryPrefix(rt.category)}{rt.name} ({currency} {rt.baseRate}/nt)
                   </option>
                 ))}
               </select>

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useBackend } from "@/components/BackendProvider";
 import { apiFetch } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/accommodationTypes";
 import { compressImageToDataUrl } from "@/lib/imageCompress";
 
 interface WebsitePhoto {
@@ -535,7 +536,7 @@ export function HotelWebsiteBuilder() {
                   </div>
                   {roomTypeImages[rt.id] ? (
                     <img
-                      src={roomTypeImages[rt.id]}
+                      src={resolveMediaUrl(roomTypeImages[rt.id])}
                       alt={rt.name}
                       className="w-full h-24 object-cover rounded border border-light-outline-variant"
                     />

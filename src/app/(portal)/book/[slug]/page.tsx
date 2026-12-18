@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/accommodationTypes";
 import { sanitizeExternalUrl } from "@/lib/html";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
@@ -64,6 +65,8 @@ interface AvailableRoomType {
   id: string;
   code: string;
   name: string;
+  category?: string;
+  bedroomCount?: number;
   description: string;
   bedConfig: string;
   maxAdults: number;
@@ -71,6 +74,7 @@ interface AvailableRoomType {
   sizeSqm: number;
   amenities: string[];
   imageUrl?: string;
+  photos?: Array<{ url: string; caption?: string; isPrimary?: boolean }>;
   baseRate: number;
   availableCount: number;
   fitsParty: boolean;
@@ -844,12 +848,24 @@ export default function PublicDirectBookingPage() {
                               }}
                             >
                               {rt.imageUrl && (
-                                <div className="md:col-span-5">
+                                <div className="md:col-span-5 flex flex-col bg-black/5">
                                   <img
-                                    src={rt.imageUrl}
+                                    src={resolveMediaUrl(rt.imageUrl)}
                                     alt={rt.name}
-                                    className="w-full h-52 md:h-full object-cover"
+                                    className="w-full h-52 md:flex-1 object-cover"
                                   />
+                                  {rt.photos && rt.photos.length > 1 && (
+                                    <div className="grid grid-cols-4 gap-1 p-1.5 bg-white/80">
+                                      {rt.photos.slice(0, 4).map((ph, idx) => (
+                                        <img
+                                          key={`${rt.id}-p-${idx}`}
+                                          src={resolveMediaUrl(ph.url)}
+                                          alt={ph.caption || rt.name}
+                                          className="h-11 w-full object-cover rounded-sm"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               )}
                               <div
@@ -858,9 +874,39 @@ export default function PublicDirectBookingPage() {
                                 <div className="flex flex-col gap-2">
                                   <header className="flex items-start justify-between gap-2">
                                     <div>
-                                      <h3 className="text-xl font-semibold leading-tight">{rt.name}</h3>
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 className="text-xl font-semibold leading-tight">{rt.name}</h3>
+                                        {rt.category === "villa" && (
+                                          <span
+                                            className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                                            style={{ backgroundColor: palette.secondaryBg, color: palette.secondaryText }}
+                                          >
+                                            Private Villa
+                                          </span>
+                                        )}
+                                        {rt.category === "dormitory_hall" && (
+                                          <span
+                                            className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                                            style={{ backgroundColor: palette.surfaceLow, color: palette.primary }}
+                                          >
+                                            Exclusive Dorm Hall
+                                          </span>
+                                        )}
+                                        {rt.category === "dormitory_bed" && (
+                                          <span
+                                            className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                                            style={{ backgroundColor: palette.surfaceLow, color: palette.secondaryText }}
+                                          >
+                                            Dormitory Bed
+                                          </span>
+                                        )}
+                                      </div>
                                       <p className="text-xs sm:text-sm mt-0.5" style={{ color: palette.textMuted }}>
-                                        {rt.sizeSqm} m² · {rt.bedConfig} · Up to {rt.maxAdults} adult
+                                        {rt.sizeSqm} m²
+                                        {rt.category === "villa" && (rt.bedroomCount ?? 1) > 1
+                                          ? ` · ${rt.bedroomCount} Bedrooms`
+                                          : ""}{" "}
+                                        · {rt.bedConfig} · Up to {rt.maxAdults} adult
                                         {rt.maxAdults > 1 ? "s" : ""}
                                         {rt.maxChildren > 0 ? ` + ${rt.maxChildren} child` : ""}
                                       </p>
