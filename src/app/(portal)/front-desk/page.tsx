@@ -8,11 +8,18 @@ import { FrontDeskDeskTools } from "@/components/FrontDeskDeskTools";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { RoomStatusLegend } from "@/components/RoomStatusLegend";
 import { PassportOcrButton } from "@/components/PassportOcrButton";
 import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
 import { UnifiedInboxPanel } from "@/components/UnifiedInboxPanel";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
 import { escapeHtml } from "@/lib/html";
+import {
+  broadcastRoomStatusChanged,
+  isRestrictingRoomStatus,
+  normalizeRoomStatus,
+} from "@/lib/roomStatus";
 import {
   buildCheckoutReviewMessage,
   buildPreCheckinMessage,
@@ -54,26 +61,21 @@ interface RoomOption {
   type: string;
   housekeeping: string;
   occupancy: string;
-}
-
-function readinessBadge(readiness: string) {
-  if (readiness === "Inspected" || readiness === "Clean" || readiness === "Occupied") {
-    return "bg-success-container text-on-success-container";
-  }
-  if (readiness === "Out of Order" || readiness === "Maintenance") {
-    return "bg-light-error-container text-light-on-error-container";
-  }
-  return "bg-warning-container text-on-warning-container";
+  operationalStatus?: string;
 }
 
 export default function FrontDeskPage() {
   const { globalSearch, selectedProperty } = useAppContext();
   const { hasPermission, activeProperty } = useBackend();
   const canOverrideDirty = hasPermission("frontdesk:override_dirty");
+  const canReleaseRoom =
+    hasPermission("rooms:manage") ||
+    hasPermission("operations:front_desk") ||
+    hasPermission("operations:manage");
   const currency = selectedProperty.currencyCode || "USD";
 
   const { data: items, loading, reload } = useServiceData<LiveFrontDeskItem[]>("/front-desk", []);
-  const { data: rooms } = useServiceData<RoomOption[]>("/rooms", []);
+  const { data: rooms, reload: reloadRooms } = useServiceData<RoomOption[]>("/rooms", []);
 
   const [activeTab, setActiveTab] = useState<QueueTab>("arrivals");
   const [notice, setNotice] = useState<string | null>(null);
@@ -147,7 +149,8 @@ export default function FrontDeskPage() {
       const guestName = checkInTarget.guestName;
       const room = checkInTarget.room;
       setCheckInTarget(null);
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: room || undefined, status: "Occupied", propertyId: activeProperty?.uuid });
       setNotice(`Checked in ${guestName} into ${room} (ID/Registration saved).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Check-in blocked");
@@ -220,7 +223,8 @@ export default function FrontDeskPage() {
           body: JSON.stringify({ allowUnsettled, reason: allowUnsettled ? "City Ledger / Post-Checkout Settlement" : "" }),
         }
       );
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: item.room || undefined, status: "Dirty", propertyId: activeProperty?.uuid });
       setNotice(
         `Checked out ${item.guestName} from ${item.room}.` +
           (res.housekeepingTask ? ` Auto-created Housekeeping Turnover task ${res.housekeepingTask}.` : "")
@@ -243,7 +247,8 @@ export default function FrontDeskPage() {
         method: "POST",
         body: JSON.stringify({ reason: reason.trim() }),
       });
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: item.room || undefined, propertyId: activeProperty?.uuid });
       setNotice(`Reverted ${item.guestName} (${item.id}) back to Confirmed (Arrivals).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not undo check-in");
@@ -267,7 +272,8 @@ export default function FrontDeskPage() {
           reason: "Guest did not arrive by cutoff",
         }),
       });
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: item.room || undefined, status: "Available", propertyId: activeProperty?.uuid });
       setNotice(
         `Marked ${item.guestName} (${item.id}) as No-Show. Room dates released` +
           (feeAmount > 0 ? ` & fee ${currency} ${feeAmount.toFixed(2)} posted.` : ".")
@@ -289,10 +295,13 @@ export default function FrontDeskPage() {
   };
 
   const handleAssignFirstAvailable = async (item: LiveFrontDeskItem) => {
-    const cleanRoom = rooms.find((r) => r.occupancy === "Available" && r.housekeeping === "Inspected");
-    const targetRoom = cleanRoom?.number || rooms[0]?.number;
+    const cleanRoom = rooms.find((r) => {
+      const st = normalizeRoomStatus(r.operationalStatus || r.occupancy);
+      return !isRestrictingRoomStatus(st) && (st === "Available" || st === "Inspected");
+    });
+    const targetRoom = cleanRoom?.number;
     if (!targetRoom) {
-      setError("No rooms available to assign.");
+      setError("No Available or Inspected rooms free to assign (Maintenance/Blocked rooms are restricted).");
       return;
     }
     try {
@@ -300,16 +309,37 @@ export default function FrontDeskPage() {
         method: "POST",
         body: JSON.stringify({ room: targetRoom }),
       });
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: targetRoom, status: "Reserved", propertyId: activeProperty?.uuid });
       setNotice(`Assigned ${targetRoom} to ${item.guestName}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not assign room");
     }
   };
 
+  const handleReleaseInspectedRoom = async (roomNumber: string) => {
+    setError(null);
+    try {
+      await apiFetch(`/rooms/${encodeURIComponent(roomNumber)}/release`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Released for sale by Front Desk" }),
+      });
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber, status: "Available", propertyId: activeProperty?.uuid });
+      setNotice(`Released room ${roomNumber} from Inspected → Available.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not release room");
+    }
+  };
+
   const handleWalkInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetRoom = walkInRoom || rooms.find((r) => r.occupancy === "Available")?.number;
+    const targetRoom =
+      walkInRoom ||
+      rooms.find((r) => {
+        const st = normalizeRoomStatus(r.operationalStatus || r.occupancy);
+        return !isRestrictingRoomStatus(st) && (st === "Available" || st === "Inspected");
+      })?.number;
     if (!walkInGuest.trim() || !targetRoom) return;
     setBusy(true);
     setError(null);
@@ -325,7 +355,8 @@ export default function FrontDeskPage() {
       setWalkInGuest("");
       setWalkInOpen(false);
       setActiveTab("in-house");
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: targetRoom, status: "Occupied", propertyId: activeProperty?.uuid });
       setNotice(`Walk-in checked into ${targetRoom}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Walk-in failed");
@@ -475,7 +506,42 @@ export default function FrontDeskPage() {
       )}
 
       {/* Queue Tabs */}
-      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
+      <div className="space-y-3">
+        {rooms.length > 0 && (
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Live Room Status Overview ({rooms.length} units)
+              </span>
+              <RoomStatusLegend compact />
+            </div>
+            {canReleaseRoom &&
+              rooms.some((r) => normalizeRoomStatus(r.operationalStatus || r.housekeeping) === "Inspected") && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-light-outline-variant">
+                  <span className="font-label text-[11px] text-[#115E59] dark:text-teal-300 mr-1">
+                    Inspected · Ready for Front Desk Release:
+                  </span>
+                  {rooms
+                    .filter((r) => normalizeRoomStatus(r.operationalStatus || r.housekeeping) === "Inspected")
+                    .slice(0, 12)
+                    .map((r) => (
+                      <button
+                        key={r.id || r.number}
+                        type="button"
+                        onClick={() => handleReleaseInspectedRoom(r.number)}
+                        title={`Release ${r.number} (${r.type}) from Inspected to Available`}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#CCFBF1] text-[#115E59] border border-[#5EEAD4] hover:bg-[#99F6E4] dark:bg-teal-950/75 dark:text-teal-200 dark:border-teal-700 px-2.5 py-0.5 text-[11px] font-label"
+                      >
+                        <span className="font-mono font-semibold">{r.number}</span>
+                        <span>Release → Available</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
         {(
           [
             ["arrivals", `Arrivals (${arrivalsCount})`],
@@ -496,6 +562,7 @@ export default function FrontDeskPage() {
             {label}
           </button>
         ))}
+        </div>
       </div>
 
       {/* Queue List */}
@@ -533,9 +600,7 @@ export default function FrontDeskPage() {
                       DNR ALERT
                     </span>
                   )}
-                  <span className={`rounded-full px-2.5 py-0.5 font-label text-[11px] ${readinessBadge(item.readiness)}`}>
-                    {item.readiness}
-                  </span>
+                  <RoomStatusBadge status={item.readiness} size="xs" />
                 </div>
                 <div className="font-body text-body-sm text-light-on-surface-variant">
                   {item.meta} · Room: <strong>{item.room || "Unassigned"}</strong> ({item.roomType}) ·{" "}

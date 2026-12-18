@@ -13,6 +13,7 @@ import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
 import { escapeCsvCell } from "@/lib/html";
+import { broadcastRoomStatusChanged } from "@/lib/roomStatus";
 import { buildBookingConfirmationMessage, openWhatsAppLink } from "@/lib/whatsapp";
 
 function paymentBadge(status: Reservation["paymentStatus"]) {
@@ -206,6 +207,7 @@ export default function ReservationsPage() {
           }),
         });
         await reload();
+        broadcastRoomStatusChanged({ roomNumber, propertyId: activeProperty?.uuid });
         setSelectedId(created.id);
         setActionNotice(`Reservation ${created.id} created for ${guestName.trim()}.`);
         setTimeout(() => setActionNotice(""), 4000);
@@ -257,6 +259,7 @@ export default function ReservationsPage() {
           body: JSON.stringify({ delta }),
         });
         await reload();
+        broadcastRoomStatusChanged({ roomNumber: selected.roomNumber, propertyId: activeProperty?.uuid });
       } else {
         setReservations((prev) =>
           prev.map((r) =>
@@ -280,6 +283,7 @@ export default function ReservationsPage() {
           body: JSON.stringify({ reason: revertReason.trim() }),
         });
         await reload();
+        broadcastRoomStatusChanged({ roomNumber: selected.roomNumber, propertyId: activeProperty?.uuid });
       } else {
         setReservations((prev) =>
           prev.map((r) =>

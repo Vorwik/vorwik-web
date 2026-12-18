@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api";
+import { ROOM_STATUSES, type RoomStatus } from "@/lib/roomStatus";
 
 export type AccommodationCategory =
   | "standard_room"
@@ -6,19 +7,14 @@ export type AccommodationCategory =
   | "dormitory_bed"
   | "villa";
 
-export type OperationalStatus =
-  | "Available"
-  | "Occupied"
-  | "Reserved"
-  | "Cleaning"
-  | "Maintenance"
-  | "Out of Order";
+export type OperationalStatus = RoomStatus;
 
 export type OccupancyStatus =
   | "Occupied"
   | "Reserved"
   | "Available"
   | "Maintenance"
+  | "Blocked"
   | "Out of Order";
 
 export type HousekeepingStatus =
@@ -107,6 +103,7 @@ export interface LiveAccommodation {
   bedConfig?: string;
   bedCount?: number | null;
   availableBedCount?: number | null;
+  hallStatusSummary?: Partial<Record<RoomStatus, number>> | null;
   facilities?: string[];
   facilityIds?: string[];
   unitFacilityOverrides?: {
@@ -154,14 +151,7 @@ export const CATEGORY_LABELS: Record<AccommodationCategory, string> = {
   villa: "Villa",
 };
 
-export const OPERATIONAL_STATUS_OPTIONS: OperationalStatus[] = [
-  "Available",
-  "Occupied",
-  "Reserved",
-  "Cleaning",
-  "Maintenance",
-  "Out of Order",
-];
+export const OPERATIONAL_STATUS_OPTIONS: RoomStatus[] = [...ROOM_STATUSES];
 
 export function resolveMediaUrl(rawUrl?: string | null): string {
   const u = (rawUrl || "").trim();

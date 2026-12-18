@@ -3,24 +3,40 @@
 import React, { useMemo, useState } from "react";
 import { type HousekeepingTask } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { HousekeepingCompleteModal, type AmenityUsedPayload } from "@/components/HousekeepingCompleteModal";
 import { LinenLaundryPanel } from "@/components/LinenLaundryPanel";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { RoomStatusLegend } from "@/components/RoomStatusLegend";
+import { type LiveAccommodation } from "@/lib/accommodationTypes";
 import { apiFetch } from "@/lib/api";
+import {
+  broadcastRoomStatusChanged,
+  normalizeRoomStatus,
+  type RoomStatus,
+} from "@/lib/roomStatus";
 
 type TabKey = "all" | "cleaning" | "inspections" | "maintenance";
 
 export default function HousekeepingPage() {
   const { globalSearch } = useAppContext();
+  const { hasPermission, activeProperty } = useBackend();
+  const canReleaseInspected =
+    hasPermission("rooms:manage") ||
+    hasPermission("operations:front_desk") ||
+    hasPermission("operations:manage");
   const {
     data: tasks,
     setData: setTasks,
     isLive,
     reload,
   } = useServiceData<HousekeepingTask[]>("/housekeeping", []);
+  const { data: liveRooms, reload: reloadLiveRooms } = useServiceData<LiveAccommodation[]>("/rooms", []);
+  const [boardBusyRoom, setBoardBusyRoom] = useState<string | null>(null);
+  const [boardFeedback, setBoardFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const { data: amenityLogs, reload: reloadAmenities } = useServiceData<
     Array<{ id: string; roomNumber: string; itemName: string; qtyUsed: number; loggedBy: string; createdAt: string }>
   >("/housekeeping/amenities", []);
@@ -42,7 +58,42 @@ export default function HousekeepingPage() {
     return tasks.filter((t) => {
       if (activeTab !== "all" && t.category !== activeTab) return false;
       if (!q) return true;
-      return (
+      const handleRoomStatusStep = async (unit: LiveAccommodation, targetStatus: RoomStatus) => {
+    setBoardBusyRoom(unit.number);
+    setBoardFeedback(null);
+    try {
+      const endpoint =
+        targetStatus === "Available"
+          ? `/rooms/${encodeURIComponent(unit.number)}/release`
+          : `/rooms/${encodeURIComponent(unit.number)}/status`;
+      await apiFetch(endpoint, {
+        method: targetStatus === "Available" ? "POST" : "PATCH",
+        body: JSON.stringify({
+          status: targetStatus,
+          reason: `Updated from Housekeeping dashboard → ${targetStatus}`,
+        }),
+      });
+      await Promise.all([reload(), reloadLiveRooms()]);
+      broadcastRoomStatusChanged({
+        roomNumber: unit.number,
+        status: targetStatus,
+        propertyId: activeProperty?.uuid,
+      });
+      setBoardFeedback({
+        type: "ok",
+        text: `${unit.unitName || unit.number} moved to ${targetStatus}.`,
+      });
+    } catch (err) {
+      setBoardFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not update room status.",
+      });
+    } finally {
+      setBoardBusyRoom(null);
+    }
+  };
+
+  return (
         t.room.toLowerCase().includes(q) ||
         t.taskType.toLowerCase().includes(q) ||
         (t.assignedStaff ?? "unassigned").toLowerCase().includes(q)
@@ -65,7 +116,8 @@ export default function HousekeepingPage() {
         method: "POST",
         body: JSON.stringify(payload || {}),
       });
-      await Promise.all([reload(), reloadAmenities()]);
+      await Promise.all([reload(), reloadAmenities(), reloadLiveRooms()]);
+      broadcastRoomStatusChanged({ status: "Inspected", propertyId: activeProperty?.uuid });
     } else {
       setTasks((prev) =>
         prev.map((t) =>
@@ -81,7 +133,8 @@ export default function HousekeepingPage() {
         method: "POST",
         body: JSON.stringify({ staffName: "Sofia L." }),
       });
-      await reload();
+      await Promise.all([reload(), reloadLiveRooms()]);
+      broadcastRoomStatusChanged({ status: "Cleaning", propertyId: activeProperty?.uuid });
     } else {
       setTasks((prev) =>
         prev.map((t) =>
@@ -104,7 +157,8 @@ export default function HousekeepingPage() {
           assignedStaff: newAssignee || null,
         }),
       });
-      await reload();
+      await Promise.all([reload(), reloadLiveRooms()]);
+      broadcastRoomStatusChanged({ roomNumber: newRoom, propertyId: activeProperty?.uuid });
     } else {
       const created: HousekeepingTask = {
         id: `HK-${110 + tasks.length}`,
@@ -120,6 +174,41 @@ export default function HousekeepingPage() {
       setTasks([created, ...tasks]);
     }
     setAssignModalOpen(false);
+  };
+
+  const handleRoomStatusStep = async (unit: LiveAccommodation, targetStatus: RoomStatus) => {
+    setBoardBusyRoom(unit.number);
+    setBoardFeedback(null);
+    try {
+      const endpoint =
+        targetStatus === "Available"
+          ? `/rooms/${encodeURIComponent(unit.number)}/release`
+          : `/rooms/${encodeURIComponent(unit.number)}/status`;
+      await apiFetch(endpoint, {
+        method: targetStatus === "Available" ? "POST" : "PATCH",
+        body: JSON.stringify({
+          status: targetStatus,
+          reason: `Updated from Housekeeping dashboard → ${targetStatus}`,
+        }),
+      });
+      await Promise.all([reload(), reloadLiveRooms()]);
+      broadcastRoomStatusChanged({
+        roomNumber: unit.number,
+        status: targetStatus,
+        propertyId: activeProperty?.uuid,
+      });
+      setBoardFeedback({
+        type: "ok",
+        text: `${unit.unitName || unit.number} moved to ${targetStatus}.`,
+      });
+    } catch (err) {
+      setBoardFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not update room status.",
+      });
+    } finally {
+      setBoardBusyRoom(null);
+    }
   };
 
   return (
@@ -177,6 +266,100 @@ export default function HousekeepingPage() {
             {maintCount}
           </p>
         </div>
+      </div>
+
+      {/* Live Room Housekeeping Workflow Board */}
+      <div className="rounded-md bg-light-surface-container-lowest dark:bg-slate-900 border border-light-outline-variant p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline text-title-sm text-light-on-surface">
+              Live Room &amp; Dorm Bed Housekeeping Workflow
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Dirty → Cleaning → Inspected updates room status live; authorized front desk / management release Inspected → Available.
+            </p>
+          </div>
+          <RoomStatusLegend compact />
+        </div>
+        {boardFeedback && (
+          <div
+            className={`rounded px-3 py-2 text-xs font-medium ${
+              boardFeedback.type === "ok"
+                ? "bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]"
+                : "bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5]"
+            }`}
+          >
+            {boardFeedback.text}
+          </div>
+        )}
+        {liveRooms.filter((r) => {
+          const st = normalizeRoomStatus(r.operationalStatus || r.housekeeping);
+          return st === "Dirty" || st === "Cleaning" || st === "Inspected" || st === "Maintenance" || st === "Blocked";
+        }).length === 0 ? (
+          <div className="text-xs text-light-on-surface-variant py-2">
+            No rooms or beds currently in Dirty, Cleaning, Inspected, Maintenance, or Blocked state.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {liveRooms
+              .filter((r) => {
+                const st = normalizeRoomStatus(r.operationalStatus || r.housekeeping);
+                return st === "Dirty" || st === "Cleaning" || st === "Inspected" || st === "Maintenance" || st === "Blocked";
+              })
+              .map((r) => {
+                const st = normalizeRoomStatus(r.operationalStatus || r.housekeeping);
+                const busy = boardBusyRoom === r.number;
+                return (
+                  <div
+                    key={r.uuid || r.number}
+                    className="rounded-lg border border-light-outline-variant bg-light-surface-container-low dark:bg-slate-800/70 p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-semibold text-light-on-surface truncate">
+                          {r.unitName || r.number}
+                        </span>
+                        <RoomStatusBadge status={st} size="xs" />
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant truncate">{r.type}</div>
+                    </div>
+                    <div className="shrink-0">
+                      {st === "Dirty" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRoomStatusStep(r, "Cleaning")}
+                          className="rounded bg-[#FFEDD5] text-[#9A3412] border border-[#FDBA74] px-2.5 py-1 text-[11px] font-label hover:opacity-90 disabled:opacity-50"
+                        >
+                          Start Cleaning
+                        </button>
+                      )}
+                      {st === "Cleaning" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRoomStatusStep(r, "Inspected")}
+                          className="rounded bg-[#CCFBF1] text-[#115E59] border border-[#5EEAD4] px-2.5 py-1 text-[11px] font-label hover:opacity-90 disabled:opacity-50"
+                        >
+                          Mark Inspected
+                        </button>
+                      )}
+                      {st === "Inspected" && canReleaseInspected && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRoomStatusStep(r, "Available")}
+                          className="rounded bg-[#DCFCE7] text-[#166534] border border-[#86EFAC] px-2.5 py-1 text-[11px] font-label hover:opacity-90 disabled:opacity-50"
+                        >
+                          Release → Available
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {/* Tabs & Queue Table */}
@@ -271,17 +454,7 @@ export default function HousekeepingPage() {
                     {task.assignedStaff ?? "Unassigned"}
                   </td>
                   <td className="px-gutter-md py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 font-label text-label-sm ${
-                        task.status === "Inspected"
-                          ? "bg-success-container text-on-success-container"
-                          : task.status === "Maintenance"
-                          ? "bg-light-error-container text-light-on-error-container"
-                          : "bg-warning-container text-on-warning-container"
-                      }`}
-                    >
-                      {task.status}
-                    </span>
+                    <RoomStatusBadge status={task.status} size="sm" />
                   </td>
                   <td className="px-gutter-md py-3 text-right">
                     {task.status === "Inspected" ? (

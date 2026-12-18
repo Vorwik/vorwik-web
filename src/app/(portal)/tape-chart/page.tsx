@@ -7,8 +7,15 @@ import { useBackend } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { RoomPicker } from "@/components/RoomPicker";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { RoomStatusLegend } from "@/components/RoomStatusLegend";
 import { apiFetch } from "@/lib/api";
 import { getPeakHolidayForDate } from "@/lib/holidayCalendar";
+import {
+  broadcastRoomStatusChanged,
+  normalizeRoomStatus,
+  subscribeRoomStatusSync,
+} from "@/lib/roomStatus";
 
 interface TapeRoom {
   uuid: string;
@@ -115,16 +122,10 @@ function formatColHeader(iso: string) {
   return { dow, day, mon, isWeekend };
 }
 
-function hkDot(hk: string) {
-  if (hk === "Inspected" || hk === "Clean") return "bg-success";
-  if (hk === "Maintenance") return "bg-light-error";
-  return "bg-warning";
-}
-
 function barColor(status: string) {
-  if (status === "Checked In") return "bg-accent text-light-on-primary border-light-secondary";
+  if (status === "Checked In") return "bg-[#7C3AED] text-white border-[#5B21B6]";
   if (status === "Checked Out") return "bg-light-surface-container-highest text-light-on-surface-variant border-light-outline-variant";
-  return "bg-light-primary text-light-on-primary border-light-tertiary";
+  return "bg-[#2563EB] text-white border-[#1E40AF]";
 }
 
 export default function TapeChartPage() {
@@ -183,6 +184,13 @@ export default function TapeChartPage() {
   useEffect(() => {
     loadChart();
   }, [loadChart]);
+
+  useEffect(() => {
+    if (authStatus !== "live" || !propUuid) return;
+    return subscribeRoomStatusSync(() => {
+      void loadChart();
+    }, { propertyId: propUuid });
+  }, [authStatus, propUuid, loadChart]);
 
   // Live dynamic rate quote whenever dates/promo change inside the Quick Book modal
   useEffect(() => {
@@ -278,6 +286,7 @@ export default function TapeChartPage() {
       );
       setBookModalOpen(false);
       await loadChart();
+      broadcastRoomStatusChanged({ roomNumber: bkRoom, propertyId: propUuid });
       setNotice(
         `Confirmed ${res.id} for ${bkGuest.trim()} in ${bkRoom} (${currency} ${res.totalAmount.toFixed(2)}).` +
           (res.dnrWarning ? ` ⚠️ DNR Alert: ${res.dnrWarning}` : "")
@@ -304,6 +313,7 @@ export default function TapeChartPage() {
       );
       setSelectedStay(null);
       await loadChart();
+      broadcastRoomStatusChanged({ roomNumber: res.newRoom, propertyId: propUuid });
       setNotice(`Moved ${selectedStay.id} from ${res.oldRoom} → ${res.newRoom}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not move room");
@@ -327,6 +337,7 @@ export default function TapeChartPage() {
       setSelectedStay(null);
       setCancelReason("");
       await loadChart();
+      broadcastRoomStatusChanged({ propertyId: propUuid });
       setNotice(`Cancelled reservation ${selectedStay.id}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not cancel stay");
@@ -384,29 +395,24 @@ export default function TapeChartPage() {
       </div>
 
       {/* Legend & Category Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-light-primary" /> Confirmed
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-accent" /> Checked In (In-House)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-indigo-100 border border-indigo-400 border-dashed" /> Dorm Hall / Bed Lock
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-light-error-container border border-light-error" /> OOO / Maintenance Block
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-success" /> Inspected
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-warning" /> Dirty / Cleaning
-          </span>
-        </div>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#2563EB]" /> Confirmed (Reserved)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#7C3AED]" /> Checked In (Occupied)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-indigo-100 border border-indigo-400 border-dashed" /> Dorm Hall / Bed Lock
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded border border-[#FCA5A5] bg-[#FEE2E2]" /> Maintenance / Blocked Lock
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
           {(
             [
               { id: "all", label: "All" },
@@ -429,6 +435,8 @@ export default function TapeChartPage() {
             </button>
           ))}
         </div>
+        </div>
+        <RoomStatusLegend compact />
       </div>
 
       {notice && (
@@ -539,29 +547,31 @@ export default function TapeChartPage() {
                   style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(72px, 1fr))` }}
                 >
                   {/* Sticky Room Label */}
-                  <div className="px-3 py-2.5 border-r border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          title={`Housekeeping: ${room.housekeeping}`}
-                          className={`w-2 h-2 rounded-full shrink-0 ${hkDot(room.housekeeping)}`}
-                        />
-                        <span className="font-mono text-mono-sm font-semibold text-light-on-surface truncate">
-                          {room.unitName && room.unitName !== room.number ? room.unitName : room.number}
-                        </span>
-                        {catLabel && (
-                          <span
-                            className={`rounded px-1 py-0.5 text-[9px] font-label shrink-0 ${
-                              room.category === "dormitory_hall"
-                                ? "bg-indigo-100 text-indigo-800"
-                                : room.category === "dormitory_bed"
-                                  ? "bg-sky-100 text-sky-800"
-                                  : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {catLabel}
+                  <div className="px-3 py-2 border-r border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900 flex items-center justify-between gap-2">
+                    <div className="min-w-0 w-full space-y-0.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-mono-sm font-semibold text-light-on-surface truncate">
+                            {room.unitName && room.unitName !== room.number ? room.unitName : room.number}
                           </span>
-                        )}
+                          {catLabel && (
+                            <span
+                              className={`rounded px-1 py-0.5 text-[9px] font-label shrink-0 ${
+                                room.category === "dormitory_hall"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : room.category === "dormitory_bed"
+                                    ? "bg-sky-100 text-sky-800"
+                                    : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
+                              {catLabel}
+                            </span>
+                          )}
+                        </div>
+                        <RoomStatusBadge
+                          status={room.operationalStatus || normalizeRoomStatus(room.housekeeping)}
+                          size="xs"
+                        />
                       </div>
                       <div className="text-[11px] text-light-on-surface-variant truncate">
                         {parentHall ? `${parentHall.unitName || parentHall.number} · ` : ""}

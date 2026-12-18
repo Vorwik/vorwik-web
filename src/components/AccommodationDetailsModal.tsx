@@ -5,7 +5,9 @@ import { Modal } from "@/components/Modal";
 import { MultiPhotoManager } from "@/components/MultiPhotoManager";
 import { FacilitySelector } from "@/components/FacilitySelector";
 import { DormitoryManagementPanel } from "@/components/DormitoryManagementPanel";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
 import { apiFetch } from "@/lib/api";
+import { broadcastRoomStatusChanged, ROOM_STATUSES, type RoomStatus } from "@/lib/roomStatus";
 import {
   CATEGORY_LABELS,
   type AccommodationCategory,
@@ -64,9 +66,16 @@ interface DetailsPayload {
     paymentStatus: string;
     totalAmount: number;
   }>;
+  dormitoryHallSummary?: Partial<Record<RoomStatus, number>> | null;
   statusHistory: Array<{
+    id?: string | null;
     previousState: string;
     newState: string;
+    actorEmail?: string;
+    actorName?: string;
+    actorRole?: string;
+    reason?: string;
+    source?: string;
     changedAt: string | null;
   }>;
 }
@@ -94,6 +103,8 @@ export function AccommodationDetailsModal({
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [statusReason, setStatusReason] = useState("");
+  const [pendingStatus, setPendingStatus] = useState<OperationalStatus>("Available");
   const [includeFacs, setIncludeFacs] = useState<string[]>([]);
   const [excludeFacs, setExcludeFacs] = useState<string[]>([]);
   const [savingFacs, setSavingFacs] = useState(false);
@@ -107,6 +118,7 @@ export function AccommodationDetailsModal({
         `/accommodations/${encodeURIComponent(unitKey)}/details`
       );
       setDetails(data);
+      setPendingStatus(data.operationalStatus);
       setIncludeFacs(data.unitFacilityOverrides?.includeFacilityIds || []);
       setExcludeFacs(data.unitFacilityOverrides?.excludeFacilityIds || []);
       setActivePhotoIdx(0);
@@ -147,8 +159,10 @@ export function AccommodationDetailsModal({
     try {
       await apiFetch(`/rooms/${encodeURIComponent(details.id)}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ operationalStatus: nextStatus }),
+        body: JSON.stringify({ operationalStatus: nextStatus, reason: statusReason.trim() }),
       });
+      setStatusReason("");
+      broadcastRoomStatusChanged({ roomNumber: details.number, status: nextStatus });
       await Promise.all([loadDetails(), onChanged()]);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed updating operational status");
@@ -234,11 +248,12 @@ export function AccommodationDetailsModal({
                     {details.type}
                   </span>
                 </div>
-                {canManage ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <RoomStatusBadge status={details.operationalStatus} size="sm" />
                   <select
-                    value={details.operationalStatus}
-                    onChange={(e) => handleStatusChange(e.target.value as OperationalStatus)}
-                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1 text-xs font-label"
+                    value={pendingStatus}
+                    onChange={(e) => setPendingStatus(e.target.value as OperationalStatus)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low dark:bg-slate-900 px-2.5 py-1 text-xs font-label"
                   >
                     {OPERATIONAL_STATUS_OPTIONS.map((st) => (
                       <option key={st} value={st}>
@@ -246,11 +261,21 @@ export function AccommodationDetailsModal({
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <span className="rounded bg-light-secondary-container px-2.5 py-0.5 text-xs font-label">
-                    {details.operationalStatus}
-                  </span>
-                )}
+                  <input
+                    type="text"
+                    value={statusReason}
+                    onChange={(e) => setStatusReason(e.target.value)}
+                    placeholder="Reason / remarks (optional)"
+                    className="rounded border border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900 px-2 py-1 text-xs w-40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleStatusChange(pendingStatus)}
+                    className="rounded bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 text-xs font-label"
+                  >
+                    Update Status
+                  </button>
+                </div>
               </div>
 
               <p className="text-light-on-surface-variant">
@@ -308,17 +333,31 @@ export function AccommodationDetailsModal({
             </div>
           </div>
 
-          {/* Dormitory Beds section */}
+          {/* Dormitory Beds section & Mixed-Bed Hall Breakdown */}
           {details.category === "dormitory_hall" && (
-            <DormitoryManagementPanel
-              hallKey={details.id}
-              hallName={details.unitName}
-              currency={currency}
-              canManage={canManage}
-              onChanged={async () => {
-                await Promise.all([loadDetails(), onChanged()]);
-              }}
-            />
+            <div className="space-y-2">
+              {details.dormitoryHallSummary && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900 px-3 py-2">
+                  <span className="text-[11px] font-label text-light-on-surface-variant mr-1">
+                    Bed Status Summary:
+                  </span>
+                  {ROOM_STATUSES.map((st) => {
+                    const cnt = details.dormitoryHallSummary?.[st] ?? 0;
+                    if (cnt === 0) return null;
+                    return <RoomStatusBadge key={st} status={st} size="xs" prefixLabel={`${cnt} `} />;
+                  })}
+                </div>
+              )}
+              <DormitoryManagementPanel
+                hallKey={details.id}
+                hallName={details.unitName}
+                currency={currency}
+                canManage={canManage}
+                onChanged={async () => {
+                  await Promise.all([loadDetails(), onChanged()]);
+                }}
+              />
+            </div>
           )}
 
           {/* Unit-Specific Facility Overrides */}
@@ -396,20 +435,29 @@ export function AccommodationDetailsModal({
 
             <div className="rounded-lg border border-light-outline-variant p-3 space-y-2">
               <h3 className="font-label text-xs uppercase text-light-on-surface-variant">
-                Operational Status History
+                Operational Status Audit Trail
               </h3>
               {details.statusHistory.length === 0 ? (
                 <p className="text-xs text-light-on-surface-variant">No status changes logged.</p>
               ) : (
-                <div className="space-y-1.5 max-h-40 overflow-y-auto text-xs">
+                <div className="space-y-2 max-h-48 overflow-y-auto text-xs">
                   {details.statusHistory.map((h, i) => (
-                    <div key={i} className="flex items-center justify-between border-b border-light-outline-variant/60 pb-1">
-                      <span>
-                        {h.previousState} → <strong>{h.newState}</strong>
-                      </span>
-                      <span className="text-[11px] text-light-on-surface-variant font-mono">
-                        {h.changedAt ? h.changedAt.slice(0, 16).replace("T", " ") : ""}
-                      </span>
+                    <div key={h.id || i} className="border-b border-light-outline-variant/60 pb-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1 flex-wrap">
+                          <RoomStatusBadge status={h.previousState} size="xs" />
+                          <span>→</span>
+                          <RoomStatusBadge status={h.newState} size="xs" />
+                        </span>
+                        <span className="text-[10px] text-light-on-surface-variant font-mono shrink-0">
+                          {h.changedAt ? h.changedAt.slice(0, 16).replace("T", " ") : ""}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-light-on-surface-variant">
+                        {h.actorName || h.actorEmail || "System"}
+                        {h.actorRole ? ` (${h.actorRole})` : ""}
+                        {h.reason ? ` · "${h.reason}"` : ""}
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -12,6 +12,7 @@ import {
   type OrgEntitlements,
   type OrgMembership,
 } from "@/lib/api";
+import { subscribeRoomStatusSync } from "@/lib/roomStatus";
 
 const PUBLIC_MARKETING_EXACT = new Set([
   "/",
@@ -617,6 +618,26 @@ export function useServiceData<T>(
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // Automatic real-time room status sync across operational PMS endpoints
+  useEffect(() => {
+    const syncPrefixes = [
+      "/rooms",
+      "/accommodations/summary",
+      "/front-desk",
+      "/housekeeping",
+      "/maintenance",
+      "/reservations",
+      "/tape-chart",
+    ];
+    if (!syncPrefixes.some((p) => path.startsWith(p))) return;
+    return subscribeRoomStatusSync(
+      () => {
+        void reload();
+      },
+      { propertyId: propertyUuid, enabled: status === "live", pollIntervalMs: 8000 }
+    );
+  }, [path, status, propertyUuid, reload]);
 
   return { data, setData, isLive, loading, error, reload };
 }

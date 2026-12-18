@@ -9,6 +9,8 @@ import { FacilitySelector } from "@/components/FacilitySelector";
 import { Modal } from "@/components/Modal";
 import { MultiPhotoManager } from "@/components/MultiPhotoManager";
 import { Pagination } from "@/components/Pagination";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { RoomStatusLegend } from "@/components/RoomStatusLegend";
 import {
   CATEGORY_LABELS,
   OPERATIONAL_STATUS_OPTIONS,
@@ -21,85 +23,29 @@ import {
   type RoomTypeItem,
   resolveMediaUrl,
 } from "@/lib/accommodationTypes";
+import {
+  broadcastRoomStatusChanged,
+  getRoomStatusToken,
+  isRestrictingRoomStatus,
+  normalizeRoomStatus,
+  ROOM_STATUSES,
+  type RoomStatus,
+} from "@/lib/roomStatus";
 import { apiFetch, isPlanUpgradeError } from "@/lib/api";
 import { escapeHtml } from "@/lib/html";
 
 type CategoryFilter = "all" | "standard_room" | "dormitories" | "villa";
 
-function operationalBadgeClass(status: string) {
-  switch (status) {
-    case "Occupied":
-      return "bg-teal-600 text-white border border-teal-700";
-    case "Reserved":
-      return "bg-indigo-600 text-white border border-indigo-700";
-    case "Cleaning":
-      return "bg-amber-500 text-white border border-amber-600";
-    case "Maintenance":
-      return "bg-orange-600 text-white border border-orange-700";
-    case "Out of Order":
-      return "bg-rose-600 text-white border border-rose-700";
-    default:
-      return "bg-emerald-100 text-emerald-800 border border-emerald-300";
-  }
-}
-
-function statusTheme(status: string) {
-  switch (status) {
-    case "Occupied":
-      return {
-        card: "border-teal-300 hover:border-teal-400",
-        cardSel: "border-teal-500 ring-2 ring-teal-500/30 shadow-md",
-        header: "bg-gradient-to-r from-teal-50 via-teal-50/70 to-cyan-50/50 border-b border-teal-200/80",
-        inspectorHeader: "bg-gradient-to-r from-teal-100/80 via-teal-50 to-cyan-50/60 border-b border-teal-200",
-      };
-    case "Reserved":
-      return {
-        card: "border-indigo-300 hover:border-indigo-400",
-        cardSel: "border-indigo-500 ring-2 ring-indigo-500/30 shadow-md",
-        header: "bg-gradient-to-r from-indigo-50 via-indigo-50/70 to-violet-50/50 border-b border-indigo-200/80",
-        inspectorHeader: "bg-gradient-to-r from-indigo-100/80 via-indigo-50 to-violet-50/60 border-b border-indigo-200",
-      };
-    case "Cleaning":
-      return {
-        card: "border-amber-300 hover:border-amber-400",
-        cardSel: "border-amber-500 ring-2 ring-amber-500/30 shadow-md",
-        header: "bg-gradient-to-r from-amber-50 via-amber-50/70 to-yellow-50/50 border-b border-amber-200/80",
-        inspectorHeader: "bg-gradient-to-r from-amber-100/80 via-amber-50 to-yellow-50/60 border-b border-amber-200",
-      };
-    case "Maintenance":
-      return {
-        card: "border-orange-300 hover:border-orange-400",
-        cardSel: "border-orange-500 ring-2 ring-orange-500/30 shadow-md",
-        header: "bg-gradient-to-r from-orange-50 via-orange-50/70 to-amber-50/50 border-b border-orange-200/80",
-        inspectorHeader: "bg-gradient-to-r from-orange-100/80 via-orange-50 to-amber-50/60 border-b border-orange-200",
-      };
-    case "Out of Order":
-      return {
-        card: "border-rose-300 hover:border-rose-400",
-        cardSel: "border-rose-500 ring-2 ring-rose-500/30 shadow-md",
-        header: "bg-gradient-to-r from-rose-50 via-rose-50/75 to-red-50/60 border-b border-rose-200/80",
-        inspectorHeader: "bg-gradient-to-r from-rose-100/85 via-rose-50 to-red-50/60 border-b border-rose-200",
-      };
-    default:
-      return {
-        card: "border-emerald-300 hover:border-emerald-400",
-        cardSel: "border-emerald-600 ring-2 ring-emerald-500/30 shadow-md",
-        header: "bg-gradient-to-r from-emerald-50 via-emerald-50/70 to-teal-50/50 border-b border-emerald-200/80",
-        inspectorHeader: "bg-gradient-to-r from-emerald-100/80 via-emerald-50 to-teal-50/60 border-b border-emerald-200",
-      };
-  }
-}
-
 function categoryPillClass(cat?: AccommodationCategory) {
   switch (cat) {
     case "dormitory_hall":
-      return "bg-indigo-100/90 text-indigo-800 border border-indigo-200";
+      return "bg-indigo-100/90 text-indigo-800 border border-indigo-200 dark:bg-indigo-950/80 dark:text-indigo-200 dark:border-indigo-700";
     case "dormitory_bed":
-      return "bg-sky-100/90 text-sky-800 border border-sky-200";
+      return "bg-sky-100/90 text-sky-800 border border-sky-200 dark:bg-sky-950/80 dark:text-sky-200 dark:border-sky-700";
     case "villa":
-      return "bg-amber-100/90 text-amber-900 border border-amber-300";
+      return "bg-amber-100/90 text-amber-900 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-700";
     default:
-      return "bg-white/90 text-slate-700 border border-slate-200";
+      return "bg-white/90 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600";
   }
 }
 
@@ -146,6 +92,9 @@ export default function RoomsPage() {
   const { globalSearch, selectedProperty, openSalesModal } = useAppContext();
   const { hasPermission, reloadProperties, entitlements } = useBackend();
   const canManage = hasPermission("rooms:manage");
+  const canRelease = canManage || hasPermission("operations:front_desk") || hasPermission("operations:manage");
+  const canHousekeep = canManage || hasPermission("operations:housekeeping") || hasPermission("operations:manage");
+  const canUpdateStatus = canRelease || canHousekeep || hasPermission("reservations:write");
   const currency = selectedProperty.currencyCode || "USD";
   const maxRoomsCap = entitlements?.maxRooms ?? 30;
   const unlimitedRooms = maxRoomsCap >= 9999;
@@ -191,6 +140,19 @@ export default function RoomsPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [draftHousekeeping, setDraftHousekeeping] = useState<HousekeepingStatus>("Inspected");
   const [draftOpStatus, setDraftOpStatus] = useState<OperationalStatus>("Available");
+  const [draftReason, setDraftReason] = useState("");
+  const [statusHistory, setStatusHistory] = useState<
+    Array<{
+      id?: string;
+      previousState: string;
+      newState: string;
+      actorName?: string;
+      actorEmail?: string;
+      actorRole?: string;
+      reason?: string;
+      changedAt?: string | null;
+    }>
+  >([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -262,41 +224,54 @@ export default function RoomsPage() {
   const [rtDesc, setRtDesc] = useState("");
   const [rtFacilityIds, setRtFacilityIds] = useState<string[]>([]);
 
-  const computedSummary = useMemo(() => {
-    if (summary) return summary;
-    const hallOpMap = new Map<string, string>();
+  const liveStatusCounts = useMemo(() => {
+    const counts: Record<RoomStatus, number> = {
+      Available: 0,
+      Reserved: 0,
+      Occupied: 0,
+      Dirty: 0,
+      Cleaning: 0,
+      Inspected: 0,
+      Maintenance: 0,
+      Blocked: 0,
+    };
+    const hallOpMap = new Map<string, RoomStatus>();
     for (const r of rooms) {
       if (r.category === "dormitory_hall" && r.uuid) {
-        hallOpMap.set(r.uuid, r.operationalStatus || r.occupancy || "Available");
+        hallOpMap.set(r.uuid, normalizeRoomStatus(r.operationalStatus || r.occupancy));
       }
     }
-    const effectiveOp = (r: LiveAccommodation) => {
-      const own = r.operationalStatus || r.occupancy || "Available";
+    for (const r of rooms) {
+      let st = normalizeRoomStatus(r.operationalStatus || r.occupancy);
       if (r.category === "dormitory_bed") {
-        const hallOp = r.parentHallOperationalStatus || (r.parentUnitId ? hallOpMap.get(r.parentUnitId) : null);
-        if (hallOp === "Out of Order") return "Out of Order";
-        if (hallOp === "Maintenance" && own !== "Out of Order") return "Maintenance";
+        const hOp =
+          (r.parentHallOperationalStatus ? normalizeRoomStatus(r.parentHallOperationalStatus) : null) ||
+          (r.parentUnitId ? hallOpMap.get(r.parentUnitId) ?? null : null);
+        if (hOp === "Blocked") st = "Blocked";
+        else if (hOp === "Maintenance" && st !== "Blocked") st = "Maintenance";
       }
-      return own;
-    };
+      counts[st] = (counts[st] ?? 0) + 1;
+    }
+    return counts;
+  }, [rooms]);
+
+  const computedSummary = useMemo(() => {
+    if (summary) return summary;
     const std = rooms.filter((r) => (r.category || "standard_room") === "standard_room").length;
     const halls = rooms.filter((r) => r.category === "dormitory_hall").length;
     const beds = rooms.filter((r) => r.category === "dormitory_bed").length;
     const villas = rooms.filter((r) => r.category === "villa").length;
-    const avail = rooms.filter((r) => effectiveOp(r) === "Available").length;
-    const occ = rooms.filter((r) => ["Occupied", "Reserved"].includes(effectiveOp(r))).length;
-    const ooo = rooms.filter((r) => ["Maintenance", "Out of Order"].includes(effectiveOp(r))).length;
     return {
       totalStandardRooms: std,
       totalDormitoryHalls: halls,
       totalDormitoryBeds: beds,
       totalVillas: villas,
-      availableUnits: avail,
-      occupiedUnits: occ,
-      maintenanceOrOooUnits: ooo,
+      availableUnits: liveStatusCounts.Available,
+      occupiedUnits: liveStatusCounts.Occupied + liveStatusCounts.Reserved,
+      maintenanceOrOooUnits: liveStatusCounts.Maintenance + liveStatusCounts.Blocked,
       totalUnits: rooms.length,
     };
-  }, [summary, rooms]);
+  }, [summary, rooms, liveStatusCounts]);
 
   const floors = useMemo(() => {
     return Array.from(new Set(rooms.map((r) => r.floor))).sort((a, b) => a - b);
@@ -324,14 +299,32 @@ export default function RoomsPage() {
       }
       if (floorFilter !== "All Floors" && String(r.floor) !== floorFilter) return false;
       if (statusFilter !== "All") {
-        const op = r.operationalStatus || r.occupancy;
-        if (op !== statusFilter && r.occupancy !== statusFilter) return false;
+        const op = normalizeRoomStatus(r.operationalStatus || r.occupancy);
+        if (op !== statusFilter) return false;
       }
       return true;
     });
   }, [rooms, categoryFilter, globalSearch, floorFilter, statusFilter]);
 
   const selected = rooms.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
+
+  React.useEffect(() => {
+    if (!selected?.id) {
+      setStatusHistory([]);
+      return;
+    }
+    let cancelled = false;
+    apiFetch<{ history?: typeof statusHistory }>(`/rooms/${encodeURIComponent(selected.id)}/status-history?limit=12`)
+      .then((res) => {
+        if (!cancelled) setStatusHistory(res.history || []);
+      })
+      .catch(() => {
+        if (!cancelled) setStatusHistory([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, selected?.operationalStatus]);
 
   const notify = (msg: string) => {
     setErrorMsg(null);
@@ -342,16 +335,19 @@ export default function RoomsPage() {
   const handleSelectRoom = (room: LiveAccommodation) => {
     setSelectedId(room.id);
     setDraftHousekeeping(room.housekeeping);
-    setDraftOpStatus((room.operationalStatus || room.occupancy || "Available") as OperationalStatus);
+    setDraftOpStatus(normalizeRoomStatus(room.operationalStatus || room.occupancy));
+    setDraftReason("");
   };
 
   const handleUpdateHousekeeping = async () => {
     if (!selected) return;
+    setErrorMsg(null);
     try {
-      await apiFetch(`/rooms/${selected.id}/housekeeping`, {
+      const res = await apiFetch<{ operationalStatus?: OperationalStatus }>(`/rooms/${selected.id}/housekeeping`, {
         method: "PATCH",
         body: JSON.stringify({ housekeeping: draftHousekeeping }),
       });
+      broadcastRoomStatusChanged({ roomNumber: selected.number, status: res.operationalStatus });
       await reloadAll();
       notify(`Updated ${selected.number} housekeeping to ${draftHousekeeping}.`);
     } catch (err) {
@@ -361,30 +357,51 @@ export default function RoomsPage() {
 
   const handleUpdateOperationalStatus = async () => {
     if (!selected) return;
+    setErrorMsg(null);
     try {
       await apiFetch(`/rooms/${selected.id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ operationalStatus: draftOpStatus }),
+        body: JSON.stringify({ operationalStatus: draftOpStatus, reason: draftReason.trim() }),
       });
+      setDraftReason("");
+      broadcastRoomStatusChanged({ roomNumber: selected.number, status: draftOpStatus });
       await reloadAll();
-      notify(`Updated ${selected.number} operational status to ${draftOpStatus}.`);
+      notify(`Updated ${selected.number} status to ${draftOpStatus}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to update operational status");
     }
   };
 
+  const handleReleaseToAvailable = async () => {
+    if (!selected) return;
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/rooms/${selected.id}/release`, { method: "POST" });
+      broadcastRoomStatusChanged({ roomNumber: selected.number, status: "Available" });
+      await reloadAll();
+      notify(`Released ${selected.number} to Available.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not release room to Available");
+    }
+  };
+
   const handleToggleOOO = async () => {
     if (!selected) return;
+    setErrorMsg(null);
     try {
-      const res = await apiFetch<{ occupancy: string; housekeeping: HousekeepingStatus }>(
+      const res = await apiFetch<{ occupancy: string; housekeeping: HousekeepingStatus; operationalStatus?: RoomStatus }>(
         `/rooms/${selected.id}/toggle-ooo`,
         { method: "POST" }
       );
       setDraftHousekeeping(res.housekeeping);
+      broadcastRoomStatusChanged({
+        roomNumber: selected.number,
+        status: res.operationalStatus || normalizeRoomStatus(res.occupancy),
+      });
       await reloadAll();
-      notify(`${selected.number} is now ${res.occupancy}.`);
+      notify(`${selected.number} is now ${res.operationalStatus || res.occupancy}.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to toggle Out of Order");
+      setErrorMsg(err instanceof Error ? err.message : "Failed to toggle Blocked status");
     }
   };
 
@@ -836,16 +853,38 @@ export default function RoomsPage() {
             {computedSummary.occupiedUnits}
           </div>
         </div>
-        <div className="rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50/90 to-white p-3.5 shadow-2xs">
+        <div className="rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50/90 to-white dark:from-rose-950/50 dark:to-slate-900 dark:border-rose-800 p-3.5 shadow-2xs">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-label text-rose-800">Maint. / OOO</span>
+            <span className="text-[11px] font-label text-rose-800 dark:text-rose-200">Maint. / Blocked</span>
             <span className="material-symbols-outlined text-[16px] text-rose-600" aria-hidden="true">build</span>
           </div>
-          <div className="mt-1 font-headline text-title-lg text-rose-950 tabular-nums">
+          <div className="mt-1 font-headline text-title-lg text-rose-950 dark:text-rose-100 tabular-nums">
             {computedSummary.maintenanceOrOooUnits}
           </div>
         </div>
       </div>
+
+      {/* Interactive 8-Status Legend & Live Counts */}
+      {tab === "rooms" && (
+        <div className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900/90 px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-label text-light-on-surface-variant">
+              Live Status Filter &amp; Color Legend
+            </span>
+            <span className="text-[11px] text-light-on-surface-variant">
+              Click any status to filter inventory
+            </span>
+          </div>
+          <RoomStatusLegend
+            counts={liveStatusCounts}
+            activeFilter={statusFilter}
+            onSelectFilter={(st) => {
+              setStatusFilter(st);
+              setRoomPage(1);
+            }}
+          />
+        </div>
+      )}
 
       {/* Plan Room Quota Indicator */}
       <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1014,8 +1053,8 @@ export default function RoomsPage() {
                 {filtered.slice((roomPage - 1) * roomPageSize, roomPage * roomPageSize).map((room) => {
                   const isSel = selected?.id === room.id;
                   const cat = (room.category || "standard_room") as AccommodationCategory;
-                  const opStatus = room.operationalStatus || room.occupancy || "Available";
-                  const theme = statusTheme(opStatus);
+                  const opStatus = normalizeRoomStatus(room.operationalStatus || room.occupancy);
+                  const token = getRoomStatusToken(opStatus);
                   const coverSrc = resolveMediaUrl(room.primaryPhotoUrl);
                   return (
                     <div
@@ -1029,12 +1068,12 @@ export default function RoomsPage() {
                           handleSelectRoom(room);
                         }
                       }}
-                      className={`text-left rounded-xl border-2 overflow-hidden bg-white transition-all cursor-pointer flex flex-col justify-between ${
-                        isSel ? theme.cardSel : theme.card
+                      className={`text-left rounded-xl border-2 overflow-hidden bg-white dark:bg-slate-900 transition-all cursor-pointer flex flex-col justify-between ${
+                        isSel ? token.cardSelectedClass : token.cardFrameClass
                       }`}
                     >
                       {coverSrc && (
-                        <div className="h-24 w-full overflow-hidden border-b border-slate-200 bg-slate-100">
+                        <div className="h-24 w-full overflow-hidden border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                           <img
                             src={coverSrc}
                             alt={room.unitName || room.number}
@@ -1044,10 +1083,10 @@ export default function RoomsPage() {
                       )}
 
                       {/* Status-tinted header strip */}
-                      <div className={`px-4 py-3 ${theme.header}`}>
+                      <div className={`px-4 py-3 ${token.headerTintClass}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="font-headline text-title-sm font-bold text-slate-900 block truncate">
+                            <span className="font-headline text-title-sm font-bold text-slate-900 dark:text-slate-100 block truncate">
                               {room.unitName && room.unitName !== room.number
                                 ? `${room.number} · ${room.unitName}`
                                 : room.number}
@@ -1058,13 +1097,7 @@ export default function RoomsPage() {
                               {CATEGORY_LABELS[cat]}
                             </span>
                           </div>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 font-label text-[11px] shrink-0 shadow-2xs ${operationalBadgeClass(
-                              opStatus
-                            )}`}
-                          >
-                            {opStatus}
-                          </span>
+                          <RoomStatusBadge status={opStatus} size="sm" />
                         </div>
                       </div>
 
@@ -1072,18 +1105,18 @@ export default function RoomsPage() {
                       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                         <div>
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-label text-label-md font-semibold text-slate-800 truncate">
+                            <span className="font-label text-label-md font-semibold text-slate-800 dark:text-slate-100 truncate">
                               {room.type}
                             </span>
-                            <span className="font-mono text-sm font-bold text-slate-900 shrink-0 tabular-nums">
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0 tabular-nums">
                               {currency === "USD" ? "$" : `${currency} `}
                               {(room.baseRate ?? 0).toFixed(0)}
-                              <span className="text-[11px] font-normal text-slate-500">/nt</span>
+                              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">/nt</span>
                             </span>
                           </div>
-                          <div className="mt-0.5 font-body text-xs text-slate-500 truncate">
+                          <div className="mt-0.5 font-body text-xs text-slate-500 dark:text-slate-400 truncate">
                             {cat === "dormitory_hall" && room.bedCount != null
-                              ? opStatus === "Out of Order" || opStatus === "Maintenance"
+                              ? isRestrictingRoomStatus(opStatus)
                                 ? `0/${room.bedCount} beds ready (Hall ${opStatus}) · `
                                 : `${room.availableBedCount ?? 0}/${room.bedCount} beds ready · `
                               : cat === "dormitory_bed" && room.parentHallName
@@ -1094,6 +1127,17 @@ export default function RoomsPage() {
                             Floor {room.floor}
                             {room.locationLabel ? ` · ${room.locationLabel}` : ""}
                           </div>
+
+                          {/* Mixed bed breakdown chips for Dormitory Halls */}
+                          {cat === "dormitory_hall" && room.hallStatusSummary && (
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {ROOM_STATUSES.map((st) => {
+                                const cnt = room.hallStatusSummary?.[st] ?? 0;
+                                if (cnt === 0) return null;
+                                return <RoomStatusBadge key={st} status={st} size="xs" prefixLabel={`${cnt} `} />;
+                              })}
+                            </div>
+                          )}
 
                           {room.facilities && room.facilities.length > 0 && (
                             <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1112,7 +1156,7 @@ export default function RoomsPage() {
                                 );
                               })}
                               {room.facilities.length > 3 && (
-                                <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[10px]">
+                                <span className="rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 text-[10px]">
                                   +{room.facilities.length - 3}
                                 </span>
                               )}
@@ -1120,20 +1164,16 @@ export default function RoomsPage() {
                           )}
                         </div>
 
-                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                           <span
                             className={`font-label font-semibold ${
-                              cat === "dormitory_bed" &&
-                              (room.parentHallOperationalStatus === "Out of Order" ||
-                                room.parentHallOperationalStatus === "Maintenance")
-                                ? "text-rose-600"
+                              cat === "dormitory_bed" && isRestrictingRoomStatus(room.parentHallOperationalStatus)
+                                ? "text-rose-600 dark:text-rose-400"
                                 : housekeepingTextColor(room.housekeeping)
                             }`}
                           >
-                            {cat === "dormitory_bed" &&
-                            (room.parentHallOperationalStatus === "Out of Order" ||
-                              room.parentHallOperationalStatus === "Maintenance")
-                              ? `Hall ${room.parentHallOperationalStatus}`
+                            {cat === "dormitory_bed" && isRestrictingRoomStatus(room.parentHallOperationalStatus)
+                              ? `Hall ${normalizeRoomStatus(room.parentHallOperationalStatus)}`
                               : room.housekeeping}
                           </span>
                           <button
@@ -1142,7 +1182,7 @@ export default function RoomsPage() {
                               e.stopPropagation();
                               setDetailsUnitKey(room.id);
                             }}
-                            className="font-label font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
+                            className="font-label font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                           >
                             {cat === "dormitory_hall" ? "Manage Beds & Photos →" : "Details & Photos →"}
                           </button>
@@ -1169,12 +1209,12 @@ export default function RoomsPage() {
             </div>
 
             {selected && (
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-                <div className={`px-5 py-4 ${statusTheme(selected.operationalStatus || selected.occupancy).inspectorHeader}`}>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-sm lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+                <div className={`px-5 py-4 ${getRoomStatusToken(selected.operationalStatus || selected.occupancy).inspectorHeaderClass}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h2 className="font-headline text-title-md font-bold text-slate-900">
+                        <h2 className="font-headline text-title-md font-bold text-slate-900 dark:text-slate-100">
                           {selected.unitName || selected.number}
                         </h2>
                         <span
@@ -1185,28 +1225,20 @@ export default function RoomsPage() {
                           {CATEGORY_LABELS[selected.category || "standard_room"]}
                         </span>
                       </div>
-                      <p className="font-body text-xs text-slate-600 mt-0.5">
+                      <p className="font-body text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                         Code: {selected.number} · {selected.type} · Floor {selected.floor}
                         {selected.locationLabel ? ` · ${selected.locationLabel}` : ""}
                       </p>
                       {selected.parentHallName && (
-                        <p className="text-xs text-indigo-700 font-medium mt-0.5">
+                        <p className="text-xs text-indigo-700 dark:text-indigo-300 font-medium mt-0.5">
                           Parent Hall: {selected.parentHallName}
-                          {selected.parentHallOperationalStatus &&
-                          (selected.parentHallOperationalStatus === "Out of Order" ||
-                            selected.parentHallOperationalStatus === "Maintenance")
-                            ? ` (${selected.parentHallOperationalStatus})`
+                          {isRestrictingRoomStatus(selected.parentHallOperationalStatus)
+                            ? ` (${normalizeRoomStatus(selected.parentHallOperationalStatus)})`
                             : ""}
                         </p>
                       )}
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-label text-[11px] shrink-0 shadow-2xs ${operationalBadgeClass(
-                        selected.operationalStatus || selected.occupancy
-                      )}`}
-                    >
-                      {selected.operationalStatus || selected.occupancy}
-                    </span>
+                    <RoomStatusBadge status={selected.operationalStatus || selected.occupancy} size="sm" />
                   </div>
                 </div>
 
@@ -1215,11 +1247,11 @@ export default function RoomsPage() {
                     <img
                       src={resolveMediaUrl(selected.primaryPhotoUrl)}
                       alt={selected.unitName || selected.number}
-                      className="w-full h-36 object-cover rounded-lg border border-slate-200"
+                      className="w-full h-36 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
                     />
                   )}
 
-                  <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5 text-body-sm space-y-1">
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 p-3.5 text-body-sm space-y-1">
                     <div>
                       <strong>Nightly Rate:</strong> {currency} {(selected.baseRate ?? 0).toFixed(2)} / night
                     </div>
@@ -1230,28 +1262,49 @@ export default function RoomsPage() {
                       {selected.bedConfig ? ` · ${selected.bedConfig}` : ""}
                     </div>
                     {selected.category === "dormitory_hall" && selected.bedCount != null && (
-                      <div className="text-indigo-800">
-                        <strong>Dormitory Beds:</strong>{" "}
-                        {(selected.operationalStatus || selected.occupancy) === "Out of Order" ||
-                        (selected.operationalStatus || selected.occupancy) === "Maintenance"
-                          ? `0 available / ${selected.bedCount} total (Hall ${selected.operationalStatus || selected.occupancy})`
-                          : `${selected.availableBedCount ?? 0} available / ${selected.bedCount} total`}
+                      <div className="text-indigo-800 dark:text-indigo-300 space-y-1.5">
+                        <div>
+                          <strong>Dormitory Beds:</strong>{" "}
+                          {isRestrictingRoomStatus(selected.operationalStatus || selected.occupancy)
+                            ? `0 available / ${selected.bedCount} total (Hall ${normalizeRoomStatus(
+                                selected.operationalStatus || selected.occupancy
+                              )})`
+                            : `${selected.availableBedCount ?? 0} available / ${selected.bedCount} total`}
+                        </div>
+                        {selected.hallStatusSummary && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {ROOM_STATUSES.map((st) => {
+                              const cnt = selected.hallStatusSummary?.[st] ?? 0;
+                              if (cnt === 0) return null;
+                              return <RoomStatusBadge key={st} status={st} size="xs" prefixLabel={`${cnt} `} />;
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                     {selected.category === "dormitory_bed" &&
-                      (selected.parentHallOperationalStatus === "Out of Order" ||
-                        selected.parentHallOperationalStatus === "Maintenance") && (
-                        <div className="text-rose-700 font-medium">
+                      isRestrictingRoomStatus(selected.parentHallOperationalStatus) && (
+                        <div className="text-rose-700 dark:text-rose-300 font-medium">
                           Restricted because {selected.parentHallName || "parent hall"} is{" "}
-                          {selected.parentHallOperationalStatus}.
+                          {normalizeRoomStatus(selected.parentHallOperationalStatus)}.
                         </div>
                       )}
                     {(selected.description || selected.details) && (
-                      <div className="text-slate-600 pt-1">
+                      <div className="text-slate-600 dark:text-slate-300 pt-1">
                         {selected.description || selected.details}
                       </div>
                     )}
                   </div>
+
+                  {normalizeRoomStatus(selected.operationalStatus || selected.occupancy) === "Inspected" && canRelease && (
+                    <button
+                      type="button"
+                      onClick={handleReleaseToAvailable}
+                      className="w-full rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white py-2 px-3 font-label text-label-sm shadow-2xs transition-colors"
+                    >
+                      Release Inspected Room → Available
+                    </button>
+                  )}
 
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -1267,7 +1320,7 @@ export default function RoomsPage() {
                       <button
                         type="button"
                         onClick={() => openEditUnitModal(selected)}
-                        className="rounded-lg border border-slate-300 px-3.5 py-2 font-label text-label-sm text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="rounded-lg border border-slate-300 dark:border-slate-600 px-3.5 py-2 font-label text-label-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                       >
                         Edit
                       </button>
@@ -1275,14 +1328,15 @@ export default function RoomsPage() {
                   </div>
 
                   {/* Operational Status Switcher */}
-                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                     <label className="flex flex-col gap-1.5">
-                      <span className="font-label text-label-sm text-slate-700">Operational Status</span>
+                      <span className="font-label text-label-sm text-slate-700 dark:text-slate-200">Operational Status</span>
                       <div className="flex gap-2">
                         <select
                           value={draftOpStatus}
+                          disabled={!canUpdateStatus}
                           onChange={(e) => setDraftOpStatus(e.target.value as OperationalStatus)}
-                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-body-sm"
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-body-sm"
                         >
                           {OPERATIONAL_STATUS_OPTIONS.map((st) => (
                             <option key={st} value={st}>
@@ -1292,7 +1346,7 @@ export default function RoomsPage() {
                         </select>
                         <button
                           type="button"
-                          disabled={!canManage}
+                          disabled={!canUpdateStatus}
                           onClick={handleUpdateOperationalStatus}
                           className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 font-label text-label-sm disabled:opacity-50 shadow-2xs transition-colors"
                         >
@@ -1300,53 +1354,96 @@ export default function RoomsPage() {
                         </button>
                       </div>
                     </label>
+                    <input
+                      type="text"
+                      value={draftReason}
+                      disabled={!canUpdateStatus}
+                      onChange={(e) => setDraftReason(e.target.value)}
+                      placeholder="Optional reason / remarks (required for overrides)"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs"
+                    />
                   </div>
 
                   {/* Housekeeping Status */}
                   <div className="space-y-1.5">
                     <label className="flex flex-col gap-1.5">
-                      <span className="font-label text-label-sm text-slate-700">Housekeeping Readiness</span>
+                      <span className="font-label text-label-sm text-slate-700 dark:text-slate-200">Housekeeping Readiness</span>
                       <select
                         value={draftHousekeeping}
+                        disabled={!canHousekeep}
                         onChange={(e) => setDraftHousekeeping(e.target.value as HousekeepingStatus)}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-body-sm"
+                        className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-body-sm"
                       >
-                        <option value="Inspected">Inspected (Ready for Check-In)</option>
-                        <option value="Clean">Clean</option>
+                        <option value="Dirty">Dirty (Needs Cleaning)</option>
                         <option value="Cleaning">Cleaning in Progress</option>
-                        <option value="Dirty">Dirty</option>
+                        <option value="Inspected">Inspected (Awaiting Release)</option>
+                        <option value="Clean">Clean</option>
                         <option value="Maintenance">Maintenance</option>
                       </select>
                     </label>
                     <button
                       type="button"
+                      disabled={!canHousekeep}
                       onClick={handleUpdateHousekeeping}
-                      className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 font-label text-label-sm text-slate-700 hover:bg-slate-100 transition-colors"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 py-2 font-label text-label-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors"
                     >
                       Save Housekeeping Status
                     </button>
                   </div>
 
-                  {canManage && (
-                    <div className="pt-3 border-t border-slate-200 flex flex-col gap-2">
+                  {canRelease && (
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex flex-col gap-2">
                       <button
                         type="button"
                         onClick={handleToggleOOO}
-                        className="w-full rounded-lg border border-slate-300 py-2 font-label text-label-md text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-600 py-2 font-label text-label-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                       >
-                        {selected.occupancy === "Out of Order"
-                          ? "Return Unit to Service"
-                          : "Mark Out of Order (OOO)"}
+                        {isRestrictingRoomStatus(selected.operationalStatus || selected.occupancy)
+                          ? "Unblock & Return Unit to Service"
+                          : "Block Unit from Inventory"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRoom(selected)}
-                        className="w-full rounded-lg border border-rose-300 text-rose-600 py-2 font-label text-label-sm hover:bg-rose-50 transition-colors"
-                      >
-                        Remove Unit from Inventory
-                      </button>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRoom(selected)}
+                          className="w-full rounded-lg border border-rose-300 text-rose-600 dark:text-rose-400 py-2 font-label text-label-sm hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                        >
+                          Remove Unit from Inventory
+                        </button>
+                      )}
                     </div>
                   )}
+
+                  {/* Live Audit History */}
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                    <div className="text-[11px] font-label uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Recent Status Audit Log
+                    </div>
+                    {statusHistory.length === 0 ? (
+                      <p className="text-xs text-slate-400">No status changes recorded yet.</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                        {statusHistory.map((h, idx) => (
+                          <div key={h.id || idx} className="text-[11px] border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="flex items-center gap-1 flex-wrap">
+                                <RoomStatusBadge status={h.previousState} size="xs" />
+                                <span>→</span>
+                                <RoomStatusBadge status={h.newState} size="xs" />
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                {h.changedAt ? h.changedAt.slice(0, 16).replace("T", " ") : ""}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                              {h.actorName || h.actorEmail || "System"}
+                              {h.reason ? ` · ${h.reason}` : ""}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

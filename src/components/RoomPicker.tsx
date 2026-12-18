@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServiceData } from "@/components/BackendProvider";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { isRestrictingRoomStatus, normalizeRoomStatus } from "@/lib/roomStatus";
 
 export interface PickerRoom {
   id?: string;
@@ -129,11 +131,7 @@ export function RoomPicker({
   const isRoomUnavailable = useCallback(
     (r: PickerRoom) => {
       if (unavailableRoomNumbers && unavailableRoomNumbers.has(r.number)) return true;
-      if (
-        r.occupancy === "Out of Order" ||
-        r.operationalStatus === "Out of Order" ||
-        r.operationalStatus === "Maintenance"
-      ) {
+      if (isRestrictingRoomStatus(r.operationalStatus || r.occupancy)) {
         return true;
       }
       return false;
@@ -217,8 +215,7 @@ export function RoomPicker({
                 filteredRooms.map((room) => {
                   const isSelected = room.number.toLowerCase() === value.trim().toLowerCase();
                   const unavail = isRoomUnavailable(room);
-                  const opLabel = room.operationalStatus || room.occupancy || "Available";
-                  const isAvailable = !unavail && opLabel === "Available";
+                  const opLabel = normalizeRoomStatus(room.operationalStatus || room.occupancy || "Available");
                   const cat = categoryBadge(room.category);
                   return (
                     <button
@@ -260,25 +257,11 @@ export function RoomPicker({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {unavail ? (
-                          <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-semibold">
-                            {opLabel === "Out of Order" || opLabel === "Maintenance"
-                              ? opLabel
-                              : "Booked / Restricted"}
-                          </span>
-                        ) : (
-                          opLabel && (
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                isAvailable
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-amber-100 text-amber-800"
-                              }`}
-                            >
-                              {opLabel}
-                            </span>
-                          )
-                        )}
+                        <RoomStatusBadge
+                          status={opLabel}
+                          size="xs"
+                          prefixLabel={unavail && !isRestrictingRoomStatus(opLabel) ? "Booked · " : undefined}
+                        />
                         {room.baseRate != null && room.baseRate > 0 && (
                           <span className="font-mono text-[11px] text-slate-600 tabular-nums">
                             {room.baseRate}
@@ -373,18 +356,7 @@ export function RoomPicker({
           {selectedRoom.parentHallName && <span>· {selectedRoom.parentHallName}</span>}
           {selectedRoom.floor != null && <span>· Floor {selectedRoom.floor}</span>}
           {(selectedRoom.operationalStatus || selectedRoom.occupancy) && (
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                (selectedRoom.operationalStatus || selectedRoom.occupancy) === "Available"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : (selectedRoom.operationalStatus || selectedRoom.occupancy) === "Out of Order" ||
-                      selectedRoom.operationalStatus === "Maintenance"
-                    ? "bg-red-100 text-red-700"
-                    : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {selectedRoom.operationalStatus || selectedRoom.occupancy}
-            </span>
+            <RoomStatusBadge status={selectedRoom.operationalStatus || selectedRoom.occupancy} size="xs" />
           )}
         </div>
       )}

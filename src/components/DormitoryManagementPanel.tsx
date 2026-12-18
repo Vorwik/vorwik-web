@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
 import { apiFetch } from "@/lib/api";
+import { broadcastRoomStatusChanged, isRestrictingRoomStatus, ROOM_STATUSES } from "@/lib/roomStatus";
 import {
   type DormitoryBedItem,
   type OperationalStatus,
@@ -147,6 +149,7 @@ export function DormitoryManagementPanel({
           body: JSON.stringify({ operationalStatus: nextStatus }),
         }
       );
+      broadcastRoomStatusChanged({ roomNumber: bed.number, status: nextStatus });
       await Promise.all([loadBeds(), onChanged()]);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed changing bed status");
@@ -187,12 +190,24 @@ export function DormitoryManagementPanel({
             <strong>{hallStatus}</strong>
           </p>
         </div>
-        {(hallStatus === "Out of Order" || hallStatus === "Maintenance") && (
-          <span className="rounded bg-light-error-container text-light-on-error-container px-2.5 py-1 text-xs font-semibold">
-            Hall {hallStatus}: All child beds paused for bookings
-          </span>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          <RoomStatusBadge status={hallStatus} size="sm" prefixLabel="Hall: " />
+          {isRestrictingRoomStatus(hallStatus) && (
+            <span className="rounded bg-light-error-container text-light-on-error-container px-2.5 py-1 text-xs font-semibold">
+              Hall {hallStatus}: Child beds restricted
+            </span>
+          )}
+        </div>
       </div>
+      {beds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {ROOM_STATUSES.map((st) => {
+            const count = beds.filter((b) => b.operationalStatus === st).length;
+            if (count === 0) return null;
+            return <RoomStatusBadge key={st} status={st} size="xs" prefixLabel={`${count} `} />;
+          })}
+        </div>
+      )}
 
       {err && (
         <div className="rounded border border-light-error/40 bg-light-error-container/50 px-3 py-2 text-xs text-light-on-error-container">
@@ -305,26 +320,23 @@ export function DormitoryManagementPanel({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      {canManage ? (
-                        <select
-                          aria-label={`Status for ${bed.number}`}
-                          value={bed.operationalStatus}
-                          disabled={busy}
-                          onChange={(e) =>
-                            handleQuickBedStatus(bed, e.target.value as OperationalStatus)
-                          }
-                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-xs"
-                        >
-                          {OPERATIONAL_STATUS_OPTIONS.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="font-label">{bed.operationalStatus}</span>
-                      )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <RoomStatusBadge status={bed.operationalStatus} size="xs" />
+                      <select
+                        aria-label={`Status for ${bed.number}`}
+                        value={bed.operationalStatus}
+                        disabled={busy}
+                        onChange={(e) =>
+                          handleQuickBedStatus(bed, e.target.value as OperationalStatus)
+                        }
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low dark:bg-slate-900 px-2 py-0.5 text-xs"
+                      >
+                        {OPERATIONAL_STATUS_OPTIONS.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
                       {canManage && (
                         <>
                           <button

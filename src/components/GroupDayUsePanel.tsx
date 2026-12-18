@@ -10,6 +10,7 @@ import { Pagination } from "@/components/Pagination";
 import { formatRoomLabel, RoomPicker } from "@/components/RoomPicker";
 import { type Guest } from "@/data/mockData";
 import { apiFetch } from "@/lib/api";
+import { isRestrictingRoomStatus } from "@/lib/roomStatus";
 import { openWhatsAppLink } from "@/lib/whatsapp";
 
 interface GroupSummary {
@@ -70,7 +71,7 @@ interface LiveRoom {
   operationalStatus?: string;
   baseRate?: number;
   floor: number;
-  occupancy: "Occupied" | "Reserved" | "Available" | "Maintenance" | "Out of Order";
+  occupancy: "Occupied" | "Reserved" | "Available" | "Maintenance" | "Blocked" | "Out of Order";
   housekeeping: string;
 }
 
@@ -179,7 +180,7 @@ export function GroupDayUsePanel({
         const unavail = new Set<string>(res.unavailableRoomNumbers || []);
         liveRooms.forEach((rm) => {
           if (availSet.size > 0 && !availSet.has(rm.number)) unavail.add(rm.number);
-          if (rm.occupancy === "Out of Order") unavail.add(rm.number);
+          if (isRestrictingRoomStatus(rm.operationalStatus || rm.occupancy)) unavail.add(rm.number);
         });
         setGrpUnavailable(unavail);
         // Auto-remove any previously selected room that is unavailable for the new date range
@@ -187,12 +188,15 @@ export function GroupDayUsePanel({
       })
       .catch(() => {
         if (cancelled) return;
-        // Fallback: at minimum block rooms currently Occupied (if range includes today) or Out of Order
+        // Fallback: at minimum block rooms currently Occupied (if range includes today) or Maintenance/Blocked
         const todayStr = new Date().toISOString().slice(0, 10);
         const includesToday = grpIn <= todayStr && todayStr < grpOut;
         const unavail = new Set<string>();
         liveRooms.forEach((rm) => {
-          if (rm.occupancy === "Out of Order" || (includesToday && rm.occupancy === "Occupied")) {
+          if (
+            isRestrictingRoomStatus(rm.operationalStatus || rm.occupancy) ||
+            (includesToday && rm.occupancy === "Occupied")
+          ) {
             unavail.add(rm.number);
           }
         });
@@ -218,7 +222,7 @@ export function GroupDayUsePanel({
         const unavail = new Set<string>(res.unavailableRoomNumbers || []);
         liveRooms.forEach((rm) => {
           if (availSet.size > 0 && !availSet.has(rm.number)) unavail.add(rm.number);
-          if (rm.occupancy === "Out of Order") unavail.add(rm.number);
+          if (isRestrictingRoomStatus(rm.operationalStatus || rm.occupancy)) unavail.add(rm.number);
         });
         setDuUnavailable(unavail);
       })
@@ -233,11 +237,7 @@ export function GroupDayUsePanel({
   const isRoomBlockedForGroupDates = useCallback(
     (room: LiveRoom) => {
       if (grpUnavailable.has(room.number)) return true;
-      if (
-        room.occupancy === "Out of Order" ||
-        room.operationalStatus === "Out of Order" ||
-        room.operationalStatus === "Maintenance"
-      ) {
+      if (isRestrictingRoomStatus(room.operationalStatus || room.occupancy)) {
         return true;
       }
       const todayStr = new Date().toISOString().slice(0, 10);

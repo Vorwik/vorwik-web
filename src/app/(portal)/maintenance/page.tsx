@@ -2,11 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
-import { useServiceData } from "@/components/BackendProvider";
+import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
+import { RoomStatusBadge } from "@/components/RoomStatusBadge";
 import { apiFetch } from "@/lib/api";
+import { broadcastRoomStatusChanged } from "@/lib/roomStatus";
 
 interface MaintenanceTicket {
   uuid: string;
@@ -40,8 +42,9 @@ function priorityStyle(p: string) {
 
 export default function MaintenancePage() {
   const { globalSearch } = useAppContext();
+  const { activeProperty } = useBackend();
   const { data: tickets, loading, reload } = useServiceData<MaintenanceTicket[]>("/maintenance", []);
-  const { data: rooms } = useServiceData<RoomRef[]>("/rooms", []);
+  const { data: rooms, reload: reloadRooms } = useServiceData<RoomRef[]>("/rooms", []);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -137,7 +140,12 @@ export default function MaintenancePage() {
       setCreateOpen(false);
       setTitle("");
       setDescription("");
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({
+        roomNumber: targetRoom,
+        status: res.blocksRoom ? "Blocked" : undefined,
+        propertyId: activeProperty?.uuid,
+      });
       setNotice(
         `Created ${res.id} for ${targetRoom}` +
           (res.blocksRoom ? ` — OOO block (${oooStart} → ${oooEnd}) placed on Tape Chart.` : ".")
@@ -159,9 +167,14 @@ export default function MaintenancePage() {
           body: JSON.stringify({ resolutionNotes: "Repaired and ready for housekeeping inspection" }),
         }
       );
-      await reload();
+      await Promise.all([reload(), reloadRooms()]);
+      broadcastRoomStatusChanged({
+        roomNumber: ticket.roomNumber,
+        status: "Dirty",
+        propertyId: activeProperty?.uuid,
+      });
       setNotice(
-        `Resolved ${ticket.id} (${ticket.roomNumber}). OOO block released & Housekeeping task ${res.housekeepingTask} auto-created.`
+        `Resolved ${ticket.id} (${ticket.roomNumber}). Blocked lock released & Housekeeping task ${res.housekeepingTask} auto-created (Room → Dirty).`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to resolve ticket");
@@ -348,7 +361,14 @@ export default function MaintenancePage() {
               {visible.slice((page - 1) * pageSize, page * pageSize).map((t) => (
                 <tr key={t.id} className="hover:bg-light-surface-container-low/50">
                   <td className="py-3 px-4 font-mono text-mono-sm">{t.id}</td>
-                  <td className="py-3 px-4 font-mono text-mono-sm font-semibold">{t.roomNumber}</td>
+                  <td className="py-3 px-4 font-mono text-mono-sm font-semibold">
+                    <div className="flex items-center gap-2">
+                      <span>{t.roomNumber}</span>
+                      {t.status !== "Resolved" && (
+                        <RoomStatusBadge status={t.blocksRoom ? "Blocked" : "Maintenance"} size="xs" />
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3 px-4">
                     <div className="font-label text-label-md text-light-on-surface">{t.title}</div>
                     {t.description && (
