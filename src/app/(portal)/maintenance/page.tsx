@@ -5,8 +5,10 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
+import { RoomBlockModal } from "@/components/RoomBlockModal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { RoomStatusBadge } from "@/components/RoomStatusBadge";
+import { type RoomBlockItem, type RoomBlocksResponse } from "@/lib/accommodationTypes";
 import { apiFetch } from "@/lib/api";
 import { broadcastRoomStatusChanged } from "@/lib/roomStatus";
 
@@ -42,10 +44,19 @@ function priorityStyle(p: string) {
 
 export default function MaintenancePage() {
   const { globalSearch } = useAppContext();
-  const { activeProperty } = useBackend();
+  const { activeProperty, hasPermission } = useBackend();
+  const canOwnerBlock =
+    hasPermission("rooms:manage") ||
+    hasPermission("operations:manage") ||
+    hasPermission("operations:front_desk");
   const { data: tickets, loading, reload } = useServiceData<MaintenanceTicket[]>("/maintenance", []);
+  const { data: blocksData, reload: reloadBlocks } = useServiceData<RoomBlocksResponse | null>("/rooms/blocks?include_released=true", null);
   const { data: rooms, reload: reloadRooms } = useServiceData<RoomRef[]>("/rooms", []);
 
+  const [sectionTab, setSectionTab] = useState<"blocks" | "tickets">("blocks");
+  const [blockFilter, setBlockFilter] = useState<"ALL" | "MAINTENANCE_ALL" | "OWNER" | "RELEASED">("ALL");
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [editingBlock, setEditingBlock] = useState<RoomBlockItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -140,7 +151,7 @@ export default function MaintenancePage() {
       setCreateOpen(false);
       setTitle("");
       setDescription("");
-      await Promise.all([reload(), reloadRooms()]);
+      await Promise.all([reload(), reloadRooms(), reloadBlocks()]);
       broadcastRoomStatusChanged({
         roomNumber: targetRoom,
         status: res.blocksRoom ? "Blocked" : undefined,
@@ -167,7 +178,7 @@ export default function MaintenancePage() {
           body: JSON.stringify({ resolutionNotes: "Repaired and ready for housekeeping inspection" }),
         }
       );
-      await Promise.all([reload(), reloadRooms()]);
+      await Promise.all([reload(), reloadRooms(), reloadBlocks()]);
       broadcastRoomStatusChanged({
         roomNumber: ticket.roomNumber,
         status: "Dirty",
@@ -181,28 +192,271 @@ export default function MaintenancePage() {
     }
   };
 
+  const handleQuickReleaseBlock = async (blk: RoomBlockItem) => {
+    setError(null);
+    try {
+      await apiFetch(`/rooms/blocks/${encodeURIComponent(blk.id)}/release`, {
+        method: "POST",
+        body: JSON.stringify({ releaseReason: "Released from Maintenance & Room Blocking console" }),
+      });
+      await Promise.all([reloadBlocks(), reloadRooms(), reload()]);
+      broadcastRoomStatusChanged({
+        roomNumber: blk.roomNumber,
+        status: blk.blockType === "OWNER" ? "Available" : "Dirty",
+        propertyId: activeProperty?.uuid,
+      });
+      setNotice(`Released ${blk.blockLabel} block on ${blk.roomNumber} (${blk.startDate} → ${blk.endDate}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not release room block");
+    }
+  };
+
+  const visibleBlocks = useMemo(() => {
+    const q = (localSearch || globalSearch).trim().toLowerCase();
+    return (blocksData?.blocks || []).filter((b) => {
+      if (blockFilter === "RELEASED" && b.isActive) return false;
+      if (blockFilter !== "RELEASED" && !b.isActive) return false;
+      if (blockFilter === "OWNER" && b.blockType !== "OWNER") return false;
+      if (blockFilter === "MAINTENANCE_ALL" && b.blockType !== "MAINTENANCE" && b.blockType !== "OOO") return false;
+      if (!q) return true;
+      return (
+        b.roomNumber.toLowerCase().includes(q) ||
+        b.unitName.toLowerCase().includes(q) ||
+        b.reason.toLowerCase().includes(q) ||
+        b.blockLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [blocksData, blockFilter, localSearch, globalSearch]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Maintenance &amp; Out-of-Order (OOO) Blocks
+            Maintenance &amp; Room Blocking (Maintenance / Owner Use)
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Log engineering work orders, place date-locked OOO blocks on the Tape Chart, and auto-trigger housekeeping inspection upon repair.
+            Block rooms, villas, or dormitory units for maintenance or owner use with mandatory reason &amp; date range, and track repair work orders.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingBlock(null);
+              setBlockModalOpen(true);
+            }}
+            className="rounded border border-slate-700 bg-slate-900 text-white hover:bg-slate-800 px-4 py-2 font-label text-label-md"
+          >
+            + Block Room (Maint. / Owner Use)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRoomNumber(rooms[0]?.number ?? "");
+              setCreateOpen(true);
+            }}
+            className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+          >
+            + Report Maintenance Issue
+          </button>
+        </div>
+      </div>
+
+      {/* Section Switcher */}
+      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
         <button
           type="button"
-          onClick={() => {
-            setRoomNumber(rooms[0]?.number ?? "");
-            setCreateOpen(true);
-          }}
-          className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md self-start"
+          onClick={() => setSectionTab("blocks")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            sectionTab === "blocks"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
         >
-          + Report Maintenance Issue
+          Room Blocking Schedule ({blocksData?.summary.activeTotal ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSectionTab("tickets")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            sectionTab === "tickets"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Maintenance Work Orders ({tickets.length})
         </button>
       </div>
+
+      {sectionTab === "blocks" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="font-label text-label-sm text-light-on-surface-variant">Active Date Blocks</div>
+              <div className="font-display text-display-lg mt-1">{blocksData?.summary.activeTotal ?? 0}</div>
+            </div>
+            <div className="rounded-lg border border-[#FCA5A5] bg-[#FEE2E2]/45 p-4">
+              <div className="font-label text-label-sm text-[#991B1B]">Maintenance / OOO</div>
+              <div className="font-display text-display-lg text-[#991B1B] mt-1">{blocksData?.summary.maintenanceCount ?? 0}</div>
+            </div>
+            <div className="rounded-lg border border-[#CBD5E1] bg-[#E2E8F0]/55 p-4">
+              <div className="font-label text-label-sm text-[#334155]">Owner Use Blocks</div>
+              <div className="font-display text-display-lg text-[#334155] mt-1">{blocksData?.summary.ownerUseCount ?? 0}</div>
+            </div>
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
+              <div className="font-label text-label-sm text-light-on-surface-variant">Scheduled Future</div>
+              <div className="font-display text-display-lg mt-1">{blocksData?.summary.scheduledFutureCount ?? 0}</div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["ALL", "All Active"],
+                  ["MAINTENANCE_ALL", "Maintenance / OOO"],
+                  ["OWNER", "Owner Use"],
+                  ["RELEASED", "Released History"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setBlockFilter(key)}
+                  className={`rounded-full px-3 py-1 text-xs font-label border ${
+                    blockFilter === key
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="Search unit or block reason..."
+              className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 text-xs min-w-[220px]"
+            />
+          </div>
+
+          {notice && (
+            <div className="rounded-md border border-success/40 bg-success-container/40 px-4 py-2.5 text-body-sm text-on-success-container">
+              {notice}
+            </div>
+          )}
+          {error && (
+            <div className="rounded-md border border-light-error/40 bg-light-error-container/60 px-4 py-2.5 text-body-sm text-light-on-error-container">
+              {error}
+            </div>
+          )}
+
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+            {visibleBlocks.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <p className="font-headline text-title-md">No room blocks match this view</p>
+                <p className="text-body-sm text-light-on-surface-variant">
+                  Use &ldquo;+ Block Room (Maint. / Owner Use)&rdquo; to reserve dates out of guest inventory.
+                </p>
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
+                    <th className="py-3 px-4">Unit</th>
+                    <th className="py-3 px-4">Block Type</th>
+                    <th className="py-3 px-4">Date Range</th>
+                    <th className="py-3 px-4">Reason</th>
+                    <th className="py-3 px-4">Lifecycle</th>
+                    <th className="py-3 px-4">Logged By</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-light-outline-variant text-body-sm">
+                  {visibleBlocks.map((blk) => (
+                    <tr key={blk.id} className="hover:bg-light-surface-container-low/50">
+                      <td className="py-3 px-4 font-mono text-mono-sm font-semibold">
+                        <div>{blk.unitName || blk.roomNumber}</div>
+                        <div className="text-[11px] font-sans font-normal text-light-on-surface-variant">
+                          {blk.roomNumber} · {blk.roomType || "Unit"}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <RoomStatusBadge
+                          status={blk.blockType === "MAINTENANCE" ? "Maintenance" : "Blocked"}
+                          prefixLabel=""
+                          size="xs"
+                          className="mr-1.5"
+                        />
+                        <span className="font-label text-xs">{blk.blockLabel}</span>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-mono-sm">
+                        <div>{blk.startDate} → {blk.endDate}</div>
+                        <div className="text-[11px] text-light-on-surface-variant">{blk.nights} night{blk.nights === 1 ? "" : "s"}</div>
+                      </td>
+                      <td className="py-3 px-4 max-w-xs">
+                        <div className="text-light-on-surface">{blk.reason}</div>
+                        {blk.releaseReason && (
+                          <div className="text-[11px] text-light-on-surface-variant">Released: {blk.releaseReason}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-label ${
+                            blk.lifecycle === "Active Now"
+                              ? "bg-[#FEE2E2] text-[#991B1B]"
+                              : blk.lifecycle === "Scheduled"
+                                ? "bg-[#DBEAFE] text-[#1E40AF]"
+                                : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {blk.lifecycle}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-light-on-surface-variant">
+                        {blk.createdByName || blk.createdByEmail || "Staff"}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {blk.isActive ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            {blk.blockType !== "ICAL" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingBlock(blk);
+                                  setBlockModalOpen(true);
+                                }}
+                                className="rounded border border-light-outline-variant px-2.5 py-1 text-xs font-label hover:bg-light-surface-container-low"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleQuickReleaseBlock(blk)}
+                              className="rounded bg-light-primary text-light-on-primary px-2.5 py-1 text-xs font-label"
+                            >
+                              Release
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-light-on-surface-variant">Released</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {sectionTab === "tickets" && (
+      <div className="space-y-6">
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button
@@ -523,6 +777,23 @@ export default function MaintenancePage() {
           </div>
         </form>
       </Modal>
+      </div>
+      )}
+
+      <RoomBlockModal
+        open={blockModalOpen}
+        onClose={() => {
+          setBlockModalOpen(false);
+          setEditingBlock(null);
+        }}
+        onSaved={async () => {
+          await Promise.all([reloadBlocks(), reloadRooms(), reload()]);
+        }}
+        propertyId={activeProperty?.uuid}
+        rooms={rooms}
+        editingBlock={editingBlock}
+        canOwnerBlock={canOwnerBlock}
+      />
     </div>
   );
 }

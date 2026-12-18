@@ -9,6 +9,7 @@ import { FacilitySelector } from "@/components/FacilitySelector";
 import { Modal } from "@/components/Modal";
 import { MultiPhotoManager } from "@/components/MultiPhotoManager";
 import { Pagination } from "@/components/Pagination";
+import { RoomBlockModal } from "@/components/RoomBlockModal";
 import { RoomStatusBadge } from "@/components/RoomStatusBadge";
 import { RoomStatusLegend } from "@/components/RoomStatusLegend";
 import {
@@ -20,6 +21,8 @@ import {
   type HousekeepingStatus,
   type LiveAccommodation,
   type OperationalStatus,
+  type RoomBlockItem,
+  type RoomBlocksResponse,
   type RoomTypeItem,
   resolveMediaUrl,
 } from "@/lib/accommodationTypes";
@@ -90,7 +93,7 @@ function housekeepingTextColor(status: HousekeepingStatus) {
 
 export default function RoomsPage() {
   const { globalSearch, selectedProperty, openSalesModal } = useAppContext();
-  const { hasPermission, reloadProperties, entitlements } = useBackend();
+  const { hasPermission, reloadProperties, entitlements, activeProperty } = useBackend();
   const canManage = hasPermission("rooms:manage");
   const canRelease = canManage || hasPermission("operations:front_desk") || hasPermission("operations:manage");
   const canHousekeep = canManage || hasPermission("operations:housekeeping") || hasPermission("operations:manage");
@@ -121,12 +124,18 @@ export default function RoomsPage() {
     reload: reloadSummary,
   } = useServiceData<AccommodationSummary | null>("/accommodations/summary", null);
 
+  const {
+    data: blocksData,
+    reload: reloadBlocks,
+  } = useServiceData<RoomBlocksResponse | null>("/rooms/blocks", null);
+
   const reloadAll = async () => {
     await Promise.all([
       reloadRooms(),
       reloadRoomTypes(),
       reloadFacilities(),
       reloadSummary(),
+      reloadBlocks(),
       reloadProperties(),
     ]);
   };
@@ -158,6 +167,10 @@ export default function RoomsPage() {
 
   // Full Accommodation Details Drawer / Modal
   const [detailsUnitKey, setDetailsUnitKey] = useState<string | null>(null);
+
+  // Room Block Scheduler Modal (Maintenance / Owner Use with Reason + Date Range)
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [editingBlock, setEditingBlock] = useState<RoomBlockItem | null>(null);
 
   // Add Single Accommodation Modal (Conditional: Standard Room / Dormitory Hall + Beds / Villa)
   const [addRoomOpen, setAddRoomOpen] = useState(false);
@@ -307,6 +320,13 @@ export default function RoomsPage() {
   }, [rooms, categoryFilter, globalSearch, floorFilter, statusFilter]);
 
   const selected = rooms.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
+  const selectedBlocks = useMemo(
+    () =>
+      selected
+        ? (blocksData?.blocks || []).filter((b) => b.isActive && b.roomNumber === selected.number)
+        : [],
+    [blocksData, selected]
+  );
 
   React.useEffect(() => {
     if (!selected?.id) {
@@ -1391,17 +1411,61 @@ export default function RoomsPage() {
                     </button>
                   </div>
 
-                  {canRelease && (
+                  {(canRelease || canHousekeep) && (
                     <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex flex-col gap-2">
                       <button
                         type="button"
-                        onClick={handleToggleOOO}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-600 py-2 font-label text-label-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        onClick={() => {
+                          setEditingBlock(null);
+                          setBlockModalOpen(true);
+                        }}
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 py-2 px-3 font-label text-label-sm text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                       >
-                        {isRestrictingRoomStatus(selected.operationalStatus || selected.occupancy)
-                          ? "Unblock & Return Unit to Service"
-                          : "Block Unit from Inventory"}
+                        + Block Date Range (Maint. / Owner Use)
                       </button>
+
+                      {selectedBlocks.length > 0 && (
+                        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/50 p-2.5 space-y-1.5">
+                          <div className="text-[11px] font-label uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Scheduled Blocks ({selectedBlocks.length})
+                          </div>
+                          {selectedBlocks.map((blk) => (
+                            <div
+                              key={blk.id}
+                              className="flex items-center justify-between gap-2 text-[11px] border-t border-slate-200/70 dark:border-slate-700 pt-1.5"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-mono font-semibold truncate">
+                                  {blk.blockLabel} · {blk.startDate} → {blk.endDate}
+                                </div>
+                                <div className="text-slate-500 dark:text-slate-400 truncate">{blk.reason}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingBlock(blk);
+                                  setBlockModalOpen(true);
+                                }}
+                                className="rounded border border-slate-300 dark:border-slate-600 px-2 py-0.5 font-label text-[10px] hover:bg-white dark:hover:bg-slate-700 shrink-0"
+                              >
+                                Edit / Release
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {canRelease && (
+                        <button
+                          type="button"
+                          onClick={handleToggleOOO}
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-600 py-2 font-label text-label-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          {isRestrictingRoomStatus(selected.operationalStatus || selected.occupancy)
+                            ? "Unblock & Return Unit to Service"
+                            : "Quick Block Unit Immediately"}
+                        </button>
+                      )}
                       {canManage && (
                         <button
                           type="button"
@@ -2333,6 +2397,20 @@ export default function RoomsPage() {
           </div>
         </form>
       </Modal>
+
+      <RoomBlockModal
+        open={blockModalOpen}
+        onClose={() => {
+          setBlockModalOpen(false);
+          setEditingBlock(null);
+        }}
+        onSaved={reloadAll}
+        propertyId={activeProperty?.uuid}
+        rooms={rooms}
+        initialRoomNumber={selected?.number}
+        editingBlock={editingBlock}
+        canOwnerBlock={canRelease}
+      />
     </div>
   );
 }

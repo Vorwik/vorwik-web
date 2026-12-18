@@ -15,6 +15,7 @@ import {
   type OperationalStatus,
   OPERATIONAL_STATUS_OPTIONS,
   type PhotoItem,
+  type RoomBlockItem,
   resolveMediaUrl,
 } from "@/lib/accommodationTypes";
 
@@ -78,6 +79,7 @@ interface DetailsPayload {
     source?: string;
     changedAt: string | null;
   }>;
+  roomBlocks?: RoomBlockItem[];
 }
 
 interface AccommodationDetailsModalProps {
@@ -402,6 +404,40 @@ export function AccommodationDetailsModal({
               }}
             />
           </div>
+
+          {/* Scheduled Date Blocks (Maintenance & Owner Use) */}
+          {(details.roomBlocks?.length ?? 0) > 0 && (
+            <div className="rounded-lg border border-light-outline-variant p-3 space-y-2 bg-slate-50/70 dark:bg-slate-900/50">
+              <h3 className="font-label text-xs uppercase text-light-on-surface-variant">
+                Scheduled Date Blocks ({details.roomBlocks!.length})
+              </h3>
+              <div className="space-y-1.5 text-xs">
+                {details.roomBlocks!.map((blk) => (
+                  <div
+                    key={blk.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-light-outline-variant bg-white dark:bg-slate-900 px-2.5 py-1.5"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-label text-[10px] ${
+                            blk.blockType === "OWNER"
+                              ? "bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]"
+                              : "bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5]"
+                          }`}
+                        >
+                          {blk.blockLabel}
+                        </span>
+                        <span className="font-mono font-semibold">{blk.startDate} → {blk.endDate}</span>
+                        <span className="text-[11px] text-light-on-surface-variant">({blk.nights}n · {blk.lifecycle})</span>
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant">{blk.reason}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Related Reservations & Status Audit History */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

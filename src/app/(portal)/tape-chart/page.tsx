@@ -6,13 +6,16 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
+import { RoomBlockModal } from "@/components/RoomBlockModal";
 import { RoomPicker } from "@/components/RoomPicker";
 import { RoomStatusBadge } from "@/components/RoomStatusBadge";
 import { RoomStatusLegend } from "@/components/RoomStatusLegend";
+import { type RoomBlockItem } from "@/lib/accommodationTypes";
 import { apiFetch } from "@/lib/api";
 import { getPeakHolidayForDate } from "@/lib/holidayCalendar";
 import {
   broadcastRoomStatusChanged,
+  isRestrictingRoomStatus,
   normalizeRoomStatus,
   subscribeRoomStatusSync,
 } from "@/lib/roomStatus";
@@ -130,7 +133,11 @@ function barColor(status: string) {
 
 export default function TapeChartPage() {
   const { globalSearch, selectedProperty } = useAppContext();
-  const { status: authStatus, activeProperty } = useBackend();
+  const { status: authStatus, activeProperty, hasPermission } = useBackend();
+  const canOwnerBlock =
+    hasPermission("rooms:manage") ||
+    hasPermission("operations:manage") ||
+    hasPermission("operations:front_desk");
 
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [days, setDays] = useState<number>(14);
@@ -161,6 +168,13 @@ export default function TapeChartPage() {
   const [moveReason, setMoveReason] = useState("Guest upgrade / operational move");
   const [cancelReason, setCancelReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+
+  // Room Block Modal (place from empty cell OR click existing block bar)
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [editingBlock, setEditingBlock] = useState<RoomBlockItem | null>(null);
+  const [blockInitRoom, setBlockInitRoom] = useState("");
+  const [blockInitStart, setBlockInitStart] = useState("");
+  const [blockInitEnd, setBlockInitEnd] = useState("");
 
   const propUuid = activeProperty?.uuid;
 
@@ -408,7 +422,10 @@ export default function TapeChartPage() {
               <span className="w-3 h-3 rounded bg-indigo-100 border border-indigo-400 border-dashed" /> Dorm Hall / Bed Lock
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded border border-[#FCA5A5] bg-[#FEE2E2]" /> Maintenance / Blocked Lock
+              <span className="w-3 h-3 rounded border border-[#DC2626] bg-[#FEE2E2]" /> Maintenance Block
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded border border-[#475569] bg-[#E2E8F0]" /> Owner Use Block
             </span>
           </div>
 
@@ -659,19 +676,48 @@ export default function TapeChartPage() {
                       const colStart = Math.max(0, rawStart) + 1;
                       const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
                       if (colEnd <= colStart) return null;
+                      const isOwner = blk.blockType === "OWNER";
+                      const isIcal = blk.blockType === "ICAL";
+                      const blkTitle = isOwner ? "Owner Use" : isIcal ? "OTA iCal" : "Maintenance";
                       return (
-                        <Link
+                        <button
                           key={blk.id}
-                          href="/maintenance"
+                          type="button"
+                          onClick={() => {
+                            setEditingBlock({
+                              id: blk.id,
+                              roomNumber: blk.roomNumber,
+                              unitName: room.unitName || blk.roomNumber,
+                              roomType: room.type,
+                              blockType: (blk.blockType as RoomBlockItem["blockType"]) || "MAINTENANCE",
+                              blockLabel: blkTitle,
+                              startDate: blk.startDate,
+                              endDate: blk.endDate,
+                              nights: diffDays(blk.startDate, blk.endDate),
+                              reason: blk.reason,
+                              maintenanceTicketId: blk.maintenanceTicketId,
+                              isActive: true,
+                              lifecycle: "Active Now",
+                            });
+                            setBlockModalOpen(true);
+                          }}
                           style={{ gridColumn: `${colStart} / ${colEnd}` }}
-                          title={`${blk.blockType}: ${blk.reason}`}
-                          className="pointer-events-auto mx-0.5 h-10 rounded border border-light-error bg-light-error-container text-light-on-error-container px-2 flex items-center gap-1 overflow-hidden text-[11px] font-label shadow-sm"
+                          title={`${blkTitle}: ${blk.reason} (Click to Edit / Release)`}
+                          className={`pointer-events-auto mx-0.5 h-10 rounded border px-2 flex items-center gap-1 overflow-hidden text-[11px] font-label shadow-sm hover:opacity-90 ${
+                            isOwner
+                              ? "border-[#475569] bg-[#E2E8F0] text-[#334155]"
+                              : isIcal
+                                ? "border-indigo-400 bg-indigo-50 text-indigo-800"
+                                : "border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]"
+                          }`}
                         >
-                          <span className="material-symbols-outlined text-[14px] shrink-0">build</span>
-                          <span className="truncate">
-                            {blk.blockType} · {blk.reason}
+                          <span className="material-symbols-outlined text-[14px] shrink-0">
+                            {isOwner ? "lock_person" : isIcal ? "sync" : "build"}
                           </span>
-                        </Link>
+                          <span className="truncate">
+                            {blkTitle} · {blk.reason}
+                          </span>
+                        </button>
                       );
                     })}
 
@@ -737,14 +783,26 @@ export default function TapeChartPage() {
                     )
                   : undefined
               }
-              filterRoom={(r) =>
-                r.occupancy !== "Out of Order" &&
-                r.operationalStatus !== "Out of Order" &&
-                r.operationalStatus !== "Maintenance"
-              }
+              filterRoom={(r) => !isRestrictingRoomStatus(r.operationalStatus || r.occupancy)}
               showAvailableToggle
               placeholder="Search room # or type..."
             />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setBookModalOpen(false);
+                  setEditingBlock(null);
+                  setBlockInitRoom(bkRoom);
+                  setBlockInitStart(bkCheckIn);
+                  setBlockInitEnd(bkCheckOut);
+                  setBlockModalOpen(true);
+                }}
+                className="text-xs font-label text-slate-700 hover:text-light-primary underline"
+              >
+                Or block {bkRoom || "this room"} for Maintenance / Owner Use instead →
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
@@ -940,9 +998,7 @@ export default function TapeChartPage() {
                     rooms={chart?.rooms ?? []}
                     filterRoom={(r) =>
                       r.number !== selectedStay.roomNumber &&
-                      r.occupancy !== "Out of Order" &&
-                      r.operationalStatus !== "Out of Order" &&
-                      r.operationalStatus !== "Maintenance"
+                      !isRestrictingRoomStatus(r.operationalStatus || r.occupancy)
                     }
                     showAvailableToggle
                     placeholder="Search new room..."
@@ -1005,6 +1061,22 @@ export default function TapeChartPage() {
           </div>
         </Modal>
       )}
+
+      <RoomBlockModal
+        open={blockModalOpen}
+        onClose={() => {
+          setBlockModalOpen(false);
+          setEditingBlock(null);
+        }}
+        onSaved={loadChart}
+        propertyId={propUuid}
+        rooms={chart?.rooms ?? []}
+        initialRoomNumber={blockInitRoom}
+        initialStartDate={blockInitStart}
+        initialEndDate={blockInitEnd}
+        editingBlock={editingBlock}
+        canOwnerBlock={canOwnerBlock}
+      />
     </div>
   );
 }

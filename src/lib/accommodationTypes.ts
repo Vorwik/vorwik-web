@@ -144,6 +144,44 @@ export interface AccommodationSummary {
   totalUnits: number;
 }
 
+export type RoomBlockType = "MAINTENANCE" | "OWNER" | "OOO" | "ICAL";
+
+export interface RoomBlockItem {
+  id: string;
+  roomId?: string | null;
+  roomNumber: string;
+  unitName: string;
+  roomType: string;
+  category?: string;
+  blockType: RoomBlockType;
+  blockLabel: string;
+  startDate: string;
+  endDate: string;
+  nights: number;
+  reason: string;
+  maintenanceTicketId?: string | null;
+  isActive: boolean;
+  lifecycle: "Active Now" | "Scheduled" | "Completed" | "Released";
+  createdByEmail?: string;
+  createdByName?: string;
+  createdAt?: string | null;
+  releasedAt?: string | null;
+  releasedByEmail?: string;
+  releaseReason?: string;
+}
+
+export interface RoomBlocksResponse {
+  propertyId: string;
+  summary: {
+    activeTotal: number;
+    maintenanceCount: number;
+    ownerUseCount: number;
+    coveringTodayCount: number;
+    scheduledFutureCount: number;
+  };
+  blocks: RoomBlockItem[];
+}
+
 export const CATEGORY_LABELS: Record<AccommodationCategory, string> = {
   standard_room: "Standard Room",
   dormitory_hall: "Dormitory Hall",

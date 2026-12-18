@@ -15,7 +15,7 @@ export interface PickerRoom {
   parentHallId?: string | null;
   parentHallName?: string | null;
   operationalStatus?: string;
-  bedCount?: number;
+  bedCount?: number | null;
   baseRate?: number;
   floor?: number;
   occupancy?: string;

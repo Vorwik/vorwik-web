@@ -623,6 +623,7 @@ export function useServiceData<T>(
   useEffect(() => {
     const syncPrefixes = [
       "/rooms",
+      "/rooms/blocks",
       "/accommodations/summary",
       "/front-desk",
       "/housekeeping",
