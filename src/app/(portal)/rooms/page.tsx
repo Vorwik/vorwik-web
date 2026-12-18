@@ -29,42 +29,116 @@ type CategoryFilter = "all" | "standard_room" | "dormitories" | "villa";
 function operationalBadgeClass(status: string) {
   switch (status) {
     case "Occupied":
-      return "bg-emerald-100 text-emerald-900 border border-emerald-200";
+      return "bg-teal-600 text-white border border-teal-700";
     case "Reserved":
-      return "bg-indigo-100 text-indigo-900 border border-indigo-200";
+      return "bg-indigo-600 text-white border border-indigo-700";
     case "Cleaning":
-      return "bg-amber-100 text-amber-900 border border-amber-200";
+      return "bg-amber-500 text-white border border-amber-600";
     case "Maintenance":
+      return "bg-orange-600 text-white border border-orange-700";
     case "Out of Order":
-      return "bg-red-100 text-red-900 border border-red-200";
+      return "bg-rose-600 text-white border border-rose-700";
     default:
-      return "bg-light-primary-container text-light-on-primary-container";
+      return "bg-emerald-100 text-emerald-800 border border-emerald-300";
+  }
+}
+
+function statusTheme(status: string) {
+  switch (status) {
+    case "Occupied":
+      return {
+        card: "border-teal-300 hover:border-teal-400",
+        cardSel: "border-teal-500 ring-2 ring-teal-500/30 shadow-md",
+        header: "bg-gradient-to-r from-teal-50 via-teal-50/70 to-cyan-50/50 border-b border-teal-200/80",
+        inspectorHeader: "bg-gradient-to-r from-teal-100/80 via-teal-50 to-cyan-50/60 border-b border-teal-200",
+      };
+    case "Reserved":
+      return {
+        card: "border-indigo-300 hover:border-indigo-400",
+        cardSel: "border-indigo-500 ring-2 ring-indigo-500/30 shadow-md",
+        header: "bg-gradient-to-r from-indigo-50 via-indigo-50/70 to-violet-50/50 border-b border-indigo-200/80",
+        inspectorHeader: "bg-gradient-to-r from-indigo-100/80 via-indigo-50 to-violet-50/60 border-b border-indigo-200",
+      };
+    case "Cleaning":
+      return {
+        card: "border-amber-300 hover:border-amber-400",
+        cardSel: "border-amber-500 ring-2 ring-amber-500/30 shadow-md",
+        header: "bg-gradient-to-r from-amber-50 via-amber-50/70 to-yellow-50/50 border-b border-amber-200/80",
+        inspectorHeader: "bg-gradient-to-r from-amber-100/80 via-amber-50 to-yellow-50/60 border-b border-amber-200",
+      };
+    case "Maintenance":
+      return {
+        card: "border-orange-300 hover:border-orange-400",
+        cardSel: "border-orange-500 ring-2 ring-orange-500/30 shadow-md",
+        header: "bg-gradient-to-r from-orange-50 via-orange-50/70 to-amber-50/50 border-b border-orange-200/80",
+        inspectorHeader: "bg-gradient-to-r from-orange-100/80 via-orange-50 to-amber-50/60 border-b border-orange-200",
+      };
+    case "Out of Order":
+      return {
+        card: "border-rose-300 hover:border-rose-400",
+        cardSel: "border-rose-500 ring-2 ring-rose-500/30 shadow-md",
+        header: "bg-gradient-to-r from-rose-50 via-rose-50/75 to-red-50/60 border-b border-rose-200/80",
+        inspectorHeader: "bg-gradient-to-r from-rose-100/85 via-rose-50 to-red-50/60 border-b border-rose-200",
+      };
+    default:
+      return {
+        card: "border-emerald-300 hover:border-emerald-400",
+        cardSel: "border-emerald-600 ring-2 ring-emerald-500/30 shadow-md",
+        header: "bg-gradient-to-r from-emerald-50 via-emerald-50/70 to-teal-50/50 border-b border-emerald-200/80",
+        inspectorHeader: "bg-gradient-to-r from-emerald-100/80 via-emerald-50 to-teal-50/60 border-b border-emerald-200",
+      };
   }
 }
 
 function categoryPillClass(cat?: AccommodationCategory) {
   switch (cat) {
     case "dormitory_hall":
-      return "bg-indigo-50 text-indigo-800 border border-indigo-200";
+      return "bg-indigo-100/90 text-indigo-800 border border-indigo-200";
     case "dormitory_bed":
-      return "bg-sky-50 text-sky-800 border border-sky-200";
+      return "bg-sky-100/90 text-sky-800 border border-sky-200";
     case "villa":
-      return "bg-amber-50 text-amber-900 border border-amber-200";
+      return "bg-amber-100/90 text-amber-900 border border-amber-300";
     default:
-      return "bg-slate-100 text-slate-700 border border-slate-200";
+      return "bg-white/90 text-slate-700 border border-slate-200";
   }
+}
+
+function facilityChipProps(name: string): { cls: string; icon: string } {
+  const n = name.toLowerCase();
+  if (n.includes("wi-fi") || n.includes("wifi")) {
+    return { cls: "bg-indigo-50 text-indigo-700 border border-indigo-200", icon: "wifi" };
+  }
+  if (n.includes("air") || n.includes("a/c") || n.includes("ac")) {
+    return { cls: "bg-cyan-50 text-cyan-800 border border-cyan-200", icon: "ac_unit" };
+  }
+  if (n.includes("bath") || n.includes("suite") || n.includes("hot water")) {
+    return { cls: "bg-violet-50 text-violet-700 border border-violet-200", icon: "bathtub" };
+  }
+  if (n.includes("sea") || n.includes("ocean") || n.includes("beach")) {
+    return { cls: "bg-sky-50 text-sky-700 border border-sky-200", icon: "waves" };
+  }
+  if (n.includes("garden") || n.includes("balcony") || n.includes("deck")) {
+    return { cls: "bg-emerald-50 text-emerald-700 border border-emerald-200", icon: "yard" };
+  }
+  if (n.includes("kitchen") || n.includes("fridge") || n.includes("refrig")) {
+    return { cls: "bg-orange-50 text-orange-700 border border-orange-200", icon: "kitchen" };
+  }
+  if (n.includes("tv") || n.includes("television")) {
+    return { cls: "bg-blue-50 text-blue-700 border border-blue-200", icon: "tv" };
+  }
+  return { cls: "bg-teal-50 text-teal-700 border border-teal-200", icon: "check_circle" };
 }
 
 function housekeepingTextColor(status: HousekeepingStatus) {
   switch (status) {
     case "Inspected":
     case "Clean":
-      return "text-success";
+      return "text-emerald-700";
     case "Dirty":
     case "Cleaning":
-      return "text-warning";
+      return "text-amber-700";
     case "Maintenance":
-      return "text-light-error";
+      return "text-rose-600";
   }
 }
 
@@ -640,8 +714,9 @@ export default function RoomsPage() {
             <button
               type="button"
               onClick={handlePrintRoomQrCards}
-              className="rounded border border-light-primary text-light-primary bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-primary-container/30"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/60 text-emerald-800 bg-emerald-50/70 px-3.5 py-2 font-label text-label-md hover:bg-emerald-100/80 transition-colors"
             >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">qr_code_2</span>
               Print Room QR Cards
             </button>
           )}
@@ -650,8 +725,9 @@ export default function RoomsPage() {
               <button
                 type="button"
                 onClick={openCreateRoomType}
-                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low transition-colors"
               >
+                <span className="material-symbols-outlined text-[16px] text-emerald-700" aria-hidden="true">category</span>
                 + Accommodation Type
               </button>
               <button
@@ -661,25 +737,28 @@ export default function RoomsPage() {
                   setBulkTypeId(roomTypes[0]?.id ?? "");
                   setBulkOpen(true);
                 }}
-                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-label text-label-md hover:bg-light-surface-container-low disabled:opacity-50 transition-colors"
               >
+                <span className="material-symbols-outlined text-[16px] text-slate-600" aria-hidden="true">layers</span>
                 Bulk Generate Floor
               </button>
               <button
                 type="button"
                 disabled={roomTypes.length === 0}
                 onClick={() => openAddAccommodationModal("dormitory_hall")}
-                className="rounded border border-indigo-300 bg-indigo-50 text-indigo-900 px-3.5 py-2 font-label text-label-md hover:bg-indigo-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 px-3.5 py-2 font-label text-label-md hover:bg-indigo-100 disabled:opacity-50 transition-colors shadow-2xs"
               >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">apartment</span>
                 + Dormitory Hall
               </button>
               <button
                 type="button"
                 disabled={roomTypes.length === 0}
                 onClick={() => openAddAccommodationModal("standard_room")}
-                className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 text-white px-4 py-2 font-label text-label-md hover:bg-emerald-900 disabled:opacity-50 transition-colors shadow-sm"
               >
-                + Add Accommodation
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                Add Accommodation
               </button>
             </>
           )}
@@ -688,45 +767,66 @@ export default function RoomsPage() {
 
       {/* Overview Metrics Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3">
-          <div className="text-[11px] font-label text-light-on-surface-variant">Standard Rooms</div>
-          <div className="font-headline text-title-lg text-light-on-surface tabular-nums">
+        <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-slate-600">Standard Rooms</span>
+            <span className="material-symbols-outlined text-[16px] text-slate-500" aria-hidden="true">bed</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-slate-900 tabular-nums">
             {computedSummary.totalStandardRooms}
           </div>
         </div>
-        <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3">
-          <div className="text-[11px] font-label text-indigo-800">Dormitory Halls</div>
-          <div className="font-headline text-title-lg text-indigo-950 tabular-nums">
+        <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-indigo-800">Dormitory Halls</span>
+            <span className="material-symbols-outlined text-[16px] text-indigo-600" aria-hidden="true">apartment</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-indigo-950 tabular-nums">
             {computedSummary.totalDormitoryHalls}
           </div>
         </div>
-        <div className="rounded-lg border border-sky-200 bg-sky-50/40 p-3">
-          <div className="text-[11px] font-label text-sky-800">Dormitory Beds</div>
-          <div className="font-headline text-title-lg text-sky-950 tabular-nums">
+        <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-sky-800">Dormitory Beds</span>
+            <span className="material-symbols-outlined text-[16px] text-sky-600" aria-hidden="true">single_bed</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-sky-950 tabular-nums">
             {computedSummary.totalDormitoryBeds}
           </div>
         </div>
-        <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
-          <div className="text-[11px] font-label text-amber-800">Villas</div>
-          <div className="font-headline text-title-lg text-amber-950 tabular-nums">
+        <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-amber-800">Villas</span>
+            <span className="material-symbols-outlined text-[16px] text-amber-600" aria-hidden="true">villa</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-amber-950 tabular-nums">
             {computedSummary.totalVillas}
           </div>
         </div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
-          <div className="text-[11px] font-label text-emerald-800">Available</div>
-          <div className="font-headline text-title-lg text-emerald-950 tabular-nums">
+        <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-emerald-800">Available</span>
+            <span className="material-symbols-outlined text-[16px] text-emerald-600" aria-hidden="true">check_circle</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-emerald-950 tabular-nums">
             {computedSummary.availableUnits}
           </div>
         </div>
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3">
-          <div className="text-[11px] font-label text-light-on-surface-variant">Occupied / Reserved</div>
-          <div className="font-headline text-title-lg text-light-on-surface tabular-nums">
+        <div className="rounded-xl border border-teal-200 bg-gradient-to-br from-teal-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-teal-800">Occupied / Res.</span>
+            <span className="material-symbols-outlined text-[16px] text-teal-600" aria-hidden="true">person</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-teal-950 tabular-nums">
             {computedSummary.occupiedUnits}
           </div>
         </div>
-        <div className="rounded-lg border border-red-200 bg-red-50/40 p-3">
-          <div className="text-[11px] font-label text-red-800">Maint. / OOO</div>
-          <div className="font-headline text-title-lg text-red-950 tabular-nums">
+        <div className="rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50/90 to-white p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-label text-rose-800">Maint. / OOO</span>
+            <span className="material-symbols-outlined text-[16px] text-rose-600" aria-hidden="true">build</span>
+          </div>
+          <div className="mt-1 font-headline text-title-lg text-rose-950 tabular-nums">
             {computedSummary.maintenanceOrOooUnits}
           </div>
         </div>
@@ -895,11 +995,12 @@ export default function RoomsPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {filtered.slice((roomPage - 1) * roomPageSize, roomPage * roomPageSize).map((room) => {
                   const isSel = selected?.id === room.id;
                   const cat = (room.category || "standard_room") as AccommodationCategory;
                   const opStatus = room.operationalStatus || room.occupancy || "Available";
+                  const theme = statusTheme(opStatus);
                   const coverSrc = resolveMediaUrl(room.primaryPhotoUrl);
                   return (
                     <div
@@ -913,14 +1014,12 @@ export default function RoomsPage() {
                           handleSelectRoom(room);
                         }
                       }}
-                      className={`text-left rounded-lg border overflow-hidden bg-light-surface-container-lowest transition-all cursor-pointer ${
-                        isSel
-                          ? "border-light-primary ring-1 ring-light-primary"
-                          : "border-light-outline-variant hover:border-light-outline"
+                      className={`text-left rounded-xl border-2 overflow-hidden bg-white transition-all cursor-pointer flex flex-col justify-between ${
+                        isSel ? theme.cardSel : theme.card
                       }`}
                     >
                       {coverSrc && (
-                        <div className="h-24 w-full overflow-hidden border-b border-light-outline-variant bg-slate-100">
+                        <div className="h-24 w-full overflow-hidden border-b border-slate-200 bg-slate-100">
                           <img
                             src={coverSrc}
                             alt={room.unitName || room.number}
@@ -928,63 +1027,84 @@ export default function RoomsPage() {
                           />
                         </div>
                       )}
-                      <div className="p-4">
+
+                      {/* Status-tinted header strip */}
+                      <div className={`px-4 py-3 ${theme.header}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="font-mono text-mono-md font-semibold text-light-on-surface block truncate">
+                            <span className="font-headline text-title-sm font-bold text-slate-900 block truncate">
                               {room.unitName && room.unitName !== room.number
                                 ? `${room.number} · ${room.unitName}`
                                 : room.number}
                             </span>
                             <span
-                              className={`inline-block mt-1 rounded px-1.5 py-0.5 text-[10px] font-label ${categoryPillClass(cat)}`}
+                              className={`inline-block mt-1 rounded-full px-2 py-0.5 text-[10px] font-label ${categoryPillClass(cat)}`}
                             >
                               {CATEGORY_LABELS[cat]}
                             </span>
                           </div>
                           <span
-                            className={`rounded px-2 py-0.5 font-label text-label-sm shrink-0 ${operationalBadgeClass(
+                            className={`rounded-full px-2.5 py-0.5 font-label text-[11px] shrink-0 shadow-2xs ${operationalBadgeClass(
                               opStatus
                             )}`}
                           >
                             {opStatus}
                           </span>
                         </div>
+                      </div>
 
-                        <div className="mt-2 font-label text-label-md text-light-on-surface truncate">
-                          {room.type}
-                        </div>
-                        <div className="font-body text-body-sm text-light-on-surface-variant truncate">
-                          {cat === "dormitory_hall" && room.bedCount != null
-                            ? `${room.availableBedCount ?? 0}/${room.bedCount} beds ready · `
-                            : cat === "dormitory_bed" && room.parentHallName
-                              ? `Inside ${room.parentHallName} · `
-                              : room.bedroomCount && room.bedroomCount > 1
-                                ? `${room.bedroomCount} bedrooms · `
-                                : ""}
-                          Floor {room.floor} · {currency} {(room.baseRate ?? 0).toFixed(2)}/nt
-                        </div>
-
-                        {room.facilities && room.facilities.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {room.facilities.slice(0, 3).map((fac) => (
-                              <span
-                                key={fac}
-                                className="rounded bg-slate-100 text-slate-600 px-1.5 py-0.5 text-[10px]"
-                              >
-                                {fac}
-                              </span>
-                            ))}
-                            {room.facilities.length > 3 && (
-                              <span className="text-[10px] text-slate-400">
-                                +{room.facilities.length - 3}
-                              </span>
-                            )}
+                      {/* Card Body */}
+                      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                        <div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-label text-label-md font-semibold text-slate-800 truncate">
+                              {room.type}
+                            </span>
+                            <span className="font-mono text-sm font-bold text-slate-900 shrink-0 tabular-nums">
+                              {currency === "USD" ? "$" : `${currency} `}
+                              {(room.baseRate ?? 0).toFixed(0)}
+                              <span className="text-[11px] font-normal text-slate-500">/nt</span>
+                            </span>
                           </div>
-                        )}
+                          <div className="mt-0.5 font-body text-xs text-slate-500 truncate">
+                            {cat === "dormitory_hall" && room.bedCount != null
+                              ? `${room.availableBedCount ?? 0}/${room.bedCount} beds ready · `
+                              : cat === "dormitory_bed" && room.parentHallName
+                                ? `Inside ${room.parentHallName} · `
+                                : room.bedroomCount && room.bedroomCount > 1
+                                  ? `${room.bedroomCount} bedrooms · `
+                                  : ""}
+                            Floor {room.floor}
+                            {room.locationLabel ? ` · ${room.locationLabel}` : ""}
+                          </div>
 
-                        <div className="mt-3 pt-2 border-t border-light-outline-variant flex items-center justify-between text-body-sm">
-                          <span className={`font-label ${housekeepingTextColor(room.housekeeping)}`}>
+                          {room.facilities && room.facilities.length > 0 && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {room.facilities.slice(0, 3).map((fac) => {
+                                const fp = facilityChipProps(fac);
+                                return (
+                                  <span
+                                    key={fac}
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${fp.cls}`}
+                                  >
+                                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                                      {fp.icon}
+                                    </span>
+                                    {fac}
+                                  </span>
+                                );
+                              })}
+                              {room.facilities.length > 3 && (
+                                <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[10px]">
+                                  +{room.facilities.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <span className={`font-label font-semibold ${housekeepingTextColor(room.housekeeping)}`}>
                             {room.housekeeping}
                           </span>
                           <button
@@ -993,7 +1113,7 @@ export default function RoomsPage() {
                               e.stopPropagation();
                               setDetailsUnitKey(room.id);
                             }}
-                            className="text-xs font-label text-light-primary hover:underline"
+                            className="font-label font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
                           >
                             {cat === "dormitory_hall" ? "Manage Beds & Photos →" : "Details & Photos →"}
                           </button>
@@ -1020,165 +1140,169 @@ export default function RoomsPage() {
             </div>
 
             {selected && (
-              <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4 h-fit">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h2 className="font-headline text-title-md text-light-on-surface">
-                        {selected.unitName || selected.number}
-                      </h2>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-label ${categoryPillClass(
-                          selected.category
-                        )}`}
-                      >
-                        {CATEGORY_LABELS[selected.category || "standard_room"]}
-                      </span>
-                    </div>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      Code: {selected.number} · {selected.type} · Floor {selected.floor}
-                      {selected.locationLabel ? ` · ${selected.locationLabel}` : ""}
-                    </p>
-                    {selected.parentHallName && (
-                      <p className="text-xs text-indigo-700 font-medium mt-0.5">
-                        Parent Hall: {selected.parentHallName}
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm h-fit">
+                <div className={`px-5 py-4 ${statusTheme(selected.operationalStatus || selected.occupancy).inspectorHeader}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h2 className="font-headline text-title-md font-bold text-slate-900">
+                          {selected.unitName || selected.number}
+                        </h2>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-label ${categoryPillClass(
+                            selected.category
+                          )}`}
+                        >
+                          {CATEGORY_LABELS[selected.category || "standard_room"]}
+                        </span>
+                      </div>
+                      <p className="font-body text-xs text-slate-600 mt-0.5">
+                        Code: {selected.number} · {selected.type} · Floor {selected.floor}
+                        {selected.locationLabel ? ` · ${selected.locationLabel}` : ""}
                       </p>
+                      {selected.parentHallName && (
+                        <p className="text-xs text-indigo-700 font-medium mt-0.5">
+                          Parent Hall: {selected.parentHallName}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-label text-[11px] shrink-0 shadow-2xs ${operationalBadgeClass(
+                        selected.operationalStatus || selected.occupancy
+                      )}`}
+                    >
+                      {selected.operationalStatus || selected.occupancy}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  {selected.primaryPhotoUrl && (
+                    <img
+                      src={resolveMediaUrl(selected.primaryPhotoUrl)}
+                      alt={selected.unitName || selected.number}
+                      className="w-full h-36 object-cover rounded-lg border border-slate-200"
+                    />
+                  )}
+
+                  <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5 text-body-sm space-y-1">
+                    <div>
+                      <strong>Nightly Rate:</strong> {currency} {(selected.baseRate ?? 0).toFixed(2)} / night
+                    </div>
+                    <div>
+                      <strong>Capacity:</strong>{" "}
+                      {selected.totalCapacity ?? (selected.maxAdults ?? 2) + (selected.maxChildren ?? 0)} guests (
+                      {selected.maxAdults ?? 2}A / {selected.maxChildren ?? 0}C)
+                      {selected.bedConfig ? ` · ${selected.bedConfig}` : ""}
+                    </div>
+                    {selected.category === "dormitory_hall" && selected.bedCount != null && (
+                      <div className="text-indigo-800">
+                        <strong>Dormitory Beds:</strong> {selected.availableBedCount ?? 0} available /{" "}
+                        {selected.bedCount} total
+                      </div>
+                    )}
+                    {(selected.description || selected.details) && (
+                      <div className="text-slate-600 pt-1">
+                        {selected.description || selected.details}
+                      </div>
                     )}
                   </div>
-                  <span
-                    className={`rounded px-2.5 py-1 font-label text-label-sm shrink-0 ${operationalBadgeClass(
-                      selected.operationalStatus || selected.occupancy
-                    )}`}
-                  >
-                    {selected.operationalStatus || selected.occupancy}
-                  </span>
-                </div>
 
-                {selected.primaryPhotoUrl && (
-                  <img
-                    src={resolveMediaUrl(selected.primaryPhotoUrl)}
-                    alt={selected.unitName || selected.number}
-                    className="w-full h-36 object-cover rounded-lg border border-light-outline-variant"
-                  />
-                )}
-
-                <div className="rounded bg-light-surface-container-low p-3 text-body-sm space-y-1">
-                  <div>
-                    <strong>Nightly Rate:</strong> {currency} {(selected.baseRate ?? 0).toFixed(2)} / night
-                  </div>
-                  <div>
-                    <strong>Capacity:</strong>{" "}
-                    {selected.totalCapacity ?? (selected.maxAdults ?? 2) + (selected.maxChildren ?? 0)} guests (
-                    {selected.maxAdults ?? 2}A / {selected.maxChildren ?? 0}C)
-                    {selected.bedConfig ? ` · ${selected.bedConfig}` : ""}
-                  </div>
-                  {selected.category === "dormitory_hall" && selected.bedCount != null && (
-                    <div>
-                      <strong>Dormitory Beds:</strong> {selected.availableBedCount ?? 0} available /{" "}
-                      {selected.bedCount} total
-                    </div>
-                  )}
-                  {(selected.description || selected.details) && (
-                    <div className="text-light-on-surface-variant pt-1">
-                      {selected.description || selected.details}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDetailsUnitKey(selected.id)}
-                    className="flex-1 rounded bg-light-primary text-light-on-primary py-2 px-3 font-label text-label-sm text-center"
-                  >
-                    {selected.category === "dormitory_hall"
-                      ? "Manage Beds, Photos & Facilities"
-                      : "Full Details, Photos & Facilities"}
-                  </button>
-                  {canManage && (
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => openEditUnitModal(selected)}
-                      className="rounded border border-light-outline-variant px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
+                      onClick={() => setDetailsUnitKey(selected.id)}
+                      className="flex-1 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white py-2.5 px-3 font-label text-label-sm text-center shadow-2xs transition-colors"
                     >
-                      Edit
+                      {selected.category === "dormitory_hall"
+                        ? "Manage Beds, Photos & Facilities"
+                        : "Full Details, Photos & Facilities"}
                     </button>
-                  )}
-                </div>
-
-                {/* Operational Status Switcher */}
-                <div className="space-y-1.5 pt-2 border-t border-light-outline-variant">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="font-label text-label-sm">Operational Status</span>
-                    <div className="flex gap-2">
-                      <select
-                        value={draftOpStatus}
-                        onChange={(e) => setDraftOpStatus(e.target.value as OperationalStatus)}
-                        className="flex-1 rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
-                      >
-                        {OPERATIONAL_STATUS_OPTIONS.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                    {canManage && (
                       <button
                         type="button"
-                        disabled={!canManage}
-                        onClick={handleUpdateOperationalStatus}
-                        className="rounded border border-light-primary text-light-primary px-3 py-2 font-label text-label-sm hover:bg-light-primary-container/20 disabled:opacity-50"
+                        onClick={() => openEditUnitModal(selected)}
+                        className="rounded-lg border border-slate-300 px-3.5 py-2 font-label text-label-sm text-slate-700 hover:bg-slate-50 transition-colors"
                       >
-                        Apply
+                        Edit
                       </button>
-                    </div>
-                  </label>
-                </div>
+                    )}
+                  </div>
 
-                {/* Housekeeping Status */}
-                <div className="space-y-1.5">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="font-label text-label-sm">Housekeeping Readiness</span>
-                    <select
-                      value={draftHousekeeping}
-                      onChange={(e) => setDraftHousekeeping(e.target.value as HousekeepingStatus)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
-                    >
-                      <option value="Inspected">Inspected (Ready for Check-In)</option>
-                      <option value="Clean">Clean</option>
-                      <option value="Cleaning">Cleaning in Progress</option>
-                      <option value="Dirty">Dirty</option>
-                      <option value="Maintenance">Maintenance</option>
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleUpdateHousekeeping}
-                    className="w-full rounded border border-light-outline-variant bg-light-surface-container-low py-2 font-label text-label-sm hover:bg-light-surface-container"
-                  >
-                    Save Housekeeping Status
-                  </button>
-                </div>
+                  {/* Operational Status Switcher */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-label-sm text-slate-700">Operational Status</span>
+                      <div className="flex gap-2">
+                        <select
+                          value={draftOpStatus}
+                          onChange={(e) => setDraftOpStatus(e.target.value as OperationalStatus)}
+                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-body-sm"
+                        >
+                          {OPERATIONAL_STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          onClick={handleUpdateOperationalStatus}
+                          className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 font-label text-label-sm disabled:opacity-50 shadow-2xs transition-colors"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </label>
+                  </div>
 
-                {canManage && (
-                  <div className="pt-3 border-t border-light-outline-variant flex flex-col gap-2">
+                  {/* Housekeeping Status */}
+                  <div className="space-y-1.5">
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-label-sm text-slate-700">Housekeeping Readiness</span>
+                      <select
+                        value={draftHousekeeping}
+                        onChange={(e) => setDraftHousekeeping(e.target.value as HousekeepingStatus)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-body-sm"
+                      >
+                        <option value="Inspected">Inspected (Ready for Check-In)</option>
+                        <option value="Clean">Clean</option>
+                        <option value="Cleaning">Cleaning in Progress</option>
+                        <option value="Dirty">Dirty</option>
+                        <option value="Maintenance">Maintenance</option>
+                      </select>
+                    </label>
                     <button
                       type="button"
-                      onClick={handleToggleOOO}
-                      className="w-full rounded border border-light-outline-variant py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                      onClick={handleUpdateHousekeeping}
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 font-label text-label-sm text-slate-700 hover:bg-slate-100 transition-colors"
                     >
-                      {selected.occupancy === "Out of Order"
-                        ? "Return Unit to Service"
-                        : "Mark Out of Order (OOO)"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRoom(selected)}
-                      className="w-full rounded border border-light-error/40 text-light-error py-2 font-label text-label-sm hover:bg-light-error-container/40"
-                    >
-                      Remove Unit from Inventory
+                      Save Housekeeping Status
                     </button>
                   </div>
-                )}
+
+                  {canManage && (
+                    <div className="pt-3 border-t border-slate-200 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={handleToggleOOO}
+                        className="w-full rounded-lg border border-slate-300 py-2 font-label text-label-md text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        {selected.occupancy === "Out of Order"
+                          ? "Return Unit to Service"
+                          : "Mark Out of Order (OOO)"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRoom(selected)}
+                        className="w-full rounded-lg border border-rose-300 text-rose-600 py-2 font-label text-label-sm hover:bg-rose-50 transition-colors"
+                      >
+                        Remove Unit from Inventory
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1206,13 +1330,21 @@ export default function RoomsPage() {
               {roomTypes.map((rt) => {
                 const cat = (rt.category || "standard_room") as AccommodationCategory;
                 const cover = resolveMediaUrl(rt.primaryPhotoUrl || rt.photos?.[0]?.url);
+                const topAccent =
+                  cat === "dormitory_hall"
+                    ? "border-t-4 border-t-indigo-500"
+                    : cat === "dormitory_bed"
+                      ? "border-t-4 border-t-sky-500"
+                      : cat === "villa"
+                        ? "border-t-4 border-t-amber-500"
+                        : "border-t-4 border-t-emerald-500";
                 return (
                   <div
                     key={rt.id}
-                    className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-hidden flex flex-col justify-between gap-4"
+                    className={`rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between gap-4 shadow-2xs ${topAccent}`}
                   >
                     {cover && (
-                      <div className="h-36 w-full bg-slate-100 border-b border-light-outline-variant overflow-hidden">
+                      <div className="h-36 w-full bg-slate-100 border-b border-slate-200 overflow-hidden">
                         <img src={cover} alt={rt.name} className="w-full h-full object-cover" />
                       </div>
                     )}
@@ -1220,37 +1352,43 @@ export default function RoomsPage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-mono-sm text-light-primary">{rt.code}</span>
-                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-label ${categoryPillClass(cat)}`}>
+                            <span className="font-mono text-mono-sm font-semibold text-emerald-700">{rt.code}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-label ${categoryPillClass(cat)}`}>
                               {CATEGORY_LABELS[cat]}
                             </span>
                           </div>
-                          <span className="rounded bg-light-secondary-container text-light-on-secondary-container px-2 py-0.5 font-mono text-mono-sm">
+                          <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-0.5 font-mono text-mono-sm">
                             {rt.roomCount} units
                           </span>
                         </div>
-                        <h3 className="font-headline text-title-md text-light-on-surface">{rt.name}</h3>
-                        <p className="font-body text-body-sm text-light-on-surface-variant">
+                        <h3 className="font-headline text-title-md text-slate-900">{rt.name}</h3>
+                        <p className="font-body text-body-sm text-slate-600">
                           {rt.bedConfig} · {rt.sizeSqm} m² · Max {rt.maxAdults}A / {rt.maxChildren}C
                           {cat === "villa" && (rt.bedroomCount ?? 1) > 1 ? ` · ${rt.bedroomCount} Bedrooms` : ""}
                         </p>
                         {rt.description && (
-                          <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-2">
+                          <p className="font-body text-body-sm text-slate-500 line-clamp-2">
                             {rt.description}
                           </p>
                         )}
                         {rt.amenities && rt.amenities.length > 0 && (
-                          <div className="flex flex-wrap gap-1 pt-1">
-                            {rt.amenities.slice(0, 5).map((a) => (
-                              <span
-                                key={a}
-                                className="rounded bg-slate-100 text-slate-700 px-2 py-0.5 text-[10px]"
-                              >
-                                {a}
-                              </span>
-                            ))}
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {rt.amenities.slice(0, 5).map((a) => {
+                              const fp = facilityChipProps(a);
+                              return (
+                                <span
+                                  key={a}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${fp.cls}`}
+                                >
+                                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                                    {fp.icon}
+                                  </span>
+                                  {a}
+                                </span>
+                              );
+                            })}
                             {rt.amenities.length > 5 && (
-                              <span className="text-[10px] text-slate-400">
+                              <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[10px]">
                                 +{rt.amenities.length - 5}
                               </span>
                             )}
