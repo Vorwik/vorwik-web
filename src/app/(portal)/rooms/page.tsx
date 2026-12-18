@@ -960,8 +960,8 @@ export default function RoomsPage() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <div className="xl:col-span-2 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div className="lg:col-span-2 space-y-4">
               <div className="flex flex-wrap gap-3">
                 <select
                   value={floorFilter}
@@ -995,7 +995,7 @@ export default function RoomsPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
                 {filtered.slice((roomPage - 1) * roomPageSize, roomPage * roomPageSize).map((room) => {
                   const isSel = selected?.id === room.id;
                   const cat = (room.category || "standard_room") as AccommodationCategory;
@@ -1140,7 +1140,7 @@ export default function RoomsPage() {
             </div>
 
             {selected && (
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm h-fit">
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
                 <div className={`px-5 py-4 ${statusTheme(selected.operationalStatus || selected.occupancy).inspectorHeader}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
