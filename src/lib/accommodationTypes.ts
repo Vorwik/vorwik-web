@@ -88,6 +88,7 @@ export interface LiveAccommodation {
   parentHallKey?: string | null;
   parentHallNumber?: string | null;
   parentHallName?: string | null;
+  parentHallOperationalStatus?: OperationalStatus | null;
   description?: string;
   floor: number;
   locationLabel?: string;
@@ -126,6 +127,7 @@ export interface DormitoryBedItem {
   occupancy: string;
   housekeeping: string;
   operationalStatus: OperationalStatus;
+  parentHallOperationalStatus?: OperationalStatus | null;
   occupantOrNote: string;
   roomTypeId: string | null;
   roomType: string;

@@ -264,13 +264,28 @@ export default function RoomsPage() {
 
   const computedSummary = useMemo(() => {
     if (summary) return summary;
+    const hallOpMap = new Map<string, string>();
+    for (const r of rooms) {
+      if (r.category === "dormitory_hall" && r.uuid) {
+        hallOpMap.set(r.uuid, r.operationalStatus || r.occupancy || "Available");
+      }
+    }
+    const effectiveOp = (r: LiveAccommodation) => {
+      const own = r.operationalStatus || r.occupancy || "Available";
+      if (r.category === "dormitory_bed") {
+        const hallOp = r.parentHallOperationalStatus || (r.parentUnitId ? hallOpMap.get(r.parentUnitId) : null);
+        if (hallOp === "Out of Order") return "Out of Order";
+        if (hallOp === "Maintenance" && own !== "Out of Order") return "Maintenance";
+      }
+      return own;
+    };
     const std = rooms.filter((r) => (r.category || "standard_room") === "standard_room").length;
     const halls = rooms.filter((r) => r.category === "dormitory_hall").length;
     const beds = rooms.filter((r) => r.category === "dormitory_bed").length;
     const villas = rooms.filter((r) => r.category === "villa").length;
-    const avail = rooms.filter((r) => (r.operationalStatus || r.occupancy) === "Available").length;
-    const occ = rooms.filter((r) => ["Occupied", "Reserved"].includes(r.operationalStatus || r.occupancy)).length;
-    const ooo = rooms.filter((r) => ["Maintenance", "Out of Order"].includes(r.operationalStatus || r.occupancy)).length;
+    const avail = rooms.filter((r) => effectiveOp(r) === "Available").length;
+    const occ = rooms.filter((r) => ["Occupied", "Reserved"].includes(effectiveOp(r))).length;
+    const ooo = rooms.filter((r) => ["Maintenance", "Out of Order"].includes(effectiveOp(r))).length;
     return {
       totalStandardRooms: std,
       totalDormitoryHalls: halls,
@@ -1068,7 +1083,9 @@ export default function RoomsPage() {
                           </div>
                           <div className="mt-0.5 font-body text-xs text-slate-500 truncate">
                             {cat === "dormitory_hall" && room.bedCount != null
-                              ? `${room.availableBedCount ?? 0}/${room.bedCount} beds ready · `
+                              ? opStatus === "Out of Order" || opStatus === "Maintenance"
+                                ? `0/${room.bedCount} beds ready (Hall ${opStatus}) · `
+                                : `${room.availableBedCount ?? 0}/${room.bedCount} beds ready · `
                               : cat === "dormitory_bed" && room.parentHallName
                                 ? `Inside ${room.parentHallName} · `
                                 : room.bedroomCount && room.bedroomCount > 1
@@ -1104,8 +1121,20 @@ export default function RoomsPage() {
                         </div>
 
                         <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                          <span className={`font-label font-semibold ${housekeepingTextColor(room.housekeeping)}`}>
-                            {room.housekeeping}
+                          <span
+                            className={`font-label font-semibold ${
+                              cat === "dormitory_bed" &&
+                              (room.parentHallOperationalStatus === "Out of Order" ||
+                                room.parentHallOperationalStatus === "Maintenance")
+                                ? "text-rose-600"
+                                : housekeepingTextColor(room.housekeeping)
+                            }`}
+                          >
+                            {cat === "dormitory_bed" &&
+                            (room.parentHallOperationalStatus === "Out of Order" ||
+                              room.parentHallOperationalStatus === "Maintenance")
+                              ? `Hall ${room.parentHallOperationalStatus}`
+                              : room.housekeeping}
                           </span>
                           <button
                             type="button"
@@ -1163,6 +1192,11 @@ export default function RoomsPage() {
                       {selected.parentHallName && (
                         <p className="text-xs text-indigo-700 font-medium mt-0.5">
                           Parent Hall: {selected.parentHallName}
+                          {selected.parentHallOperationalStatus &&
+                          (selected.parentHallOperationalStatus === "Out of Order" ||
+                            selected.parentHallOperationalStatus === "Maintenance")
+                            ? ` (${selected.parentHallOperationalStatus})`
+                            : ""}
                         </p>
                       )}
                     </div>
@@ -1197,10 +1231,21 @@ export default function RoomsPage() {
                     </div>
                     {selected.category === "dormitory_hall" && selected.bedCount != null && (
                       <div className="text-indigo-800">
-                        <strong>Dormitory Beds:</strong> {selected.availableBedCount ?? 0} available /{" "}
-                        {selected.bedCount} total
+                        <strong>Dormitory Beds:</strong>{" "}
+                        {(selected.operationalStatus || selected.occupancy) === "Out of Order" ||
+                        (selected.operationalStatus || selected.occupancy) === "Maintenance"
+                          ? `0 available / ${selected.bedCount} total (Hall ${selected.operationalStatus || selected.occupancy})`
+                          : `${selected.availableBedCount ?? 0} available / ${selected.bedCount} total`}
                       </div>
                     )}
+                    {selected.category === "dormitory_bed" &&
+                      (selected.parentHallOperationalStatus === "Out of Order" ||
+                        selected.parentHallOperationalStatus === "Maintenance") && (
+                        <div className="text-rose-700 font-medium">
+                          Restricted because {selected.parentHallName || "parent hall"} is{" "}
+                          {selected.parentHallOperationalStatus}.
+                        </div>
+                      )}
                     {(selected.description || selected.details) && (
                       <div className="text-slate-600 pt-1">
                         {selected.description || selected.details}
