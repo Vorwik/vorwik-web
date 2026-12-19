@@ -125,9 +125,72 @@ function formatColHeader(iso: string) {
   return { dow, day, mon, isWeekend };
 }
 
+type SourceGroup = "all" | "walk_in" | "phone" | "website" | "direct" | "ota";
+
+function getSourceMeta(channel?: string | null): {
+  group: Exclude<SourceGroup, "all">;
+  label: string;
+  stripeClass: string;
+  badgeClass: string;
+  dotClass: string;
+} {
+  const raw = (channel || "Direct").trim();
+  const norm = raw.toLowerCase();
+  if (norm === "walk-in" || norm === "walk_in" || norm === "walkin") {
+    return {
+      group: "walk_in",
+      label: "Walk-In",
+      stripeClass: "border-l-[5px] border-l-[#F59E0B]",
+      badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]/40",
+      dotClass: "bg-[#F59E0B]",
+    };
+  }
+  if (norm === "phone" || norm === "telephone" || norm === "call") {
+    return {
+      group: "phone",
+      label: "Phone",
+      stripeClass: "border-l-[5px] border-l-[#06B6D4]",
+      badgeClass: "bg-[#CFFAFE] text-[#155E75] border-[#06B6D4]/40",
+      dotClass: "bg-[#06B6D4]",
+    };
+  }
+  if (norm === "website" || norm === "direct web" || norm === "web") {
+    return {
+      group: "website",
+      label: "Website",
+      stripeClass: "border-l-[5px] border-l-[#10B981]",
+      badgeClass: "bg-[#D1FAE5] text-[#065F46] border-[#10B981]/40",
+      dotClass: "bg-[#10B981]",
+    };
+  }
+  if (
+    norm.includes("booking") ||
+    norm.includes("airbnb") ||
+    norm.includes("expedia") ||
+    norm.includes("vrbo") ||
+    norm.includes("ota") ||
+    norm.includes("channex")
+  ) {
+    return {
+      group: "ota",
+      label: raw,
+      stripeClass: "border-l-[5px] border-l-[#EC4899]",
+      badgeClass: "bg-[#FCE7F3] text-[#9D174D] border-[#EC4899]/40",
+      dotClass: "bg-[#EC4899]",
+    };
+  }
+  return {
+    group: "direct",
+    label: raw || "Direct",
+    stripeClass: "border-l-[5px] border-l-[#64748B]",
+    badgeClass: "bg-slate-100 text-slate-800 border-slate-300",
+    dotClass: "bg-[#64748B]",
+  };
+}
+
 function barColor(status: string) {
   if (status === "Checked In") return "bg-[#7C3AED] text-white border-[#5B21B6]";
-  if (status === "Checked Out") return "bg-light-surface-container-highest text-light-on-surface-variant border-light-outline-variant";
+  if (status === "Checked Out") return "bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-600";
   return "bg-[#2563EB] text-white border-[#1E40AF]";
 }
 
@@ -142,6 +205,7 @@ export default function TapeChartPage() {
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [days, setDays] = useState<number>(14);
   const [catFilter, setCatFilter] = useState<"all" | "standard_room" | "dormitories" | "villa">("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceGroup>("all");
   const [chart, setChart] = useState<TapeChartPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -375,12 +439,35 @@ export default function TapeChartPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-0.5">
+            {(
+              [
+                { value: 1, label: "Day" },
+                { value: 7, label: "Week" },
+                { value: 14, label: "2 Weeks" },
+                { value: 30, label: "Month" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setDays(opt.value)}
+                className={`rounded px-2.5 py-1.5 font-label text-label-sm transition-colors ${
+                  days === opt.value
+                    ? "bg-light-primary text-light-on-primary"
+                    : "text-light-on-surface-variant hover:text-light-on-surface"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            onClick={() => setStartDate(addDaysIso(startDate, -7))}
+            onClick={() => setStartDate(addDaysIso(startDate, -days))}
             className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
           >
-            ← Prev Week
+            ← Prev {days === 1 ? "Day" : days === 30 ? "Month" : `${days}d`}
           </button>
           <button
             type="button"
@@ -391,32 +478,35 @@ export default function TapeChartPage() {
           </button>
           <button
             type="button"
-            onClick={() => setStartDate(addDaysIso(startDate, 7))}
+            onClick={() => setStartDate(addDaysIso(startDate, days))}
             className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm hover:bg-light-surface-container-low"
           >
-            Next Week →
+            Next {days === 1 ? "Day" : days === 30 ? "Month" : `${days}d`} →
           </button>
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-label text-label-sm"
-          >
-            <option value={7}>7 Days</option>
-            <option value={14}>14 Days</option>
-            <option value={21}>21 Days</option>
-          </select>
+          <input
+            type="date"
+            aria-label="Tape chart start date"
+            value={startDate}
+            onChange={(e) => {
+              if (e.target.value) setStartDate(e.target.value);
+            }}
+            className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-label-sm"
+          />
         </div>
       </div>
 
-      {/* Legend & Category Filter */}
+      {/* Legend, Source Filter & Category Filter */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body-sm text-light-on-surface-variant">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-[#2563EB]" /> Confirmed (Reserved)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-[#7C3AED]" /> Checked In (Occupied)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-slate-300 border border-slate-400" /> Checked Out
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-indigo-100 border border-indigo-400 border-dashed" /> Dorm Hall / Bed Lock
@@ -453,6 +543,41 @@ export default function TapeChartPage() {
           ))}
         </div>
         </div>
+
+        {/* Source Colour Legend & Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-light-outline-variant bg-light-surface-container-low/70 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-label text-light-on-surface-variant mr-1">Booking Source:</span>
+            {(
+              [
+                { id: "all", label: "All Sources", dot: "bg-slate-400" },
+                { id: "walk_in", label: "Walk-In", dot: "bg-[#F59E0B]" },
+                { id: "phone", label: "Phone", dot: "bg-[#06B6D4]" },
+                { id: "website", label: "Website", dot: "bg-[#10B981]" },
+                { id: "ota", label: "OTAs (Booking.com / Airbnb / Expedia)", dot: "bg-[#EC4899]" },
+                { id: "direct", label: "Direct / Corporate", dot: "bg-[#64748B]" },
+              ] as const
+            ).map((src) => (
+              <button
+                key={src.id}
+                type="button"
+                onClick={() => setSourceFilter(src.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-label border transition-colors ${
+                  sourceFilter === src.id
+                    ? "bg-light-on-surface text-light-surface border-light-on-surface"
+                    : "bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-outline"
+                }`}
+              >
+                <span className={`w-2.5 h-2.5 rounded-sm ${src.dot}`} />
+                {src.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-light-on-surface-variant">
+            Left stripe &amp; badge = Source · Bar fill = Status
+          </span>
+        </div>
+
         <RoomStatusLegend compact />
       </div>
 
@@ -486,11 +611,13 @@ export default function TapeChartPage() {
         </div>
       ) : (
         <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto shadow-sm">
-          <div style={{ minWidth: `${210 + chart.dates.length * 76}px` }}>
+          <div style={{ minWidth: `${210 + chart.dates.length * (chart.dates.length === 1 ? 320 : chart.dates.length <= 7 ? 118 : 76)}px` }}>
             {/* Header Row */}
             <div
               className="grid border-b border-light-outline-variant bg-light-surface-container-low sticky top-0 z-10"
-              style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(72px, 1fr))` }}
+              style={{
+                gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(${chart.dates.length === 1 ? 320 : chart.dates.length <= 7 ? 114 : 72}px, 1fr))`,
+              }}
             >
               <div className="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant border-r border-light-outline-variant">
                 Room · Status ({visibleRooms.length})
@@ -529,7 +656,12 @@ export default function TapeChartPage() {
 
             {/* Room Rows */}
             {visibleRooms.map((room) => {
-              const roomStays = chart.reservations.filter((s) => s.roomNumber === room.number);
+              const roomStays = chart.reservations.filter(
+                (s) =>
+                  s.roomNumber === room.number &&
+                  (sourceFilter === "all" || getSourceMeta(s.channel).group === sourceFilter)
+              );
+              const colMin = chart.dates.length === 1 ? 320 : chart.dates.length <= 7 ? 114 : 72;
               const roomBlocks = chart.blocks.filter((b) => b.roomNumber === room.number);
               const parentHall =
                 room.category === "dormitory_bed" && room.parentUnitId
@@ -561,7 +693,7 @@ export default function TapeChartPage() {
                 <div
                   key={room.uuid}
                   className="grid border-b border-light-outline-variant last:border-b-0 relative"
-                  style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(72px, 1fr))` }}
+                  style={{ gridTemplateColumns: `210px repeat(${chart.dates.length}, minmax(${colMin}px, 1fr))` }}
                 >
                   {/* Sticky Room Label */}
                   <div className="px-3 py-2 border-r border-light-outline-variant bg-light-surface-container-lowest dark:bg-slate-900 flex items-center justify-between gap-2">
@@ -613,7 +745,7 @@ export default function TapeChartPage() {
                     className="pointer-events-none absolute inset-y-0 right-0 grid items-center"
                     style={{
                       left: "210px",
-                      gridTemplateColumns: `repeat(${chart.dates.length}, minmax(72px, 1fr))`,
+                      gridTemplateColumns: `repeat(${chart.dates.length}, minmax(${colMin}px, 1fr))`,
                     }}
                   >
                     {inheritedHallBlocks.map((blk) => {
@@ -727,6 +859,7 @@ export default function TapeChartPage() {
                       const colStart = Math.max(0, rawStart) + 1;
                       const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
                       if (colEnd <= colStart) return null;
+                      const src = getSourceMeta(stay.channel);
                       return (
                         <button
                           key={stay.id}
@@ -737,15 +870,22 @@ export default function TapeChartPage() {
                             setCancelReason("");
                           }}
                           style={{ gridColumn: `${colStart} / ${colEnd}` }}
-                          title={`${stay.guestName} (${stay.id}) · ${stay.checkInDate} → ${stay.checkOutDate}`}
-                          className={`pointer-events-auto mx-0.5 h-10 rounded border px-2 text-left flex flex-col justify-center overflow-hidden shadow-sm hover:opacity-95 ${barColor(
+                          title={`${stay.guestName} (${stay.id}) · ${src.label} · ${stay.bookingStatus} · ${stay.checkInDate} → ${stay.checkOutDate}`}
+                          className={`pointer-events-auto mx-0.5 h-11 rounded border ${src.stripeClass} px-2 text-left flex flex-col justify-center overflow-hidden shadow-sm hover:opacity-95 ${barColor(
                             stay.bookingStatus
                           )}`}
                         >
-                          <span className="font-label text-[12px] leading-tight truncate">
-                            {stay.guestName}
-                          </span>
-                          <span className="font-mono text-[10px] opacity-85 truncate">
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-label text-[12px] leading-tight truncate">
+                              {stay.guestName}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded border px-1 py-0 text-[9px] font-bold leading-tight ${src.badgeClass}`}
+                            >
+                              {src.label}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[10px] opacity-90 truncate">
                             {stay.id} · {stay.bookingStatus}
                           </span>
                         </button>
@@ -875,9 +1015,12 @@ export default function TapeChartPage() {
               >
                 <option value="Direct">Direct</option>
                 <option value="Walk-In">Walk-In</option>
+                <option value="Phone">Phone</option>
+                <option value="Website">Website</option>
                 <option value="Booking.com">Booking.com</option>
                 <option value="Airbnb">Airbnb</option>
                 <option value="Corporate">Corporate</option>
+                <option value="Expedia">Expedia</option>
               </select>
             </label>
             <label className="flex flex-col gap-1">
@@ -968,10 +1111,24 @@ export default function TapeChartPage() {
           subtitle={`${selectedStay.roomNumber} (${selectedStay.roomType}) · ${selectedStay.checkInDate} → ${selectedStay.checkOutDate}`}
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 rounded bg-light-surface-container-low p-3 text-body-sm">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded bg-light-surface-container-low p-3 text-body-sm">
               <div>
                 <div className="text-light-on-surface-variant text-[11px]">Status</div>
                 <div className="font-label">{selectedStay.bookingStatus}</div>
+              </div>
+              <div>
+                <div className="text-light-on-surface-variant text-[11px]">Source</div>
+                <div className="mt-0.5">
+                  {(() => {
+                    const src = getSourceMeta(selectedStay.channel);
+                    return (
+                      <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-label ${src.badgeClass}`}>
+                        <span className={`w-2 h-2 rounded-full ${src.dotClass}`} />
+                        {src.label}
+                      </span>
+                    );
+                  })()}
+                </div>
               </div>
               <div>
                 <div className="text-light-on-surface-variant text-[11px]">Total</div>

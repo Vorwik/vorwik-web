@@ -124,7 +124,12 @@ export default function ReservationsPage() {
     if (qName) setGuestName(qName);
     if (qEmail) setEmail(qEmail);
     if (qPhone) setPhone(qPhone);
-    if (qChannel && ["Direct", "Booking.com", "Corporate", "Expedia"].includes(qChannel)) {
+    if (
+      qChannel &&
+      ["Direct", "Walk-In", "Phone", "Website", "Direct Web", "Booking.com", "Airbnb", "Corporate", "Expedia"].includes(
+        qChannel
+      )
+    ) {
       setChannel(qChannel);
     }
     setNewModalOpen(true);
@@ -143,7 +148,13 @@ export default function ReservationsPage() {
         if (!hit) return false;
       }
       if (statusFilter !== "All Statuses" && r.bookingStatus !== statusFilter) return false;
-      if (channelFilter !== "All Channels" && r.channel !== channelFilter) return false;
+      if (channelFilter !== "All Channels") {
+        if (channelFilter === "Website") {
+          if (r.channel !== "Website" && r.channel !== "Direct Web") return false;
+        } else if (r.channel !== channelFilter) {
+          return false;
+        }
+      }
       if (paymentFilter !== "All Payments") {
         const mapped = paymentFilter === "Deposit Paid" ? "Deposit" : paymentFilter;
         if (r.paymentStatus !== mapped) return false;
@@ -401,8 +412,12 @@ export default function ReservationsPage() {
             className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface"
           >
             <option>All Channels</option>
+            <option>Walk-In</option>
+            <option>Phone</option>
+            <option value="Website">Website (Direct Web)</option>
             <option>Direct</option>
             <option>Booking.com</option>
+            <option>Airbnb</option>
             <option>Expedia</option>
             <option>Corporate</option>
           </select>
@@ -787,7 +802,11 @@ export default function ReservationsPage() {
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
               >
                 <option value="Direct">Direct</option>
+                <option value="Walk-In">Walk-In</option>
+                <option value="Phone">Phone</option>
+                <option value="Website">Website</option>
                 <option value="Booking.com">Booking.com</option>
+                <option value="Airbnb">Airbnb</option>
                 <option value="Corporate">Corporate</option>
                 <option value="Expedia">Expedia</option>
               </select>

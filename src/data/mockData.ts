@@ -25,7 +25,17 @@ export interface Reservation {
   nightlyRate: number;
   taxAmount: number;
   paidAmount: number;
-  channel: "Direct" | "Booking.com" | "Corporate" | "Expedia";
+  channel:
+    | "Direct"
+    | "Walk-In"
+    | "Phone"
+    | "Website"
+    | "Direct Web"
+    | "Booking.com"
+    | "Airbnb"
+    | "Corporate"
+    | "Expedia"
+    | string;
   paymentStatus: "Paid" | "Deposit" | "Pending" | "Refunded";
   bookingStatus: "Checked In" | "Confirmed" | "Checked Out" | "Cancelled";
   overviewStatus: "Checked In" | "Arriving Today" | "Due Out" | "Confirmed";
