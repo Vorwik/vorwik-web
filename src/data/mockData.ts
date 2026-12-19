@@ -385,9 +385,9 @@ export interface Guest {
   id: string;
   initials: string;
   name: string;
-  tier?: "VIP" | "Corporate" | "First-Time";
+  tier?: "VIP" | "Corporate" | "First-Time" | "Returning" | string;
   location: string;
-  status: "In-House" | "Upcoming" | "Past Guest";
+  status: "In-House" | "Upcoming" | "Past Guest" | string;
   email: string;
   phone: string;
   stays: number;
@@ -396,6 +396,21 @@ export interface Guest {
   preferences: string[];
   staffNote: string;
   recentStays: { ref: string; date: string; amount: string; paid: boolean }[];
+  idType?: string;
+  idNumber?: string;
+  nationality?: string;
+  address?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  companyName?: string;
+  emergencyContact?: string;
+  vehiclePlate?: string;
+  marketingOptIn?: boolean;
+  vipFlag?: boolean;
+  doNotRent?: boolean;
+  dnrReason?: string;
+  blacklistedAt?: string | null;
+  blacklistedBy?: string;
 }
 
 export const INITIAL_GUESTS: Guest[] = [

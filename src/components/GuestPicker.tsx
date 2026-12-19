@@ -88,6 +88,7 @@ export function GuestPicker({
           g.name.toLowerCase().includes(q) ||
           (g.email || "").toLowerCase().includes(q) ||
           (g.phone || "").toLowerCase().includes(q) ||
+          (g.idNumber || "").toLowerCase().includes(q) ||
           (g.tier || "").toLowerCase().includes(q) ||
           (g.location || "").toLowerCase().includes(q)
       )
@@ -155,6 +156,11 @@ export function GuestPicker({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-semibold truncate">{guest.name}</span>
+                            {guest.doNotRent && (
+                              <span className="rounded-full bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
+                                DNR / Blacklisted
+                              </span>
+                            )}
                             {guest.tier === "VIP" && (
                               <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">
                                 VIP
