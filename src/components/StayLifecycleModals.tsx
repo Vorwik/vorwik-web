@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import { Modal } from "@/components/Modal";
 import { RoomPicker, type PickerRoom } from "@/components/RoomPicker";
 import { apiFetch } from "@/lib/api";
@@ -1264,3 +1265,392 @@ export function EarlyLateTimeModal({
     </Modal>
   );
 }
+
+/* ---------------------------------------------------------------------------
+ * 5. GUEST STAY PASS QR MODAL (Scannable Self-Service Portal QR + Print Sheet)
+ * --------------------------------------------------------------------------- */
+export function StayQrPassModal({
+  open,
+  target,
+  propertyName,
+  onClose,
+}: {
+  open: boolean;
+  target: StayTargetRef | null;
+  propertyName: string;
+  onClose: () => void;
+}) {
+  const [stayUrl, setStayUrl] = useState("");
+  const [checkinUrl, setCheckinUrl] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !target) return;
+    let cancelled = false;
+    setLoading(true);
+    setErr(null);
+    setQrDataUrl("");
+    apiFetch<{ checkinToken: string }>(`/reservations/${encodeURIComponent(target.code)}/checkin-link`, {
+      method: "POST",
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        const origin = typeof window !== "undefined" ? window.location.origin : "https://vorwik.com";
+        const sUrl = `${origin}/stay/${encodeURIComponent(res.checkinToken)}`;
+        const cUrl = `${origin}/checkin/${encodeURIComponent(res.checkinToken)}`;
+        setStayUrl(sUrl);
+        setCheckinUrl(cUrl);
+        const png = await QRCode.toDataURL(sUrl, {
+          width: 240,
+          margin: 1,
+          color: { dark: "#0D3B2E", light: "#FFFFFF" },
+        });
+        if (!cancelled) setQrDataUrl(png);
+      })
+      .catch((e) => {
+        if (!cancelled) setErr(e instanceof Error ? e.message : "Could not generate Stay Pass QR");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, target]);
+
+  if (!target) return null;
+
+  const printQrCard = () => {
+    if (!qrDataUrl) return;
+    const win = window.open("", "_blank", "width=540,height=700");
+    if (!win) return;
+    win.opener = null;
+    const h = escapeHtml;
+    win.document.write(`
+      <html><head><title>Guest Stay Pass QR — ${h(target.code)}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 36px; text-align:center; color:#111827; }
+        .card { border:2px solid #0D3B2E; border-radius:16px; padding:28px; max-width:360px; margin:0 auto; }
+        .hotel { font-size:18px; font-weight:700; color:#0D3B2E; }
+        .sub { font-size:12px; color:#4b5563; margin:4px 0 16px; }
+        img { width:220px; height:220px; margin:10px auto; display:block; }
+        .bullets { text-align:left; font-size:12px; margin-top:14px; color:#374151; line-height:1.6; }
+      </style></head><body>
+      <div class="card">
+        <div class="hotel">${h(propertyName)}</div>
+        <div class="sub">${h(target.guestName)} · ${h(target.code)} ${target.roomNumber ? `· Rm ${h(target.roomNumber)}` : ""}</div>
+        <img src="${qrDataUrl}" alt="Stay Pass QR" />
+        <div style="font-size:13px;font-weight:700;color:#066839">Scan to Manage Your Stay</div>
+        <ul class="bullets">
+          <li>Extend your stay &amp; check live availability</li>
+          <li>Request Early Check-In or Late Check-Out</li>
+          <li>Request room upgrades &amp; view live folio</li>
+          <li>Express Self Check-Out &amp; digital receipt</li>
+        </ul>
+      </div>
+      <script>window.print();</script></body></html>
+    `);
+    win.document.close();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Guest Stay Pass QR · ${target.guestName}`}
+      subtitle={`${target.code}${target.roomNumber ? ` · Room ${target.roomNumber}` : ""} — Guests scan for self-service Extensions, Late C/O, Upgrades & Express C/O`}
+    >
+      <div className="space-y-4 text-center">
+        {loading ? (
+          <div className="py-10 text-sm text-light-on-surface-variant">Generating secure QR token...</div>
+        ) : err ? (
+          <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-900">{err}</div>
+        ) : (
+          <>
+            {qrDataUrl && (
+              <div className="inline-block rounded-2xl border-2 border-[#0D3B2E]/20 bg-white p-4 shadow-sm">
+                <img src={qrDataUrl} alt="Guest Stay Pass QR" className="w-52 h-52 mx-auto" />
+              </div>
+            )}
+            <div className="text-xs text-light-on-surface-variant space-y-1">
+              <div className="font-mono break-all bg-light-surface-container-low rounded px-3 py-1.5 border border-light-outline-variant">
+                {stayUrl}
+              </div>
+              {checkinUrl && (
+                <div className="text-[11px]">Pre-Check-In Link: <span className="font-mono">{checkinUrl}</span></div>
+              )}
+            </div>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(stayUrl);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="rounded border border-light-outline px-4 py-2 text-xs font-semibold hover:bg-light-surface-container-low"
+              >
+                {copied ? "Copied Link ✓" : "Copy Stay Pass URL"}
+              </button>
+              <a
+                href={stayUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-light-primary text-light-primary px-4 py-2 text-xs font-semibold hover:bg-light-primary-container/20"
+              >
+                Preview Portal ↗
+              </a>
+              <button
+                type="button"
+                onClick={printQrCard}
+                className="rounded bg-light-primary text-light-on-primary px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[16px]">print</span>
+                Print Stay QR Card
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. FRONT DESK GUEST QR SELF-SERVICE REQUESTS APPROVAL QUEUE
+ * --------------------------------------------------------------------------- */
+export interface StayQrRequestRow {
+  id: string;
+  reservationCode: string;
+  guestName: string;
+  roomNumber: string;
+  source: string;
+  requestType: "stay_extension" | "early_checkin" | "late_checkout" | "room_change" | "express_checkout" | string;
+  requestedCheckOut: string | null;
+  deltaNights: number;
+  requestedTime: string;
+  targetRoomType: string;
+  targetRoomNumber: string;
+  quotedAmount: number;
+  currency: string;
+  guestNotes: string;
+  status: string;
+  feeWaived: boolean;
+  reviewedBy: string;
+  staffNotes: string;
+  createdAt: string | null;
+}
+
+export function GuestQrRequestsPanel({
+  requests,
+  rooms,
+  onChanged,
+  onTriggerExpressCheckout,
+}: {
+  requests: StayQrRequestRow[];
+  rooms: PickerRoom[];
+  onChanged: (notice: string) => Promise<void> | void;
+  onTriggerExpressCheckout?: (req: StayQrRequestRow) => void;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [roomAssignMap, setRoomAssignMap] = useState<Record<string, string>>({});
+
+  const pending = requests.filter((r) => r.status === "pending");
+  const recent = requests.filter((r) => r.status !== "pending").slice(0, 6);
+
+  const decide = async (
+    req: StayQrRequestRow,
+    decision: "approve" | "decline",
+    waiveFee = false
+  ) => {
+    if (req.requestType === "express_checkout" && decision === "approve" && onTriggerExpressCheckout) {
+      await apiFetch(`/front-desk/qr-requests/${encodeURIComponent(req.id)}/decide`, {
+        method: "POST",
+        body: JSON.stringify({ decision: "approve", waiveFee: false, staffNotes: "Opened settlement drawer" }),
+      });
+      await onChanged(`Express Check-Out acknowledged for ${req.guestName}.`);
+      onTriggerExpressCheckout(req);
+      return;
+    }
+
+    setBusyId(req.id);
+    setErr(null);
+    try {
+      const targetRm = roomAssignMap[req.id] || "";
+      const res = await apiFetch<{ appliedCharge?: number; feeWaived?: boolean }>(
+        `/front-desk/qr-requests/${encodeURIComponent(req.id)}/decide`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision,
+            waiveFee,
+            targetRoomNumber: req.requestType === "room_change" ? targetRm : "",
+            staffNotes:
+              decision === "decline"
+                ? "Declined due to availability / policy"
+                : waiveFee
+                ? "Approved (Complimentary fee waiver)"
+                : "Approved & synced to folio",
+          }),
+        }
+      );
+      const label = req.requestType.replace(/_/g, " ");
+      const amtText =
+        decision === "approve" && res.appliedCharge && res.appliedCharge > 0
+          ? ` (${req.currency} ${res.appliedCharge.toFixed(2)} posted)`
+          : res.feeWaived
+          ? " (Fee waived)"
+          : "";
+      await onChanged(
+        `${decision === "approve" ? "Approved" : "Declined"} ${req.guestName}'s ${label}${amtText}.`
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not process guest QR request");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-headline text-title-lg text-light-on-surface flex items-center gap-2">
+            <span className="material-symbols-outlined text-light-primary">qr_code_scanner</span>
+            Guest QR Self-Service Queue
+            {pending.length > 0 && (
+              <span className="rounded-full bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 text-xs font-bold">
+                {pending.length} Pending
+              </span>
+            )}
+          </h2>
+          <p className="text-body-sm text-light-on-surface-variant">
+            Stay Extensions, Early Check-In, Late Check-Out, Room Upgrades &amp; Express Check-Out scanned from Guest Stay Pass or In-Room QR.
+          </p>
+        </div>
+      </div>
+
+      {err && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">{err}</div>
+      )}
+
+      {pending.length === 0 ? (
+        <div className="rounded-lg bg-light-surface-container-low p-4 text-xs text-light-on-surface-variant text-center">
+          No pending guest QR requests right now. Print or share any guest&apos;s Stay Pass QR from Arrivals or In-House.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {pending.map((q) => (
+            <div
+              key={q.id}
+              className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-semibold text-light-primary">{q.reservationCode}</span>
+                  <span className="font-semibold text-sm text-light-on-surface">{q.guestName}</span>
+                  <span className="rounded-full bg-white border border-light-outline-variant px-2 py-0.5 text-[11px] font-semibold capitalize">
+                    {q.requestType.replace(/_/g, " ")}
+                  </span>
+                  {q.roomNumber && (
+                    <span className="text-xs text-light-on-surface-variant">Room {q.roomNumber}</span>
+                  )}
+                </div>
+                <div className="text-xs text-light-on-surface-variant">
+                  {q.requestedCheckOut && (
+                    <span>New Check-Out: <strong>{q.requestedCheckOut}</strong> ({q.deltaNights >= 0 ? `+${q.deltaNights}` : q.deltaNights} nt) · </span>
+                  )}
+                  {q.requestedTime && <span>Requested Time: <strong>{q.requestedTime}</strong> · </span>}
+                  {q.targetRoomType && <span>Requested Room Type: <strong>{q.targetRoomType}</strong> · </span>}
+                  {q.quotedAmount > 0 && (
+                    <span>Quote: <strong className="font-mono">{q.currency} {q.quotedAmount.toFixed(2)}</strong></span>
+                  )}
+                  {q.guestNotes && <span> · Note: &ldquo;{q.guestNotes}&rdquo;</span>}
+                </div>
+                {q.requestType === "room_change" && (
+                  <div className="pt-1.5 max-w-xs">
+                    <RoomPicker
+                      compact
+                      value={roomAssignMap[q.id] || ""}
+                      onChange={(rm) => setRoomAssignMap((prev) => ({ ...prev, [q.id]: rm }))}
+                      rooms={rooms}
+                      filterRoom={(r) => r.number !== q.roomNumber}
+                      showAvailableToggle
+                      defaultOnlyAvailable
+                      placeholder="Select target room for upgrade..."
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyId === q.id || (q.requestType === "room_change" && !roomAssignMap[q.id])}
+                  onClick={() => decide(q, "approve", false)}
+                  className="rounded-lg bg-light-primary text-light-on-primary px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  {q.requestType === "express_checkout" ? "Open Settlement →" : "Approve & Post"}
+                </button>
+                {["early_checkin", "late_checkout", "room_change"].includes(q.requestType) && (
+                  <button
+                    type="button"
+                    disabled={busyId === q.id || (q.requestType === "room_change" && !roomAssignMap[q.id])}
+                    onClick={() => decide(q, "approve", true)}
+                    className="rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Approve (Waive Fee)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busyId === q.id}
+                  onClick={() => decide(q, "decline", false)}
+                  className="rounded-lg border border-rose-300 bg-rose-50 text-rose-900 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {recent.length > 0 && (
+        <div className="pt-2 border-t border-light-outline-variant space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+            Recently Processed QR Requests
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+            {recent.map((q) => (
+              <div
+                key={q.id}
+                className="rounded-lg bg-light-surface-container-low px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <span className="truncate">
+                  <strong>{q.guestName}</strong> ({q.reservationCode}) · {q.requestType.replace(/_/g, " ")}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                    q.status === "approved" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {q.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+

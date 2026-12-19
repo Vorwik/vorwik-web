@@ -11,7 +11,7 @@ import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
-import { RoomChangeModal, StayExtensionModal } from "@/components/StayLifecycleModals";
+import { RoomChangeModal, StayExtensionModal, StayQrPassModal } from "@/components/StayLifecycleModals";
 import { apiFetch } from "@/lib/api";
 import { escapeCsvCell } from "@/lib/html";
 import { broadcastRoomStatusChanged } from "@/lib/roomStatus";
@@ -66,6 +66,7 @@ export default function ReservationsPage() {
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [modifyModalOpen, setModifyModalOpen] = useState(false);
   const [roomChangeOpen, setRoomChangeOpen] = useState(false);
+  const [qrPassOpen, setQrPassOpen] = useState(false);
   const [revertModalOpen, setRevertModalOpen] = useState(false);
   const [revertReason, setRevertReason] = useState("Accidental check-in");
   const [revertBusy, setRevertBusy] = useState(false);
@@ -674,6 +675,15 @@ export default function ReservationsPage() {
                 >
                   Extend / Shorten Stay Dates
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setQrPassOpen(true)}
+                  disabled={["Cancelled", "No-Show"].includes(selected.bookingStatus)}
+                  className="w-full rounded border border-emerald-300 bg-emerald-50 text-emerald-900 py-2 font-label text-label-md hover:bg-emerald-100 disabled:opacity-40 inline-flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[16px]">qr_code_2</span>
+                  Guest Stay Pass QR (Extensions &amp; Late C/O)
+                </button>
               </div>
               <CompanionGuestsPanel reservationCode={selected.id} />
             </>
@@ -990,6 +1000,18 @@ export default function ReservationsPage() {
               );
               setTimeout(() => setActionNotice(""), 5000);
             }}
+          />
+          <StayQrPassModal
+            open={qrPassOpen}
+            target={{
+              code: selected.id,
+              guestName: selected.guestName,
+              roomNumber: selected.roomNumber,
+              roomType: selected.roomType,
+              bookingStatus: selected.bookingStatus,
+            }}
+            propertyName={selectedProperty.name}
+            onClose={() => setQrPassOpen(false)}
           />
         </>
       )}

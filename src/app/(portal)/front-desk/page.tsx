@@ -23,8 +23,11 @@ import {
 import {
   CheckOutSettlementModal,
   EarlyLateTimeModal,
+  GuestQrRequestsPanel,
   RoomChangeModal,
   StayExtensionModal,
+  StayQrPassModal,
+  type StayQrRequestRow,
   type StaySummaryPayload,
   type StayTargetRef,
 } from "@/components/StayLifecycleModals";
@@ -95,6 +98,10 @@ export default function FrontDeskPage() {
 
   const { data: items, loading, reload } = useServiceData<LiveFrontDeskItem[]>("/front-desk", []);
   const { data: rooms, reload: reloadRooms } = useServiceData<RoomOption[]>("/rooms", []);
+  const { data: qrRequests, reload: reloadQrRequests } = useServiceData<StayQrRequestRow[]>(
+    "/front-desk/qr-requests",
+    []
+  );
 
   const [activeTab, setActiveTab] = useState<QueueTab>("arrivals");
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,6 +127,7 @@ export default function FrontDeskPage() {
   const [checkOutTarget, setCheckOutTarget] = useState<StayTargetRef | null>(null);
   const [roomChangeTarget, setRoomChangeTarget] = useState<StayTargetRef | null>(null);
   const [extendTarget, setExtendTarget] = useState<StayTargetRef | null>(null);
+  const [qrPassTarget, setQrPassTarget] = useState<StayTargetRef | null>(null);
   const [timeModalState, setTimeModalState] = useState<{
     target: StayTargetRef;
     mode: "early_checkin" | "late_checkout";
@@ -708,6 +716,14 @@ export default function FrontDeskPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setQrPassTarget(toStayTarget(item))}
+                      className="rounded border border-emerald-300 bg-emerald-50 text-emerald-900 px-3 py-1.5 font-label text-label-sm hover:bg-emerald-100 inline-flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">qr_code_2</span>
+                      Stay QR
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setTimeModalState({ target: toStayTarget(item), mode: "early_checkin" })}
                       className="rounded border border-sky-300 bg-sky-50 text-sky-900 px-3 py-1.5 font-label text-label-sm hover:bg-sky-100"
                     >
@@ -751,6 +767,14 @@ export default function FrontDeskPage() {
                       className="rounded border border-light-primary text-light-primary px-3 py-1.5 font-label text-label-sm hover:bg-light-primary-container/30"
                     >
                       WhatsApp Receipt &amp; Review
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrPassTarget(toStayTarget(item))}
+                      className="rounded border border-emerald-300 bg-emerald-50 text-emerald-900 px-3 py-1.5 font-label text-label-sm hover:bg-emerald-100 inline-flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">qr_code_2</span>
+                      Stay QR
                     </button>
                     <button
                       type="button"
@@ -810,6 +834,30 @@ export default function FrontDeskPage() {
           ))
         )}
       </div>
+
+      {/* Guest QR Self-Service Stay Requests (Extensions, Late C/O, Early C/I, Upgrades) */}
+      <GuestQrRequestsPanel
+        requests={qrRequests}
+        rooms={rooms}
+        onChanged={async (msg) => {
+          await Promise.all([reload(), reloadRooms(), reloadQrRequests()]);
+          broadcastRoomStatusChanged({ propertyId: activeProperty?.uuid });
+          setNotice(msg);
+        }}
+        onTriggerExpressCheckout={(req) => {
+          const matched = items.find((i) => i.id === req.reservationCode);
+          if (matched) {
+            setCheckOutTarget(toStayTarget(matched));
+          } else {
+            setCheckOutTarget({
+              code: req.reservationCode,
+              guestName: req.guestName,
+              roomNumber: req.roomNumber,
+              roomType: "Standard",
+            });
+          }
+        }}
+      />
 
       {/* Sprint D: Live In-Room QR Concierge & Upsell Queue */}
       <ConciergePanel />
@@ -1143,6 +1191,13 @@ export default function FrontDeskPage() {
               (res.feePosted > 0 ? ` (${currency} ${res.feePosted.toFixed(2)} posted to folio).` : ".")
           );
         }}
+      />
+
+      <StayQrPassModal
+        open={!!qrPassTarget}
+        target={qrPassTarget}
+        propertyName={selectedProperty.name}
+        onClose={() => setQrPassTarget(null)}
       />
 
       {/* Walk-In Modal */}

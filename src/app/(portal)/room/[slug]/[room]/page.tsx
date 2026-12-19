@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api";
 
 interface ConciergeMenuItem {
@@ -49,10 +49,14 @@ const CAT_LABELS: Record<string, string> = {
 
 export default function PublicInRoomConciergePage() {
   const params = useParams<{ slug: string; room: string }>();
+  const router = useRouter();
   const slug = String(params?.slug || "").trim();
   const roomNumber = decodeURIComponent(String(params?.room || "").trim());
 
   const [menu, setMenu] = useState<RoomMenuPayload | null>(null);
+  const [stayUnlockName, setStayUnlockName] = useState("");
+  const [stayUnlockBusy, setStayUnlockBusy] = useState(false);
+  const [stayUnlockErr, setStayUnlockErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -166,6 +170,66 @@ export default function PublicInRoomConciergePage() {
                 Tap any service or upgrade below — delivered straight to {menu.roomNumber}. Paid upgrades are added to your room bill.
               </p>
             </header>
+
+            {/* In-Room Self-Service Stay Portal Unlock (Extension, Late Check-Out, Upgrade, Folio) */}
+            <section className="rounded-xl bg-white border border-emerald-200 p-4 space-y-2.5 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#066839]">
+                    Self-Service Stay Pass
+                  </span>
+                  <h2 className="text-sm font-bold text-gray-900">
+                    Extend Stay, Late Check-Out, Upgrade or View Folio
+                  </h2>
+                </div>
+                <span className="text-[11px] text-gray-500 whitespace-nowrap">
+                  Std Out {menu.checkOutTime}
+                </span>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!stayUnlockName.trim()) return;
+                  setStayUnlockBusy(true);
+                  setStayUnlockErr(null);
+                  try {
+                    const res = await fetch(
+                      `${API_BASE_URL}/public/stay/room/${encodeURIComponent(slug)}/${encodeURIComponent(roomNumber)}/verify`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ guestLastName: stayUnlockName.trim() }),
+                      }
+                    );
+                    const b = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(b.detail || "Could not verify stay.");
+                    router.push(`/stay/${encodeURIComponent(b.stayToken)}`);
+                  } catch (err) {
+                    setStayUnlockErr(err instanceof Error ? err.message : "Verification failed.");
+                  } finally {
+                    setStayUnlockBusy(false);
+                  }
+                }}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <input
+                  type="text"
+                  required
+                  value={stayUnlockName}
+                  onChange={(e) => setStayUnlockName(e.target.value)}
+                  placeholder="Enter registered guest last name..."
+                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={stayUnlockBusy}
+                  className="rounded-lg bg-[#066839] text-white px-4 py-2 text-xs font-semibold hover:bg-[#0F5132] disabled:opacity-50 whitespace-nowrap"
+                >
+                  {stayUnlockBusy ? "Verifying..." : "Manage Stay →"}
+                </button>
+              </form>
+              {stayUnlockErr && <p className="text-xs text-rose-700">{stayUnlockErr}</p>}
+            </section>
 
             {confirmation && (
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 space-y-3">
