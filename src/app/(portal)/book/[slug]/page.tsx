@@ -108,6 +108,19 @@ interface AvailabilityPackage {
   includedItems: string[];
 }
 
+interface CancellationPolicyPublic {
+  id: string;
+  name: string;
+  description: string;
+  tiers: Array<{
+    minDaysBefore: number;
+    maxDaysBefore: number | null;
+    feeType: string;
+    feeValue: number;
+    label: string;
+  }>;
+}
+
 interface AvailabilityResponse {
   hotel: PublicHotelProfile;
   checkInDate: string;
@@ -118,6 +131,7 @@ interface AvailabilityResponse {
   promoCode: string | null;
   promoValid: boolean;
   promoMessage: string;
+  cancellationPolicy?: CancellationPolicyPublic | null;
   packages?: AvailabilityPackage[];
   roomTypes: AvailableRoomType[];
 }
@@ -1248,6 +1262,25 @@ export default function PublicDirectBookingPage() {
                           {formatMoney(currency, selectedRoom.quote.totalAmount)}
                         </span>
                       </div>
+
+                      {avail?.cancellationPolicy && (
+                        <div
+                          className="rounded border p-3 text-xs space-y-1.5"
+                          style={{ backgroundColor: palette.surfaceLow, borderColor: palette.border }}
+                        >
+                          <div className="font-semibold" style={{ color: palette.primary }}>
+                            Cancellation Policy · {avail.cancellationPolicy.name}
+                          </div>
+                          {avail.cancellationPolicy.description && (
+                            <p style={{ color: palette.textMuted }}>{avail.cancellationPolicy.description}</p>
+                          )}
+                          <ul className="space-y-0.5 text-[11px]" style={{ color: palette.textMuted }}>
+                            {avail.cancellationPolicy.tiers.map((t, idx) => (
+                              <li key={idx}>• {t.label}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
                       {bookingError && (
                         <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">

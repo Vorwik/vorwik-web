@@ -244,6 +244,15 @@ export default function TapeChartPage() {
   const [moveRoomTarget, setMoveRoomTarget] = useState("");
   const [moveReason, setMoveReason] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  const [cancelWaiveFee, setCancelWaiveFee] = useState(false);
+  const [cancelQuote, setCancelQuote] = useState<{
+    policyName: string;
+    matchedRuleLabel: string;
+    daysBeforeArrival: number;
+    penaltyFee: number;
+    refundAmount: number;
+    additionalChargeDue: number;
+  } | null>(null);
   const [noShowReason, setNoShowReason] = useState("");
   const [noShowFee, setNoShowFee] = useState("0");
   const [editGuestName, setEditGuestName] = useState("");
@@ -363,6 +372,33 @@ export default function TapeChartPage() {
     });
     return map;
   }, [chart]);
+
+  useEffect(() => {
+    if (!selectedStay || selectedStay.bookingStatus === "Cancelled" || selectedStay.bookingStatus === "Checked Out") {
+      setCancelQuote(null);
+      return;
+    }
+    let cancelled = false;
+    apiFetch<{
+      policyName: string;
+      matchedRuleLabel: string;
+      daysBeforeArrival: number;
+      penaltyFee: number;
+      refundAmount: number;
+      additionalChargeDue: number;
+    }>(
+      `/reservations/${encodeURIComponent(selectedStay.id)}/cancellation-quote?waive_fee=${cancelWaiveFee ? "true" : "false"}`
+    )
+      .then((q) => {
+        if (!cancelled) setCancelQuote(q);
+      })
+      .catch(() => {
+        if (!cancelled) setCancelQuote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedStay, cancelWaiveFee]);
 
   const openQuickBook = (room: TapeRoom, clickedDate: string) => {
     setError(null);
@@ -601,15 +637,26 @@ export default function TapeChartPage() {
     setActionBusy(true);
     setError(null);
     try {
-      await apiFetch(`/reservations/${selectedStay.id}/cancel`, {
-        method: "POST",
-        body: JSON.stringify({ reason: cancelReason.trim() }),
-      });
+      const res = await apiFetch<{ cancellationFee?: number; refundAmount?: number }>(
+        `/reservations/${selectedStay.id}/cancel`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            reason: cancelReason.trim(),
+            applyPolicy: true,
+            waiveFee: cancelWaiveFee,
+            autoPostBilling: true,
+          }),
+        }
+      );
       setSelectedStay(null);
       setCancelReason("");
+      setCancelWaiveFee(false);
       await loadChart();
       broadcastRoomStatusChanged({ propertyId: propUuid });
-      setNotice(`Cancelled reservation ${selectedStay.id} · Reason: ${cancelReason.trim()}.`);
+      setNotice(
+        `Cancelled reservation ${selectedStay.id} · Fee: ${currency} ${Number(res.cancellationFee ?? 0).toFixed(2)} · Refund: ${currency} ${Number(res.refundAmount ?? 0).toFixed(2)} · Reason: ${cancelReason.trim()}.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not cancel stay");
     } finally {
@@ -1696,6 +1743,27 @@ export default function TapeChartPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-light-outline-variant pt-3">
                     <div className="space-y-2">
                       <div className="font-label text-label-md text-light-error">Cancel Reservation</div>
+                      {cancelQuote && (
+                        <div className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 text-[11px] space-y-1">
+                          <div className="flex justify-between font-medium">
+                            <span>{cancelQuote.policyName}</span>
+                            <span className="font-mono">{cancelQuote.daysBeforeArrival}d out</span>
+                          </div>
+                          <div className="text-light-on-surface-variant">{cancelQuote.matchedRuleLabel}</div>
+                          <div className="flex justify-between font-mono pt-0.5">
+                            <span className="text-red-700">Fee: {currency} {cancelQuote.penaltyFee.toFixed(2)}</span>
+                            <span className="text-emerald-700">Refund: {currency} {cancelQuote.refundAmount.toFixed(2)}</span>
+                          </div>
+                          <label className="flex items-center gap-1.5 pt-0.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={cancelWaiveFee}
+                              onChange={(e) => setCancelWaiveFee(e.target.checked)}
+                            />
+                            <span>Waive cancellation fee</span>
+                          </label>
+                        </div>
+                      )}
                       <input
                         value={cancelReason}
                         onChange={(e) => setCancelReason(e.target.value)}

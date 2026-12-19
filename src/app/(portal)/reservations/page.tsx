@@ -122,6 +122,19 @@ export default function ReservationsPage() {
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [cancelWaiveFee, setCancelWaiveFee] = useState(false);
+  const [cancelQuote, setCancelQuote] = useState<{
+    policyName: string;
+    matchedRuleLabel: string;
+    daysBeforeArrival: number;
+    totalAmount: number;
+    paidAmount: number;
+    penaltyFee: number;
+    refundAmount: number;
+    additionalChargeDue: number;
+    explanation: string;
+  } | null>(null);
+  const [cancelQuoteLoading, setCancelQuoteLoading] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
 
   const [noShowModalOpen, setNoShowModalOpen] = useState(false);
@@ -208,6 +221,40 @@ export default function ReservationsPage() {
 
   const selected =
     reservations.find((r) => r.id === selectedId) ?? filtered[0] ?? reservations[0] ?? null;
+
+  useEffect(() => {
+    if (!cancelModalOpen || !selected || !isLive) {
+      setCancelQuote(null);
+      return;
+    }
+    let cancelled = false;
+    setCancelQuoteLoading(true);
+    apiFetch<{
+      policyName: string;
+      matchedRuleLabel: string;
+      daysBeforeArrival: number;
+      totalAmount: number;
+      paidAmount: number;
+      penaltyFee: number;
+      refundAmount: number;
+      additionalChargeDue: number;
+      explanation: string;
+    }>(
+      `/reservations/${encodeURIComponent(selected.id)}/cancellation-quote?waive_fee=${cancelWaiveFee ? "true" : "false"}`
+    )
+      .then((q) => {
+        if (!cancelled) setCancelQuote(q);
+      })
+      .catch(() => {
+        if (!cancelled) setCancelQuote(null);
+      })
+      .finally(() => {
+        if (!cancelled) setCancelQuoteLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cancelModalOpen, selected, cancelWaiveFee, isLive]);
 
   useEffect(() => {
     setPage(1);
@@ -377,12 +424,23 @@ export default function ReservationsPage() {
     setActionError("");
     try {
       if (isLive) {
-        await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/cancel`, {
+        const res = await apiFetch<{
+          cancellationFee?: number;
+          refundAmount?: number;
+          policyName?: string;
+        }>(`/reservations/${encodeURIComponent(selected.id)}/cancel`, {
           method: "POST",
-          body: JSON.stringify({ reason: cancelReason.trim() }),
+          body: JSON.stringify({
+            reason: cancelReason.trim(),
+            applyPolicy: true,
+            waiveFee: cancelWaiveFee,
+            autoPostBilling: true,
+          }),
         });
         await reload();
         broadcastRoomStatusChanged({ propertyId: activeProperty?.uuid });
+        const feeText = `Fee: ${currency} ${Number(res.cancellationFee ?? 0).toFixed(2)} · Refund: ${currency} ${Number(res.refundAmount ?? 0).toFixed(2)}`;
+        setActionNotice(`Cancelled reservation ${selected.id} · ${feeText} · Reason: ${cancelReason.trim()}`);
       } else {
         setReservations((prev) =>
           prev.map((r) =>
@@ -391,10 +449,10 @@ export default function ReservationsPage() {
               : r
           )
         );
+        setActionNotice(`Cancelled reservation ${selected.id} · Reason: ${cancelReason.trim()}`);
       }
       setCancelModalOpen(false);
-      setActionNotice(`Cancelled reservation ${selected.id} · Reason: ${cancelReason.trim()}`);
-      setTimeout(() => setActionNotice(""), 5000);
+      setTimeout(() => setActionNotice(""), 6000);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not cancel reservation.");
     } finally {
@@ -802,10 +860,24 @@ export default function ReservationsPage() {
 
               <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
                 {(selected.bookingStatus === "Cancelled" || selected.bookingStatus === "No-Show") &&
-                  selected.cancellationReason && (
-                    <div className="rounded border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-                      <span className="font-semibold">{selected.bookingStatus} Reason:</span>{" "}
-                      {selected.cancellationReason}
+                  (selected.cancellationReason || selected.cancellationFeeAmount || selected.refundAmount) && (
+                    <div className="rounded border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 space-y-1">
+                      {selected.cancellationReason && (
+                        <div>
+                          <span className="font-semibold">{selected.bookingStatus} Reason:</span>{" "}
+                          {selected.cancellationReason}
+                        </div>
+                      )}
+                      {selected.bookingStatus === "Cancelled" &&
+                        (selected.cancellationPolicyName ||
+                          selected.cancellationFeeAmount !== undefined ||
+                          selected.refundAmount !== undefined) && (
+                          <div className="flex flex-wrap gap-3 font-mono text-[11px] border-t border-amber-200/80 pt-1">
+                            {selected.cancellationPolicyName && <span>Policy: {selected.cancellationPolicyName}</span>}
+                            <span>Fee: {currency} {Number(selected.cancellationFeeAmount ?? 0).toFixed(2)}</span>
+                            <span>Refund: {currency} {Number(selected.refundAmount ?? 0).toFixed(2)}</span>
+                          </div>
+                        )}
                     </div>
                   )}
                 <button
@@ -979,6 +1051,7 @@ export default function ReservationsPage() {
                       type="button"
                       onClick={() => {
                         setCancelReason("");
+                        setCancelWaiveFee(false);
                         setActionError("");
                         setCancelModalOpen(true);
                       }}
@@ -1551,8 +1624,67 @@ export default function ReservationsPage() {
           >
             <form onSubmit={handleCancelReservation} className="space-y-4">
               <p className="text-xs text-light-on-surface-variant">
-                Cancelling releases <strong>{selected.roomNumber}</strong> back to open availability on the Tape Chart and creates a permanent audit entry.
+                Cancelling releases <strong>{selected.roomNumber}</strong> back to open availability on the Tape Chart, adjusts the folio under your active cancellation policy, and creates an audit entry.
               </p>
+
+              {/* B8 Live Cancellation Policy Quote */}
+              {isLive && (
+                <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 space-y-2 text-xs">
+                  {cancelQuoteLoading ? (
+                    <div className="text-light-on-surface-variant">Calculating cancellation policy fee &amp; refund...</div>
+                  ) : cancelQuote ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-light-on-surface">
+                          {cancelQuote.policyName}
+                        </span>
+                        <span className="rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-[11px] font-mono">
+                          {cancelQuote.daysBeforeArrival >= 0
+                            ? `${cancelQuote.daysBeforeArrival}d before arrival`
+                            : `${Math.abs(cancelQuote.daysBeforeArrival)}d after arrival`}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant">
+                        Matched rule: <strong>{cancelQuote.matchedRuleLabel}</strong>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-1 border-t border-light-outline-variant font-mono">
+                        <div>
+                          <div className="text-[10px] text-light-on-surface-variant uppercase">Paid Deposit</div>
+                          <div className="font-semibold">{currency} {cancelQuote.paidAmount.toFixed(2)}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-light-on-surface-variant uppercase">Cancellation Fee</div>
+                          <div className="font-semibold text-red-700">{currency} {cancelQuote.penaltyFee.toFixed(2)}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-light-on-surface-variant uppercase">
+                            {cancelQuote.refundAmount > 0 ? "Auto Refund" : "Balance Due"}
+                          </div>
+                          <div className={`font-semibold ${cancelQuote.refundAmount > 0 ? "text-emerald-700" : "text-amber-700"}`}>
+                            {currency}{" "}
+                            {cancelQuote.refundAmount > 0
+                              ? cancelQuote.refundAmount.toFixed(2)
+                              : cancelQuote.additionalChargeDue.toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 pt-1 border-t border-light-outline-variant cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={cancelWaiveFee}
+                          onChange={(e) => setCancelWaiveFee(e.target.checked)}
+                          className="rounded border-light-outline-variant"
+                        />
+                        <span className="font-medium text-light-on-surface">
+                          Waive cancellation fee (Manager override · full refund)
+                        </span>
+                      </label>
+                    </>
+                  ) : (
+                    <div className="text-light-on-surface-variant">No custom cancellation policy configured; $0.00 default fee.</div>
+                  )}
+                </div>
+              )}
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">
                   Mandatory Cancellation Reason <span className="text-light-error">*</span>

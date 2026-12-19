@@ -51,6 +51,9 @@ export interface Reservation {
   checkOutDate?: string;
   specialRequests?: string;
   cancellationReason?: string;
+  cancellationPolicyName?: string;
+  cancellationFeeAmount?: number;
+  refundAmount?: number;
   groupCode?: string;
 }
 

@@ -121,6 +121,43 @@ interface QuoteResult {
   taxMode: string;
 }
 
+type CancelFeeType = "free" | "first_night" | "n_nights" | "percent_total" | "fixed" | "full_stay";
+
+interface CancelTierItem {
+  minDaysBefore: number;
+  maxDaysBefore: number | null;
+  feeType: CancelFeeType;
+  feeValue: number;
+  label: string;
+}
+
+interface CancellationPolicyItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  channel: string;
+  roomTypeId: string | null;
+  roomTypeName: string;
+  isDefault: boolean;
+  tiers: CancelTierItem[];
+  noShowFeeType: CancelFeeType;
+  noShowFeeValue: number;
+}
+
+interface CancelPreviewResult {
+  policyId: string | null;
+  policyName: string;
+  daysBeforeArrival: number;
+  matchedRuleLabel: string;
+  feeType: string;
+  penaltyFee: number;
+  refundAmount: number;
+  additionalChargeDue: number;
+  retainedPaidAmount: number;
+  explanation: string;
+}
+
 const DOW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const RULE_TYPE_BADGE: Record<RuleType, { label: string; cls: string }> = {
@@ -140,6 +177,10 @@ export default function RatesAndPromosPage() {
   const { data: packages, reload: reloadPackages } = useServiceData<PackageItem[]>("/packages", []);
   const { data: mealPlans } = useServiceData<MealPlanItem[]>("/meal-plans", []);
   const { data: promos, reload: reloadPromos } = useServiceData<PromoItem[]>("/promo-codes", []);
+  const { data: cancelPolicies, reload: reloadCancelPolicies } = useServiceData<CancellationPolicyItem[]>(
+    "/cancellation-policies",
+    []
+  );
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -219,6 +260,28 @@ export default function RatesAndPromosPage() {
   const [simBoard, setSimBoard] = useState(""); // "" | "PKG:CODE" | "MEAL:CODE"
   const [simPromo, setSimPromo] = useState("");
   const [quote, setQuote] = useState<QuoteResult | null>(null);
+
+  // B8 Cancellation Policy Builder & Simulator
+  const [cpName, setCpName] = useState("");
+  const [cpDesc, setCpDesc] = useState("");
+  const [cpChannel, setCpChannel] = useState("All");
+  const [cpRtId, setCpRtId] = useState("");
+  const [cpDefault, setCpDefault] = useState(true);
+  const [cpNoShowType, setCpNoShowType] = useState<CancelFeeType>("first_night");
+  const [cpNoShowVal, setCpNoShowVal] = useState("1");
+  const [cpTiers, setCpTiers] = useState<CancelTierItem[]>([
+    { minDaysBefore: 14, maxDaysBefore: null, feeType: "free", feeValue: 0, label: "14+ days before arrival: Free cancellation" },
+    { minDaysBefore: 3, maxDaysBefore: 13, feeType: "percent_total", feeValue: 50, label: "3-13 days before arrival: 50% stay penalty" },
+    { minDaysBefore: 0, maxDaysBefore: 2, feeType: "full_stay", feeValue: 100, label: "0-2 days before arrival: 100% stay charge" },
+  ]);
+  const [cpSimPolicyId, setCpSimPolicyId] = useState("");
+  const [cpSimCheckIn, setCpSimCheckIn] = useState(() => new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10));
+  const [cpSimCancelDate, setCpSimCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cpSimTotal, setCpSimTotal] = useState("600");
+  const [cpSimNightly, setCpSimNightly] = useState("200");
+  const [cpSimNights, setCpSimNights] = useState("3");
+  const [cpSimPaid, setCpSimPaid] = useState("300");
+  const [cpPreview, setCpPreview] = useState<CancelPreviewResult | null>(null);
 
   const toggleDay = (d: number) => {
     setRpDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()));
@@ -475,6 +538,105 @@ export default function RatesAndPromosPage() {
   const handleDeletePromo = async (id: string) => {
     await apiFetch(`/promo-codes/${id}`, { method: "DELETE" });
     await reloadPromos();
+  };
+
+  const applyPolicyPreset = (preset: "flexible" | "resort_strict" | "non_refundable") => {
+    if (preset === "flexible") {
+      setCpName("Flexible 7-Day Tiered");
+      setCpDesc("Free cancellation up to 7 days before arrival; 1 night fee within 1-6 days; full stay under 24h.");
+      setCpNoShowType("first_night");
+      setCpNoShowVal("1");
+      setCpTiers([
+        { minDaysBefore: 7, maxDaysBefore: null, feeType: "free", feeValue: 0, label: "7+ days before arrival: Free cancellation" },
+        { minDaysBefore: 1, maxDaysBefore: 6, feeType: "first_night", feeValue: 1, label: "1-6 days before arrival: First night charge" },
+        { minDaysBefore: 0, maxDaysBefore: 0, feeType: "full_stay", feeValue: 100, label: "Same-day cancel: 100% stay charge" },
+      ]);
+    } else if (preset === "resort_strict") {
+      setCpName("Resort 14-Day Peak Policy");
+      setCpDesc("Free up to 14 days prior; 50% fee 3-13 days prior; 100% within 48h.");
+      setCpNoShowType("full_stay");
+      setCpNoShowVal("100");
+      setCpTiers([
+        { minDaysBefore: 14, maxDaysBefore: null, feeType: "free", feeValue: 0, label: "14+ days before arrival: Free cancellation" },
+        { minDaysBefore: 3, maxDaysBefore: 13, feeType: "percent_total", feeValue: 50, label: "3-13 days before arrival: 50% penalty" },
+        { minDaysBefore: 0, maxDaysBefore: 2, feeType: "full_stay", feeValue: 100, label: "0-2 days before arrival: 100% non-refundable" },
+      ]);
+    } else {
+      setCpName("Non-Refundable Advance Saver");
+      setCpDesc("Non-refundable prepaid booking at any time before check-in.");
+      setCpNoShowType("full_stay");
+      setCpNoShowVal("100");
+      setCpTiers([
+        { minDaysBefore: 0, maxDaysBefore: null, feeType: "full_stay", feeValue: 100, label: "Any time: 100% non-refundable" },
+      ]);
+    }
+  };
+
+  const handleCreateCancelPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cpName.trim().length < 2 || cpTiers.length === 0) return;
+    setError(null);
+    try {
+      await apiFetch("/cancellation-policies", {
+        method: "POST",
+        body: JSON.stringify({
+          name: cpName.trim(),
+          description: cpDesc.trim(),
+          channel: cpChannel,
+          roomTypeId: cpRtId || null,
+          isDefault: cpDefault,
+          noShowFeeType: cpNoShowType,
+          noShowFeeValue: Math.max(0, Number(cpNoShowVal) || 0),
+          tiers: cpTiers,
+        }),
+      });
+      setCpName("");
+      setCpDesc("");
+      await reloadCancelPolicies();
+      showToast("Cancellation policy saved and active for live bookings & cancellations.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save cancellation policy");
+    }
+  };
+
+  const handleSetDefaultPolicy = async (policyId: string) => {
+    try {
+      await apiFetch(`/cancellation-policies/${encodeURIComponent(policyId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isDefault: true }),
+      });
+      await reloadCancelPolicies();
+      showToast("Updated property default cancellation policy.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to set default policy");
+    }
+  };
+
+  const handleDeleteCancelPolicy = async (policyId: string) => {
+    await apiFetch(`/cancellation-policies/${encodeURIComponent(policyId)}`, { method: "DELETE" });
+    await reloadCancelPolicies();
+  };
+
+  const handleSimulateCancelPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await apiFetch<CancelPreviewResult>("/cancellation-policies/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          policyId: cpSimPolicyId || cancelPolicies[0]?.id || null,
+          checkInDate: cpSimCheckIn,
+          cancelDate: cpSimCancelDate,
+          totalAmount: Math.max(1, Number(cpSimTotal) || 100),
+          nightlyRate: Math.max(0, Number(cpSimNightly) || 100),
+          nights: Math.max(1, Number(cpSimNights) || 1),
+          paidAmount: Math.max(0, Number(cpSimPaid) || 0),
+        }),
+      });
+      setCpPreview(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to simulate cancellation fee");
+    }
   };
 
   const handleSimulateQuote = async (e: React.FormEvent) => {
@@ -1368,6 +1530,374 @@ export default function RatesAndPromosPage() {
           </div>
         </section>
       </div>
+
+      {/* 4. B8 Cancellation Policy Engine (Days Before Arrival Rules & Refund Calculator) */}
+      <section className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-title-md">
+              Cancellation Policy Engine &amp; Automated Refund / Fee Rules
+            </h2>
+            <p className="text-body-sm text-light-on-surface-variant">
+              Configure days-before-arrival penalty tiers by room type or booking channel. Penalties and refunds calculate automatically on every cancellation quote and folio.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => applyPolicyPreset("flexible")}
+              className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
+            >
+              + Flexible 7-Day Preset
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPolicyPreset("resort_strict")}
+              className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+            >
+              + Resort 14-Day Strict
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPolicyPreset("non_refundable")}
+              className="rounded-full border border-rose-300 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-900 hover:bg-rose-100"
+            >
+              + Non-Refundable
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {/* Policy Builder */}
+          <form
+            onSubmit={handleCreateCancelPolicy}
+            className="space-y-3 bg-light-surface-container-low p-4 rounded-lg border border-light-outline-variant"
+          >
+            <div className="font-label text-label-md">Create Tiered Cancellation Policy</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                required
+                placeholder="Policy name (e.g. Peak Season 14-Day)"
+                value={cpName}
+                onChange={(e) => setCpName(e.target.value)}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+              />
+              <input
+                placeholder="Guest-facing summary"
+                value={cpDesc}
+                onChange={(e) => setCpDesc(e.target.value)}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+              />
+              <select
+                value={cpChannel}
+                onChange={(e) => setCpChannel(e.target.value)}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+              >
+                <option value="All">All Channels</option>
+                <option value="Website">Website (Direct Web)</option>
+                <option value="Direct">Direct / Walk-In / Phone</option>
+                <option value="Booking.com">Booking.com</option>
+                <option value="Airbnb">Airbnb</option>
+                <option value="Corporate">Corporate</option>
+              </select>
+              <select
+                value={cpRtId}
+                onChange={(e) => setCpRtId(e.target.value)}
+                className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 text-body-sm"
+              >
+                <option value="">All Accommodation Types</option>
+                {roomTypes.map((rt) => (
+                  <option key={rt.id} value={rt.id}>
+                    {formatCategoryPrefix(rt.category)}
+                    {rt.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-light-on-surface">Days-Before-Arrival Window Tiers</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCpTiers((prev) => [
+                      ...prev,
+                      { minDaysBefore: 0, maxDaysBefore: 3, feeType: "first_night", feeValue: 1, label: "Custom tier" },
+                    ])
+                  }
+                  className="text-xs font-medium text-light-primary hover:underline"
+                >
+                  + Add Tier
+                </button>
+              </div>
+              {cpTiers.map((tier, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-12 gap-1.5 items-center bg-light-surface-container-lowest p-2 rounded border border-light-outline-variant text-xs"
+                >
+                  <input
+                    type="number"
+                    min="0"
+                    title="Min days before arrival"
+                    placeholder="Min d"
+                    value={tier.minDaysBefore}
+                    onChange={(e) =>
+                      setCpTiers((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, minDaysBefore: Math.max(0, Number(e.target.value) || 0) } : t))
+                      )
+                    }
+                    className="col-span-2 rounded border border-light-outline-variant px-2 py-1 font-mono"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    title="Max days before arrival (blank = open-ended)"
+                    placeholder="∞"
+                    value={tier.maxDaysBefore ?? ""}
+                    onChange={(e) =>
+                      setCpTiers((prev) =>
+                        prev.map((t, i) =>
+                          i === idx
+                            ? { ...t, maxDaysBefore: e.target.value === "" ? null : Math.max(0, Number(e.target.value) || 0) }
+                            : t
+                        )
+                      )
+                    }
+                    className="col-span-2 rounded border border-light-outline-variant px-2 py-1 font-mono"
+                  />
+                  <select
+                    value={tier.feeType}
+                    onChange={(e) =>
+                      setCpTiers((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, feeType: e.target.value as CancelFeeType } : t))
+                      )
+                    }
+                    className="col-span-4 rounded border border-light-outline-variant px-1.5 py-1"
+                  >
+                    <option value="free">Free (0 fee)</option>
+                    <option value="first_night">First Night</option>
+                    <option value="n_nights">N Nights</option>
+                    <option value="percent_total">% of Stay Total</option>
+                    <option value="fixed">Fixed ({currency})</option>
+                    <option value="full_stay">Full Stay (100%)</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={tier.feeType === "free" || tier.feeType === "first_night" || tier.feeType === "full_stay"}
+                    value={tier.feeValue}
+                    onChange={(e) =>
+                      setCpTiers((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, feeValue: Math.max(0, Number(e.target.value) || 0) } : t))
+                      )
+                    }
+                    className="col-span-2 rounded border border-light-outline-variant px-2 py-1 font-mono disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    disabled={cpTiers.length <= 1}
+                    onClick={() => setCpTiers((prev) => prev.filter((_, i) => i !== idx))}
+                    className="col-span-2 text-right text-light-error hover:underline disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                  <input
+                    placeholder="Rule display label"
+                    value={tier.label}
+                    onChange={(e) =>
+                      setCpTiers((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, label: e.target.value } : t))
+                      )
+                    }
+                    className="col-span-12 rounded border border-light-outline-variant px-2 py-1 text-[11px]"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" checked={cpDefault} onChange={(e) => setCpDefault(e.target.checked)} />
+                <span>Set as Property Default Policy</span>
+              </label>
+              <button
+                type="submit"
+                className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+              >
+                Save Cancellation Policy
+              </button>
+            </div>
+          </form>
+
+          {/* Active Policies & Live Fee/Refund Simulator */}
+          <div className="space-y-4">
+            <div className="divide-y divide-light-outline-variant border border-light-outline-variant rounded-lg">
+              {cancelPolicies.length === 0 ? (
+                <p className="p-4 text-body-sm text-light-on-surface-variant">
+                  No cancellation policies configured yet. Click a preset above or build your own tiered rule.
+                </p>
+              ) : (
+                cancelPolicies.map((pol) => (
+                  <div key={pol.id} className="p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-sm">{pol.name}</span>
+                        {pol.isDefault && (
+                          <span className="rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-[10px] font-bold">
+                            DEFAULT
+                          </span>
+                        )}
+                        <span className="rounded bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-mono">
+                          {pol.channel} · {pol.roomTypeName}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 text-xs">
+                        {!pol.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetDefaultPolicy(pol.id)}
+                            className="text-light-primary hover:underline"
+                          >
+                            Set Default
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCancelPolicy(pol.id)}
+                          className="text-light-error hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                    {pol.description && (
+                      <p className="text-xs text-light-on-surface-variant">{pol.description}</p>
+                    )}
+                    <div className="flex flex-wrap gap-1">
+                      {pol.tiers.map((t, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px]"
+                        >
+                          {t.label || `${t.minDaysBefore}–${t.maxDaysBefore ?? "∞"}d: ${t.feeType} (${t.feeValue})`}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Simulator */}
+            <form
+              onSubmit={handleSimulateCancelPolicy}
+              className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4 space-y-3"
+            >
+              <div className="font-label text-label-md text-indigo-950">
+                Refund &amp; Cancellation Fee Simulator
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <select
+                  value={cpSimPolicyId}
+                  onChange={(e) => setCpSimPolicyId(e.target.value)}
+                  className="col-span-2 sm:col-span-3 rounded border border-light-outline-variant bg-white px-2.5 py-1.5"
+                >
+                  <option value="">Use Property Default Policy</option>
+                  {cancelPolicies.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.channel})
+                    </option>
+                  ))}
+                </select>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-light-on-surface-variant">Check-In Date</span>
+                  <input
+                    type="date"
+                    value={cpSimCheckIn}
+                    onChange={(e) => setCpSimCheckIn(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-2 py-1 font-mono"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-light-on-surface-variant">Cancel Date</span>
+                  <input
+                    type="date"
+                    value={cpSimCancelDate}
+                    onChange={(e) => setCpSimCancelDate(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-2 py-1 font-mono"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-light-on-surface-variant">Stay Total ({currency})</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={cpSimTotal}
+                    onChange={(e) => setCpSimTotal(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-2 py-1 font-mono"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-light-on-surface-variant">Nightly Rate ({currency})</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={cpSimNightly}
+                    onChange={(e) => setCpSimNightly(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-2 py-1 font-mono"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] text-light-on-surface-variant">Paid Deposit ({currency})</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={cpSimPaid}
+                    onChange={(e) => setCpSimPaid(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-white px-2 py-1 font-mono"
+                  />
+                </label>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full rounded bg-indigo-600 hover:bg-indigo-700 text-white py-1.5 font-label text-xs"
+                  >
+                    Simulate Fee &amp; Refund
+                  </button>
+                </div>
+              </div>
+              {cpPreview && (
+                <div className="rounded border border-indigo-200 bg-white p-3 text-xs space-y-1">
+                  <div className="flex justify-between font-semibold">
+                    <span>{cpPreview.policyName}</span>
+                    <span className="font-mono text-indigo-700">{cpPreview.daysBeforeArrival} days before arrival</span>
+                  </div>
+                  <div className="text-light-on-surface-variant">{cpPreview.explanation}</div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 font-mono border-t border-indigo-100">
+                    <div>
+                      <span className="text-[10px] text-light-on-surface-variant block">Penalty Fee</span>
+                      <strong className="text-red-700">{currency} {cpPreview.penaltyFee.toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-light-on-surface-variant block">Refund Due</span>
+                      <strong className="text-emerald-700">{currency} {cpPreview.refundAmount.toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-light-on-surface-variant block">Additional Due</span>
+                      <strong className="text-amber-700">{currency} {cpPreview.additionalChargeDue.toFixed(2)}</strong>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
