@@ -70,26 +70,31 @@ export function FnbDisplayBoard({
 
   const loadBoard = useCallback(async () => {
     if (!propId) return;
-    try {
-      const qs = new URLSearchParams({
-        ticket_kind: ticketKind,
-        include_completed: includeCompleted ? "true" : "false",
-      });
-      if (selectedStationId) qs.set("station_id", selectedStationId);
-      const [tRes, sRes] = await Promise.all([
-        apiFetch<FnbTicket[]>(`/fnb/tickets?${qs.toString()}`, { propertyId: propId }),
-        apiFetch<FnbStation[]>("/fnb/stations", { propertyId: propId }),
-      ]);
-      setTickets(tRes);
+    const qs = new URLSearchParams({
+      ticket_kind: ticketKind,
+      include_completed: includeCompleted ? "true" : "false",
+    });
+    if (selectedStationId) qs.set("station_id", selectedStationId);
+    const [tRes, sRes] = await Promise.allSettled([
+      apiFetch<FnbTicket[]>(`/fnb/tickets?${qs.toString()}`, { propertyId: propId }),
+      apiFetch<FnbStation[]>("/fnb/stations", { propertyId: propId }),
+    ]);
+    const errs: string[] = [];
+    if (tRes.status === "fulfilled") {
+      setTickets(tRes.value);
+    } else {
+      errs.push(tRes.reason instanceof Error ? tRes.reason.message : "Failed to load tickets");
+    }
+    if (sRes.status === "fulfilled") {
       setStations(
-        sRes.filter((s) =>
+        sRes.value.filter((s) =>
           ticketKind === "BOT" ? s.ticketPrefix === "BOT" || ["bar", "coffee"].includes(s.stationType) : s.ticketPrefix !== "BOT"
         )
       );
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load ticket board");
+    } else {
+      errs.push(sRes.reason instanceof Error ? sRes.reason.message : "Failed to load stations");
     }
+    setError(errs.length > 0 ? Array.from(new Set(errs)).join(" · ") : null);
   }, [propId, ticketKind, selectedStationId, includeCompleted]);
 
   useEffect(() => {

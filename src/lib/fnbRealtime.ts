@@ -282,6 +282,7 @@ export function useFnbRealtime({
             const res = await fetch(
               `${getApiBaseUrl()}/fnb/events/stream?since_seq=${seqRef.current}&property_id=${encodeURIComponent(propertyId)}`,
               {
+                credentials: "include",
                 headers: {
                   Authorization: `Bearer ${token}`,
                   "X-Property-ID": propertyId,

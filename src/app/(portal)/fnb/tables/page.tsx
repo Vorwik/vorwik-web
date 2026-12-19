@@ -70,22 +70,36 @@ export default function TablesAndRoomServicePage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [outs, ars, tbls, ihr] = await Promise.all([
-        apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
-        apiFetch<DiningArea[]>("/fnb/dining-areas", { propertyId: propId }),
-        apiFetch<FloorTable[]>(`/fnb/tables${outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : ""}`, { propertyId: propId }),
-        apiFetch<InHouseRoom[]>("/fnb/room-service/in-house", { propertyId: propId }),
-      ]);
-      setOutlets(outs);
-      setAreas(ars);
-      setTables(tbls);
-      setInHouse(ihr);
-      if (!outletId && outs.length > 0) setOutletId(outs[0].id);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load floor plan");
+    const results = await Promise.allSettled([
+      apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
+      apiFetch<DiningArea[]>("/fnb/dining-areas", { propertyId: propId }),
+      apiFetch<FloorTable[]>(`/fnb/tables${outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : ""}`, { propertyId: propId }),
+      apiFetch<InHouseRoom[]>("/fnb/room-service/in-house", { propertyId: propId }),
+    ]);
+    const [outsR, arsR, tblsR, ihrR] = results;
+    const errs: string[] = [];
+    if (outsR.status === "fulfilled") {
+      setOutlets(outsR.value);
+      if (!outletId && outsR.value.length > 0) setOutletId(outsR.value[0].id);
+    } else {
+      errs.push(outsR.reason instanceof Error ? outsR.reason.message : "Failed to load outlets");
     }
+    if (arsR.status === "fulfilled") {
+      setAreas(arsR.value);
+    } else {
+      errs.push(arsR.reason instanceof Error ? arsR.reason.message : "Failed to load dining areas");
+    }
+    if (tblsR.status === "fulfilled") {
+      setTables(tblsR.value);
+    } else {
+      errs.push(tblsR.reason instanceof Error ? tblsR.reason.message : "Failed to load tables");
+    }
+    if (ihrR.status === "fulfilled") {
+      setInHouse(ihrR.value);
+    } else {
+      errs.push(ihrR.reason instanceof Error ? ihrR.reason.message : "Failed to load in-house rooms");
+    }
+    setError(errs.length > 0 ? Array.from(new Set(errs)).join(" · ") : null);
   }, [propId, outletId]);
 
   useEffect(() => {
