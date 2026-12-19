@@ -706,7 +706,7 @@ export function RoomChangeModal({
   const [strategy, setStrategy] = useState<"keep_original" | "use_target_rate" | "custom_rate">("keep_original");
   const [customRate, setCustomRate] = useState("");
   const [overrideDirty, setOverrideDirty] = useState(false);
-  const [reason, setReason] = useState("Guest upgrade / room transfer");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -717,7 +717,7 @@ export function RoomChangeModal({
     setStrategy("keep_original");
     setCustomRate(String(target.nightlyRate ?? ""));
     setOverrideDirty(false);
-    setReason("Guest request / room transfer");
+    setReason("");
     setErr(null);
   }, [open, target]);
 
@@ -731,7 +731,10 @@ export function RoomChangeModal({
 
   const submitMove = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRoom.trim()) return;
+    if (!newRoom.trim() || reason.trim().length < 2) {
+      setErr("A reason (minimum 2 characters) is required to move rooms.");
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -743,7 +746,7 @@ export function RoomChangeModal({
         method: "POST",
         body: JSON.stringify({
           newRoomNumber: newRoom.trim(),
-          reason: reason.trim() || "Room change",
+          reason: reason.trim(),
           rateStrategy: strategy,
           customNightlyRate: strategy === "custom_rate" ? Number(customRate) || 0 : null,
           overrideDirtyRoom: overrideDirty,
@@ -844,14 +847,30 @@ export function RoomChangeModal({
         )}
 
         <div>
-          <label className="block text-label-sm font-medium mb-1">Reason / Audit Remark</label>
+          <label className="block text-label-sm font-medium mb-1">
+            Mandatory Audit Reason <span className="text-light-error">*</span>
+          </label>
           <input
             type="text"
             required
+            minLength={2}
+            placeholder="e.g. Guest upgrade request, AC fault relocation..."
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             className="w-full rounded border border-light-outline px-3 py-2 text-body-sm bg-light-surface"
           />
+          <div className="flex flex-wrap gap-1 pt-1">
+            {["Guest upgrade request", "Guest room preference", "Maintenance relocation", "Group proximity"].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => setReason(chip)}
+                className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -860,7 +879,7 @@ export function RoomChangeModal({
           </button>
           <button
             type="submit"
-            disabled={busy || !newRoom}
+            disabled={busy || !newRoom || reason.trim().length < 2}
             className="rounded bg-light-primary text-light-on-primary px-5 py-2 text-label-md font-medium disabled:opacity-50"
           >
             {busy ? "Moving..." : "Confirm Room Change"}

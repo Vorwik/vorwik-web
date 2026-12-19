@@ -36,6 +36,8 @@ function bookingBadge(status: Reservation["bookingStatus"]) {
     case "Confirmed":
     case "Checked Out":
       return "bg-light-secondary-container text-light-on-secondary-container";
+    case "No-Show":
+      return "bg-amber-100 text-amber-900 border border-amber-300";
     case "Cancelled":
       return "bg-light-error-container text-light-on-error-container";
   }
@@ -84,7 +86,31 @@ export default function ReservationsPage() {
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
   const [mealPlanCode, setMealPlanCode] = useState("RO");
   const [corporateCode, setCorporateCode] = useState("");
+  const [createReason, setCreateReason] = useState("");
   const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
+
+  // B2 Modals: Edit, Cancel, No-Show (all enforcing mandatory audit reason)
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editGuestName, setEditGuestName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editChannel, setEditChannel] = useState("Direct");
+  const [editRoom, setEditRoom] = useState("");
+  const [editCheckIn, setEditCheckIn] = useState("");
+  const [editCheckOut, setEditCheckOut] = useState("");
+  const [editSpecial, setEditSpecial] = useState("");
+  const [editRateStrategy, setEditRateStrategy] = useState<"keep_original" | "use_target_rate">("keep_original");
+  const [editReason, setEditReason] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+
+  const [noShowModalOpen, setNoShowModalOpen] = useState(false);
+  const [noShowReason, setNoShowReason] = useState("");
+  const [noShowFee, setNoShowFee] = useState("0");
+  const [noShowBusy, setNoShowBusy] = useState(false);
 
   // Fetch date-range unavailable rooms whenever New Reservation modal is open
   useEffect(() => {
@@ -199,7 +225,10 @@ export default function ReservationsPage() {
 
   const handleCreateReservation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guestName.trim()) return;
+    if (!guestName.trim() || createReason.trim().length < 2) {
+      setActionError("Guest name and a booking reason (min 2 characters) are required.");
+      return;
+    }
     setActionError("");
     setCreateBusy(true);
     try {
@@ -218,12 +247,13 @@ export default function ReservationsPage() {
             channel,
             mealPlanCode: mealPlanCode || "RO",
             corporateCode: corporateCode || null,
+            reason: createReason.trim(),
           }),
         });
         await reload();
         broadcastRoomStatusChanged({ roomNumber, propertyId: activeProperty?.uuid });
         setSelectedId(created.id);
-        setActionNotice(`Reservation ${created.id} created for ${guestName.trim()}.`);
+        setActionNotice(`Reservation ${created.id} created for ${guestName.trim()} (${createReason.trim()}).`);
         setTimeout(() => setActionNotice(""), 4000);
       } else {
         const nextNum = 8850 + reservations.length;
@@ -255,11 +285,131 @@ export default function ReservationsPage() {
       setRoomNumber("");
       setMealPlanCode("RO");
       setCorporateCode("");
+      setCreateReason("");
       setNewModalOpen(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not create reservation.");
     } finally {
       setCreateBusy(false);
+    }
+  };
+
+  const openEditModal = () => {
+    if (!selected) return;
+    setEditGuestName(selected.guestName);
+    setEditEmail(selected.email || "");
+    setEditPhone(selected.phone || "");
+    setEditChannel(selected.channel || "Direct");
+    setEditRoom(selected.roomNumber);
+    setEditCheckIn(selected.checkInDate || new Date().toISOString().slice(0, 10));
+    setEditCheckOut(
+      selected.checkOutDate ||
+        new Date(Date.now() + Math.max(1, selected.nights) * 86400_000).toISOString().slice(0, 10)
+    );
+    setEditSpecial(selected.specialRequests || "");
+    setEditRateStrategy("keep_original");
+    setEditReason("");
+    setActionError("");
+    setEditModalOpen(true);
+  };
+
+  const handleEditReservation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || editReason.trim().length < 2) return;
+    setEditBusy(true);
+    setActionError("");
+    try {
+      if (isLive) {
+        await apiFetch(`/reservations/${encodeURIComponent(selected.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            guestName: editGuestName.trim(),
+            email: editEmail.trim(),
+            phone: editPhone.trim(),
+            channel: editChannel,
+            roomNumber: editRoom,
+            checkInDate: editCheckIn,
+            checkOutDate: editCheckOut,
+            specialRequests: editSpecial.trim(),
+            rateStrategy: editRateStrategy,
+            reason: editReason.trim(),
+          }),
+        });
+        await reload();
+        broadcastRoomStatusChanged({ roomNumber: editRoom, propertyId: activeProperty?.uuid });
+      }
+      setEditModalOpen(false);
+      setActionNotice(`Updated reservation ${selected.id} · Reason: ${editReason.trim()}`);
+      setTimeout(() => setActionNotice(""), 5000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not edit reservation.");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const handleCancelReservation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || cancelReason.trim().length < 2) return;
+    setCancelBusy(true);
+    setActionError("");
+    try {
+      if (isLive) {
+        await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/cancel`, {
+          method: "POST",
+          body: JSON.stringify({ reason: cancelReason.trim() }),
+        });
+        await reload();
+        broadcastRoomStatusChanged({ propertyId: activeProperty?.uuid });
+      } else {
+        setReservations((prev) =>
+          prev.map((r) =>
+            r.id === selected.id
+              ? { ...r, bookingStatus: "Cancelled", overviewStatus: "Cancelled", cancellationReason: cancelReason.trim() }
+              : r
+          )
+        );
+      }
+      setCancelModalOpen(false);
+      setActionNotice(`Cancelled reservation ${selected.id} · Reason: ${cancelReason.trim()}`);
+      setTimeout(() => setActionNotice(""), 5000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not cancel reservation.");
+    } finally {
+      setCancelBusy(false);
+    }
+  };
+
+  const handleNoShowReservation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || noShowReason.trim().length < 2) return;
+    setNoShowBusy(true);
+    setActionError("");
+    try {
+      const fee = Math.max(0, Number(noShowFee) || 0);
+      if (isLive) {
+        await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/no-show`, {
+          method: "POST",
+          body: JSON.stringify({ reason: noShowReason.trim(), noShowFee: fee }),
+        });
+        await reload();
+        broadcastRoomStatusChanged({ propertyId: activeProperty?.uuid });
+      } else {
+        setReservations((prev) =>
+          prev.map((r) =>
+            r.id === selected.id
+              ? { ...r, bookingStatus: "No-Show", overviewStatus: "No-Show", cancellationReason: noShowReason.trim() }
+              : r
+          )
+        );
+      }
+      setNoShowModalOpen(false);
+      setActionNotice(`Marked ${selected.id} as No-Show · Reason: ${noShowReason.trim()}`);
+      setTimeout(() => setActionNotice(""), 5000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not mark reservation as No-Show.");
+    } finally {
+      setNoShowBusy(false);
     }
   };
 
@@ -403,6 +553,7 @@ export default function ReservationsPage() {
             <option>Confirmed</option>
             <option>Checked In</option>
             <option>Checked Out</option>
+            <option>No-Show</option>
             <option>Cancelled</option>
           </select>
           <select
@@ -614,6 +765,21 @@ export default function ReservationsPage() {
               </div>
 
               <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+                {(selected.bookingStatus === "Cancelled" || selected.bookingStatus === "No-Show") &&
+                  selected.cancellationReason && (
+                    <div className="rounded border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
+                      <span className="font-semibold">{selected.bookingStatus} Reason:</span>{" "}
+                      {selected.cancellationReason}
+                    </div>
+                  )}
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  disabled={["Cancelled", "Checked Out", "No-Show"].includes(selected.bookingStatus)}
+                  className="w-full rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container disabled:opacity-40"
+                >
+                  Edit Reservation Details (with Reason)
+                </button>
                 <button
                   type="button"
                   onClick={async () => {
@@ -699,6 +865,33 @@ export default function ReservationsPage() {
                   <span className="material-symbols-outlined text-[16px]">qr_code_2</span>
                   Guest Stay Pass QR (Extensions &amp; Late C/O)
                 </button>
+                {selected.bookingStatus === "Confirmed" && (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNoShowReason("");
+                        setNoShowFee("0");
+                        setActionError("");
+                        setNoShowModalOpen(true);
+                      }}
+                      className="rounded border border-amber-300 bg-amber-50 text-amber-900 py-2 font-label text-label-sm hover:bg-amber-100"
+                    >
+                      Mark No-Show
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelReason("");
+                        setActionError("");
+                        setCancelModalOpen(true);
+                      }}
+                      className="rounded border border-red-300 bg-red-50 text-red-900 py-2 font-label text-label-sm hover:bg-red-100"
+                    >
+                      Cancel Booking
+                    </button>
+                  </div>
+                )}
               </div>
               <CompanionGuestsPanel reservationCode={selected.id} />
             </>
@@ -883,6 +1076,32 @@ export default function ReservationsPage() {
               </select>
             </label>
           </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Booking Reason / Purpose <span className="text-light-error">*</span>
+            </span>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={createReason}
+              onChange={(e) => setCreateReason(e.target.value)}
+              placeholder="e.g. Direct phone reservation, Corporate request, Walk-in..."
+              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-body text-body-sm text-light-on-surface"
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {["Phone inquiry", "Walk-in guest", "Website booking", "Corporate account", "VIP direct"].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setCreateReason(chip)}
+                  className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </label>
           {actionError && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
               {actionError}
@@ -898,7 +1117,7 @@ export default function ReservationsPage() {
             </button>
             <button
               type="submit"
-              disabled={createBusy}
+              disabled={createBusy || createReason.trim().length < 2}
               className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90 disabled:opacity-50"
             >
               {createBusy ? "Creating..." : "Create Reservation"}
@@ -1032,6 +1251,282 @@ export default function ReservationsPage() {
             propertyName={selectedProperty.name}
             onClose={() => setQrPassOpen(false)}
           />
+
+          {/* B2: Edit Reservation Modal (with Mandatory Audit Reason) */}
+          <Modal
+            open={editModalOpen}
+            onClose={() => setEditModalOpen(false)}
+            title={`Edit Reservation — ${selected.id}`}
+            subtitle={`${selected.guestName} · ${selected.roomNumber} (${selected.bookingStatus})`}
+          >
+            <form onSubmit={handleEditReservation} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Guest Name</span>
+                  <input
+                    required
+                    minLength={2}
+                    value={editGuestName}
+                    onChange={(e) => setEditGuestName(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Channel / Source</span>
+                  <select
+                    value={editChannel}
+                    onChange={(e) => setEditChannel(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    <option value="Direct">Direct</option>
+                    <option value="Walk-In">Walk-In</option>
+                    <option value="Phone">Phone</option>
+                    <option value="Website">Website</option>
+                    <option value="Direct Web">Direct Web</option>
+                    <option value="Booking.com">Booking.com</option>
+                    <option value="Airbnb">Airbnb</option>
+                    <option value="Corporate">Corporate</option>
+                    <option value="Expedia">Expedia</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Email</span>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Phone</span>
+                  <input
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Check-In Date</span>
+                  <input
+                    type="date"
+                    required
+                    disabled={selected.bookingStatus === "Checked In"}
+                    value={editCheckIn}
+                    onChange={(e) => setEditCheckIn(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-body-sm disabled:opacity-60"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Check-Out Date</span>
+                  <input
+                    type="date"
+                    required
+                    value={editCheckOut}
+                    onChange={(e) => setEditCheckOut(e.target.value)}
+                    className="rounded border border-light-outline-variant px-3 py-2 font-mono text-body-sm"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Room / Unit</span>
+                  <RoomPicker
+                    required
+                    value={editRoom}
+                    onChange={(num) => setEditRoom(num)}
+                    placeholder="Room or Bed..."
+                  />
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Rate Handling</span>
+                  <select
+                    value={editRateStrategy}
+                    onChange={(e) => setEditRateStrategy(e.target.value as "keep_original" | "use_target_rate")}
+                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                  >
+                    <option value="keep_original">Keep original nightly rate</option>
+                    <option value="use_target_rate">Reprice to target room rate</option>
+                  </select>
+                </label>
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Special Requests</span>
+                <input
+                  value={editSpecial}
+                  onChange={(e) => setEditSpecial(e.target.value)}
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">
+                  Mandatory Edit Reason <span className="text-light-error">*</span>
+                </span>
+                <input
+                  required
+                  minLength={2}
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                  placeholder="e.g. Guest changed check-in date / phone number correction..."
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+              </label>
+              {actionError && (
+                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {actionError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editBusy || editReason.trim().length < 2}
+                  className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                >
+                  {editBusy ? "Saving..." : "Save Edited Booking"}
+                </button>
+              </div>
+            </form>
+          </Modal>
+
+          {/* B2: Cancel Reservation Modal (with Mandatory Audit Reason) */}
+          <Modal
+            open={cancelModalOpen}
+            onClose={() => setCancelModalOpen(false)}
+            title={`Cancel Reservation — ${selected.id}`}
+            subtitle={`${selected.guestName} · ${selected.roomNumber} (${selected.datesShort})`}
+          >
+            <form onSubmit={handleCancelReservation} className="space-y-4">
+              <p className="text-xs text-light-on-surface-variant">
+                Cancelling releases <strong>{selected.roomNumber}</strong> back to open availability on the Tape Chart and creates a permanent audit entry.
+              </p>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">
+                  Mandatory Cancellation Reason <span className="text-light-error">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Guest flight cancelled, duplicate booking..."
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {["Guest plans changed", "Flight delayed / cancelled", "Duplicate booking", "Payment not received"].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setCancelReason(chip)}
+                      className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </label>
+              {actionError && (
+                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {actionError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelModalOpen(false)}
+                  className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-sm"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={cancelBusy || cancelReason.trim().length < 2}
+                  className="rounded bg-light-error text-light-on-error px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                >
+                  {cancelBusy ? "Cancelling..." : "Confirm Cancellation"}
+                </button>
+              </div>
+            </form>
+          </Modal>
+
+          {/* B2: Mark No-Show Modal (with Mandatory Audit Reason & Optional Fee) */}
+          <Modal
+            open={noShowModalOpen}
+            onClose={() => setNoShowModalOpen(false)}
+            title={`Mark No-Show — ${selected.id}`}
+            subtitle={`${selected.guestName} · ${selected.roomNumber} (${selected.datesShort})`}
+          >
+            <form onSubmit={handleNoShowReservation} className="space-y-4">
+              <p className="text-xs text-light-on-surface-variant">
+                Marks this Confirmed reservation as <strong>No-Show</strong>, frees <strong>{selected.roomNumber}</strong> on the Tape Chart, and logs the reason.
+              </p>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">
+                  Mandatory No-Show Reason <span className="text-light-error">*</span>
+                </span>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={noShowReason}
+                  onChange={(e) => setNoShowReason(e.target.value)}
+                  placeholder="e.g. Guest did not arrive past cutoff time, unreachable..."
+                  className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                />
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {["Did not arrive by cutoff", "Guest unreachable by phone", "Flight missed — no show"].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setNoShowReason(chip)}
+                      className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm">Optional No-Show Penalty Fee ({currency})</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={noShowFee}
+                  onChange={(e) => setNoShowFee(e.target.value)}
+                  className="rounded border border-light-outline-variant px-3 py-2 font-mono text-body-sm"
+                />
+              </label>
+              {actionError && (
+                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {actionError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNoShowModalOpen(false)}
+                  className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-sm"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={noShowBusy || noShowReason.trim().length < 2}
+                  className="rounded bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                >
+                  {noShowBusy ? "Recording..." : "Confirm No-Show"}
+                </button>
+              </div>
+            </form>
+          </Modal>
         </>
       )}
         </>

@@ -223,15 +223,43 @@ export default function TapeChartPage() {
   const [bkChannel, setBkChannel] = useState("Direct");
   const [bkPromo, setBkPromo] = useState("");
   const [bkSpecial, setBkSpecial] = useState("");
+  const [bkReason, setBkReason] = useState("");
   const [bkQuote, setBkQuote] = useState<AvailabilityQuote | null>(null);
   const [bkSubmitting, setBkSubmitting] = useState(false);
 
-  // Stay Detail & Room Move Modal (clicking any booking bar)
+  // Stay Detail, Edit, Move, Cancel & No-Show Modal (clicking any booking bar)
   const [selectedStay, setSelectedStay] = useState<TapeReservation | null>(null);
+  const [stayModalTab, setStayModalTab] = useState<"actions" | "edit">("actions");
   const [moveRoomTarget, setMoveRoomTarget] = useState("");
-  const [moveReason, setMoveReason] = useState("Guest upgrade / operational move");
+  const [moveReason, setMoveReason] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  const [noShowReason, setNoShowReason] = useState("");
+  const [noShowFee, setNoShowFee] = useState("0");
+  const [editGuestName, setEditGuestName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editChannel, setEditChannel] = useState("Direct");
+  const [editRoom, setEditRoom] = useState("");
+  const [editCheckIn, setEditCheckIn] = useState("");
+  const [editCheckOut, setEditCheckOut] = useState("");
+  const [editSpecial, setEditSpecial] = useState("");
+  const [editRateStrategy, setEditRateStrategy] = useState<"keep_original" | "use_target_rate">("keep_original");
+  const [editReason, setEditReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+
+  // Drag & Drop State for moving stays cleanly between rooms & dates
+  const [dragStay, setDragStay] = useState<TapeReservation | null>(null);
+  const [dropPreview, setDropPreview] = useState<{ room: string; date: string } | null>(null);
+  const [dndPending, setDndPending] = useState<{
+    stay: TapeReservation;
+    targetRoom: TapeRoom;
+    droppedDate: string;
+    shiftDates: boolean;
+  } | null>(null);
+  const [dndRateStrategy, setDndRateStrategy] = useState<"keep_original" | "use_target_rate">("keep_original");
+  const [dndOverrideDirty, setDndOverrideDirty] = useState(false);
+  const [dndReason, setDndReason] = useState("");
+  const [dndBusy, setDndBusy] = useState(false);
 
   // Room Block Modal (place from empty cell OR click existing block bar)
   const [blockModalOpen, setBlockModalOpen] = useState(false);
@@ -333,13 +361,112 @@ export default function TapeChartPage() {
     setBkPhone("");
     setBkPromo("");
     setBkSpecial("");
+    setBkReason("");
     setBkQuote(null);
     setBookModalOpen(true);
   };
 
+  const openStayModal = (stay: TapeReservation) => {
+    setSelectedStay(stay);
+    setStayModalTab("actions");
+    setMoveRoomTarget("");
+    setMoveReason("");
+    setCancelReason("");
+    setNoShowReason("");
+    setNoShowFee("0");
+    setEditGuestName(stay.guestName);
+    setEditEmail(stay.email || "");
+    setEditPhone(stay.phone || "");
+    setEditChannel(stay.channel || "Direct");
+    setEditRoom(stay.roomNumber);
+    setEditCheckIn(stay.checkInDate);
+    setEditCheckOut(stay.checkOutDate);
+    setEditSpecial(stay.specialRequests || "");
+    setEditRateStrategy("keep_original");
+    setEditReason("");
+  };
+
+  const handleCellDrop = (e: React.DragEvent, targetRoom: TapeRoom, droppedDate: string) => {
+    e.preventDefault();
+    setDropPreview(null);
+    if (!dragStay) return;
+    const stay = dragStay;
+    setDragStay(null);
+
+    if (stay.bookingStatus === "Checked Out" || stay.bookingStatus === "Cancelled" || stay.bookingStatus === "No-Show") {
+      return;
+    }
+    const targetOp = targetRoom.operationalStatus || normalizeRoomStatus(targetRoom.housekeeping);
+    if (isRestrictingRoomStatus(targetOp)) {
+      setError(`Cannot move ${stay.id} to ${targetRoom.number}: unit is ${targetOp}.`);
+      return;
+    }
+    const isSameRoom = targetRoom.number === stay.roomNumber;
+    if (isSameRoom && droppedDate === stay.checkInDate) return;
+    if (isSameRoom && stay.bookingStatus === "Checked In") {
+      setError("Checked-in reservations cannot shift their check-in date via drag; drag to another room or extend check-out.");
+      return;
+    }
+
+    const insideOriginalRange = droppedDate >= stay.checkInDate && droppedDate < stay.checkOutDate;
+    const shouldShiftDates = stay.bookingStatus !== "Checked In" && (isSameRoom || !insideOriginalRange);
+    setDndPending({
+      stay,
+      targetRoom,
+      droppedDate,
+      shiftDates: shouldShiftDates,
+    });
+    setDndRateStrategy("keep_original");
+    setDndOverrideDirty(false);
+    setDndReason("");
+    setError(null);
+  };
+
+  const handleConfirmDndMove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dndPending || dndReason.trim().length < 2) {
+      setError("A reason (minimum 2 characters) is required to move a reservation.");
+      return;
+    }
+    setDndBusy(true);
+    setError(null);
+    try {
+      const { stay, targetRoom, droppedDate, shiftDates } = dndPending;
+      const newCheckInDate = shiftDates ? droppedDate : stay.checkInDate;
+      const newCheckOutDate = shiftDates ? addDaysIso(droppedDate, stay.nights) : stay.checkOutDate;
+      const res = await apiFetch<{ oldRoom: string; newRoom: string; checkInDate?: string; checkOutDate?: string }>(
+        `/reservations/${encodeURIComponent(stay.id)}/move-room`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            newRoomNumber: targetRoom.number,
+            newCheckInDate,
+            newCheckOutDate,
+            rateStrategy: dndRateStrategy,
+            overrideDirtyRoom: dndOverrideDirty,
+            reason: dndReason.trim(),
+          }),
+        }
+      );
+      setDndPending(null);
+      await loadChart();
+      broadcastRoomStatusChanged({ roomNumber: res.newRoom, propertyId: propUuid });
+      setNotice(
+        `Moved ${stay.id}: ${res.oldRoom} → ${res.newRoom} (${res.checkInDate || newCheckInDate} → ${res.checkOutDate || newCheckOutDate}) · Reason: ${dndReason.trim()}`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not complete drag-and-drop move");
+    } finally {
+      setDndBusy(false);
+    }
+  };
+
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bkGuest.trim() || !bkRoom) return;
+    if (!bkGuest.trim() || !bkRoom || bkReason.trim().length < 2) {
+      setError("Guest name, room, and a booking reason (min 2 chars) are required.");
+      return;
+    }
     setBkSubmitting(true);
     setError(null);
     try {
@@ -359,6 +486,7 @@ export default function TapeChartPage() {
             channel: bkChannel,
             promoCode: bkPromo.trim() || null,
             specialRequests: bkSpecial.trim(),
+            reason: bkReason.trim(),
           }),
         }
       );
@@ -378,7 +506,10 @@ export default function TapeChartPage() {
 
   const handleMoveRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStay || !moveRoomTarget) return;
+    if (!selectedStay || !moveRoomTarget || moveReason.trim().length < 2) {
+      setError("Please select a target room and enter a move reason (min 2 chars).");
+      return;
+    }
     setActionBusy(true);
     setError(null);
     try {
@@ -392,9 +523,49 @@ export default function TapeChartPage() {
       setSelectedStay(null);
       await loadChart();
       broadcastRoomStatusChanged({ roomNumber: res.newRoom, propertyId: propUuid });
-      setNotice(`Moved ${selectedStay.id} from ${res.oldRoom} → ${res.newRoom}.`);
+      setNotice(`Moved ${selectedStay.id} from ${res.oldRoom} → ${res.newRoom} (${moveReason.trim()}).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not move room");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSaveEditStay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStay || editReason.trim().length < 2) {
+      setError("Enter an edit reason (minimum 2 characters).");
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    try {
+      const updated = await apiFetch<{ roomNumber: string; checkInDate: string; checkOutDate: string }>(
+        `/reservations/${encodeURIComponent(selectedStay.id)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            guestName: editGuestName.trim(),
+            email: editEmail.trim(),
+            phone: editPhone.trim(),
+            channel: editChannel,
+            roomNumber: editRoom,
+            checkInDate: editCheckIn,
+            checkOutDate: editCheckOut,
+            specialRequests: editSpecial.trim(),
+            rateStrategy: editRateStrategy,
+            reason: editReason.trim(),
+          }),
+        }
+      );
+      setSelectedStay(null);
+      await loadChart();
+      broadcastRoomStatusChanged({ roomNumber: updated.roomNumber, propertyId: propUuid });
+      setNotice(
+        `Updated ${selectedStay.id} (${updated.roomNumber} · ${updated.checkInDate} → ${updated.checkOutDate}) · Reason: ${editReason.trim()}`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not edit reservation");
     } finally {
       setActionBusy(false);
     }
@@ -416,9 +587,37 @@ export default function TapeChartPage() {
       setCancelReason("");
       await loadChart();
       broadcastRoomStatusChanged({ propertyId: propUuid });
-      setNotice(`Cancelled reservation ${selectedStay.id}.`);
+      setNotice(`Cancelled reservation ${selectedStay.id} · Reason: ${cancelReason.trim()}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not cancel stay");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleMarkNoShow = async () => {
+    if (!selectedStay || noShowReason.trim().length < 2) {
+      setError("Enter a No-Show reason (min 2 chars).");
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    try {
+      const feeNum = Math.max(0, Number(noShowFee) || 0);
+      await apiFetch(`/reservations/${encodeURIComponent(selectedStay.id)}/no-show`, {
+        method: "POST",
+        body: JSON.stringify({ reason: noShowReason.trim(), noShowFee: feeNum }),
+      });
+      setSelectedStay(null);
+      setNoShowReason("");
+      setNoShowFee("0");
+      await loadChart();
+      broadcastRoomStatusChanged({ propertyId: propUuid });
+      setNotice(
+        `Marked ${selectedStay.id} as No-Show (${noShowReason.trim()})${feeNum > 0 ? ` · Fee posted.` : "."}`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark reservation as No-Show");
     } finally {
       setActionBusy(false);
     }
@@ -729,16 +928,38 @@ export default function TapeChartPage() {
                     </div>
                   </div>
 
-                  {/* Clickable Date Cells */}
-                  {chart.dates.map((iso) => (
-                    <button
-                      key={iso}
-                      type="button"
-                      title={`Book ${room.unitName || room.number} starting ${iso}`}
-                      onClick={() => openQuickBook(room, iso)}
-                      className="h-14 border-r border-light-outline-variant/70 last:border-r-0 hover:bg-light-primary-container/35 transition-colors"
-                    />
-                  ))}
+                  {/* Clickable Date Cells (also Drop Targets for Drag & Drop Reschedule / Room Move) */}
+                  {chart.dates.map((iso) => {
+                    const isDropTarget =
+                      dropPreview?.room === room.number && dropPreview?.date === iso;
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        title={`Book ${room.unitName || room.number} starting ${iso}`}
+                        onClick={() => openQuickBook(room, iso)}
+                        onDragOver={(e) => {
+                          if (!dragStay) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dropPreview?.room !== room.number || dropPreview?.date !== iso) {
+                            setDropPreview({ room: room.number, date: iso });
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dropPreview?.room === room.number && dropPreview?.date === iso) {
+                            setDropPreview(null);
+                          }
+                        }}
+                        onDrop={(e) => handleCellDrop(e, room, iso)}
+                        className={`h-14 border-r border-light-outline-variant/70 last:border-r-0 transition-colors ${
+                          isDropTarget
+                            ? "bg-light-primary/25 ring-2 ring-inset ring-light-primary"
+                            : "hover:bg-light-primary-container/35"
+                        }`}
+                      />
+                    );
+                  })}
 
                   {/* Overlay Layer for Reservations, Dormitory Locks & OOO Blocks */}
                   <div
@@ -860,24 +1081,40 @@ export default function TapeChartPage() {
                       const colEnd = Math.min(chart.dates.length, rawEnd) + 1;
                       if (colEnd <= colStart) return null;
                       const src = getSourceMeta(stay.channel);
+                      const canDrag = stay.bookingStatus === "Confirmed" || stay.bookingStatus === "Checked In";
+                      const isDraggingThis = dragStay?.id === stay.id;
                       return (
                         <button
                           key={stay.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedStay(stay);
-                            setMoveRoomTarget("");
-                            setCancelReason("");
+                          draggable={canDrag}
+                          onDragStart={(e) => {
+                            if (!canDrag) return;
+                            e.dataTransfer.setData("text/plain", stay.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDragStay(stay);
                           }}
+                          onDragEnd={() => {
+                            setDragStay(null);
+                            setDropPreview(null);
+                          }}
+                          onClick={() => openStayModal(stay)}
                           style={{ gridColumn: `${colStart} / ${colEnd}` }}
-                          title={`${stay.guestName} (${stay.id}) · ${src.label} · ${stay.bookingStatus} · ${stay.checkInDate} → ${stay.checkOutDate}`}
-                          className={`pointer-events-auto mx-0.5 h-11 rounded border ${src.stripeClass} px-2 text-left flex flex-col justify-center overflow-hidden shadow-sm hover:opacity-95 ${barColor(
+                          title={`${stay.guestName} (${stay.id}) · ${src.label} · ${stay.bookingStatus} · ${stay.checkInDate} → ${stay.checkOutDate}${canDrag ? " · Drag to move room/dates" : ""}`}
+                          className={`pointer-events-auto mx-0.5 h-11 rounded border ${src.stripeClass} px-2 text-left flex flex-col justify-center overflow-hidden shadow-sm hover:opacity-95 ${
+                            canDrag ? "cursor-grab active:cursor-grabbing" : ""
+                          } ${isDraggingThis ? "opacity-50 ring-2 ring-light-primary" : ""} ${barColor(
                             stay.bookingStatus
                           )}`}
                         >
                           <div className="flex items-center justify-between gap-1 min-w-0">
-                            <span className="font-label text-[12px] leading-tight truncate">
-                              {stay.guestName}
+                            <span className="font-label text-[12px] leading-tight truncate inline-flex items-center gap-0.5">
+                              {canDrag && (
+                                <span className="opacity-70 text-[10px] select-none" aria-hidden="true">
+                                  ⋮⋮
+                                </span>
+                              )}
+                              <span className="truncate">{stay.guestName}</span>
                             </span>
                             <span
                               className={`shrink-0 rounded border px-1 py-0 text-[9px] font-bold leading-tight ${src.badgeClass}`}
@@ -1035,6 +1272,32 @@ export default function TapeChartPage() {
           </div>
 
           <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">
+              Booking Reason / Purpose <span className="text-light-error">*</span>
+            </span>
+            <input
+              required
+              minLength={2}
+              value={bkReason}
+              onChange={(e) => setBkReason(e.target.value)}
+              placeholder="e.g. Guest phone inquiry, Walk-in, Repeat VIP..."
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {["Phone inquiry", "Walk-in guest", "Website reservation", "Repeat VIP guest", "Corporate group"].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setBkReason(chip)}
+                  className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </label>
+
+          <label className="flex flex-col gap-1">
             <span className="font-label text-label-sm">Special Requests</span>
             <input
               placeholder="Late arrival, airport pickup, extra crib..."
@@ -1093,7 +1356,7 @@ export default function TapeChartPage() {
             </button>
             <button
               type="submit"
-              disabled={bkSubmitting}
+              disabled={bkSubmitting || bkReason.trim().length < 2}
               className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60"
             >
               {bkSubmitting ? "Booking..." : "Confirm Reservation"}
@@ -1145,59 +1408,244 @@ export default function TapeChartPage() {
             </div>
 
             {selectedStay.bookingStatus !== "Checked Out" && (
-              <form onSubmit={handleMoveRoom} className="space-y-2 border-t border-light-outline-variant pt-3">
-                <div className="font-label text-label-md">Atomic Room Move</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <RoomPicker
-                    required
-                    value={moveRoomTarget}
-                    onChange={(num) => setMoveRoomTarget(num)}
-                    rooms={chart?.rooms ?? []}
-                    filterRoom={(r) =>
-                      r.number !== selectedStay.roomNumber &&
-                      !isRestrictingRoomStatus(r.operationalStatus || r.occupancy)
-                    }
-                    showAvailableToggle
-                    placeholder="Search new room..."
-                  />
-                  <input
-                    required
-                    value={moveReason}
-                    onChange={(e) => setMoveReason(e.target.value)}
-                    placeholder="Reason for room move"
-                    className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
-                  />
-                </div>
+              <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
                 <button
-                  type="submit"
-                  disabled={actionBusy || !moveRoomTarget}
-                  className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                  type="button"
+                  onClick={() => setStayModalTab("actions")}
+                  className={`rounded-md px-3 py-1.5 text-xs font-label border ${
+                    stayModalTab === "actions"
+                      ? "bg-light-primary text-light-on-primary border-light-primary"
+                      : "border-light-outline-variant text-light-on-surface-variant"
+                  }`}
                 >
-                  Move Guest to {moveRoomTarget || "New Room"}
+                  Move / Cancel / No-Show
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => setStayModalTab("edit")}
+                  className={`rounded-md px-3 py-1.5 text-xs font-label border ${
+                    stayModalTab === "edit"
+                      ? "bg-light-primary text-light-on-primary border-light-primary"
+                      : "border-light-outline-variant text-light-on-surface-variant"
+                  }`}
+                >
+                  Edit Reservation Details
+                </button>
+              </div>
             )}
 
-            {selectedStay.bookingStatus === "Confirmed" && (
-              <div className="space-y-2 border-t border-light-outline-variant pt-3">
-                <div className="font-label text-label-md text-light-error">Cancel Reservation</div>
-                <div className="flex gap-2">
-                  <input
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    placeholder="Cancellation reason..."
-                    className="flex-1 rounded border border-light-outline-variant px-3 py-2 text-body-sm"
-                  />
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={handleCancelStay}
-                    className="rounded bg-light-error text-light-on-error px-3.5 py-2 font-label text-label-sm"
-                  >
-                    Cancel Stay
-                  </button>
+            {stayModalTab === "edit" && selectedStay.bookingStatus !== "Checked Out" ? (
+              <form onSubmit={handleSaveEditStay} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Guest Name</span>
+                    <input
+                      required
+                      minLength={2}
+                      value={editGuestName}
+                      onChange={(e) => setEditGuestName(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Channel / Source</span>
+                    <select
+                      value={editChannel}
+                      onChange={(e) => setEditChannel(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                    >
+                      <option value="Direct">Direct</option>
+                      <option value="Walk-In">Walk-In</option>
+                      <option value="Phone">Phone</option>
+                      <option value="Website">Website</option>
+                      <option value="Direct Web">Direct Web</option>
+                      <option value="Booking.com">Booking.com</option>
+                      <option value="Airbnb">Airbnb</option>
+                      <option value="Corporate">Corporate</option>
+                      <option value="Expedia">Expedia</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Email</span>
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Phone</span>
+                    <input
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Check-In Date</span>
+                    <input
+                      type="date"
+                      required
+                      disabled={selectedStay.bookingStatus === "Checked In"}
+                      value={editCheckIn}
+                      onChange={(e) => setEditCheckIn(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-mono text-body-sm disabled:opacity-60"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Check-Out Date</span>
+                    <input
+                      type="date"
+                      required
+                      value={editCheckOut}
+                      onChange={(e) => setEditCheckOut(e.target.value)}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-mono text-body-sm"
+                    />
+                  </label>
                 </div>
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Assigned Room / Unit</span>
+                    <RoomPicker
+                      required
+                      value={editRoom}
+                      onChange={(num) => setEditRoom(num)}
+                      rooms={chart?.rooms ?? []}
+                      filterRoom={(r) => !isRestrictingRoomStatus(r.operationalStatus || r.occupancy)}
+                      placeholder="Room or Bed..."
+                    />
+                  </div>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-label">Rate Handling</span>
+                    <select
+                      value={editRateStrategy}
+                      onChange={(e) => setEditRateStrategy(e.target.value as "keep_original" | "use_target_rate")}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                    >
+                      <option value="keep_original">Keep original nightly rate</option>
+                      <option value="use_target_rate">Reprice to target room rate</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-label">Special Requests</span>
+                  <input
+                    value={editSpecial}
+                    onChange={(e) => setEditSpecial(e.target.value)}
+                    placeholder="Airport pickup, extra bed..."
+                    className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-label">
+                    Mandatory Reason for Edit <span className="text-light-error">*</span>
+                  </span>
+                  <input
+                    required
+                    minLength={2}
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder="e.g. Guest extended stay / corrected contact info..."
+                    className="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={actionBusy || editReason.trim().length < 2}
+                  className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                >
+                  {actionBusy ? "Saving Changes..." : "Save Edited Reservation"}
+                </button>
+              </form>
+            ) : (
+              <>
+                {selectedStay.bookingStatus !== "Checked Out" && (
+                  <form onSubmit={handleMoveRoom} className="space-y-2 border-t border-light-outline-variant pt-3">
+                    <div className="font-label text-label-md">Atomic Room Move (or drag bar on chart)</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <RoomPicker
+                        required
+                        value={moveRoomTarget}
+                        onChange={(num) => setMoveRoomTarget(num)}
+                        rooms={chart?.rooms ?? []}
+                        filterRoom={(r) =>
+                          r.number !== selectedStay.roomNumber &&
+                          !isRestrictingRoomStatus(r.operationalStatus || r.occupancy)
+                        }
+                        showAvailableToggle
+                        placeholder="Search new room..."
+                      />
+                      <input
+                        required
+                        minLength={2}
+                        value={moveReason}
+                        onChange={(e) => setMoveReason(e.target.value)}
+                        placeholder="Mandatory reason for move *"
+                        className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={actionBusy || !moveRoomTarget || moveReason.trim().length < 2}
+                      className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+                    >
+                      Move Guest to {moveRoomTarget || "New Room"}
+                    </button>
+                  </form>
+                )}
+
+                {selectedStay.bookingStatus === "Confirmed" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-light-outline-variant pt-3">
+                    <div className="space-y-2">
+                      <div className="font-label text-label-md text-light-error">Cancel Reservation</div>
+                      <input
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        placeholder="Mandatory cancellation reason *..."
+                        className="w-full rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                      />
+                      <button
+                        type="button"
+                        disabled={actionBusy || cancelReason.trim().length < 2}
+                        onClick={handleCancelStay}
+                        className="w-full rounded bg-light-error text-light-on-error px-3.5 py-2 font-label text-label-sm disabled:opacity-50"
+                      >
+                        Cancel Stay
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="font-label text-label-md text-amber-800">Mark No-Show</div>
+                      <div className="flex gap-2">
+                        <input
+                          value={noShowReason}
+                          onChange={(e) => setNoShowReason(e.target.value)}
+                          placeholder="Mandatory no-show reason *..."
+                          className="flex-1 rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={noShowFee}
+                          onChange={(e) => setNoShowFee(e.target.value)}
+                          title={`Optional No-Show Fee (${currency})`}
+                          placeholder="Fee"
+                          className="w-20 rounded border border-light-outline-variant px-2 py-2 font-mono text-body-sm"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={actionBusy || noShowReason.trim().length < 2}
+                        onClick={handleMarkNoShow}
+                        className="w-full rounded bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2 font-label text-label-sm disabled:opacity-50"
+                      >
+                        Mark No-Show
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="flex justify-between pt-2 border-t border-light-outline-variant">
@@ -1234,6 +1682,130 @@ export default function TapeChartPage() {
         editingBlock={editingBlock}
         canOwnerBlock={canOwnerBlock}
       />
+
+      {/* Modal: Drag & Drop Move Confirmation with Mandatory Audit Reason */}
+      {dndPending && (
+        <Modal
+          open={!!dndPending}
+          onClose={() => setDndPending(null)}
+          title={`Confirm Move · ${dndPending.stay.guestName} (${dndPending.stay.id})`}
+          subtitle={`From ${dndPending.stay.roomNumber} (${dndPending.stay.checkInDate} → ${dndPending.stay.checkOutDate})`}
+        >
+          <form onSubmit={handleConfirmDndMove} className="space-y-3">
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 text-body-sm space-y-2">
+              <div className="flex justify-between">
+                <span className="text-light-on-surface-variant">Target Unit</span>
+                <span className="font-mono font-semibold">
+                  {dndPending.targetRoom.unitName || dndPending.targetRoom.number} ({dndPending.targetRoom.type})
+                </span>
+              </div>
+              {dndPending.stay.bookingStatus !== "Checked In" && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDndPending({ ...dndPending, shiftDates: false })}
+                    className={`rounded px-2.5 py-1 text-xs font-label border ${
+                      !dndPending.shiftDates
+                        ? "bg-light-primary text-light-on-primary border-light-primary"
+                        : "border-light-outline-variant bg-white"
+                    }`}
+                  >
+                    Keep Original Dates ({dndPending.stay.checkInDate} → {dndPending.stay.checkOutDate})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDndPending({ ...dndPending, shiftDates: true })}
+                    className={`rounded px-2.5 py-1 text-xs font-label border ${
+                      dndPending.shiftDates
+                        ? "bg-light-primary text-light-on-primary border-light-primary"
+                        : "border-light-outline-variant bg-white"
+                    }`}
+                  >
+                    Shift to {dndPending.droppedDate} → {addDaysIso(dndPending.droppedDate, dndPending.stay.nights)}
+                  </button>
+                </div>
+              )}
+              <div className="flex justify-between pt-1 border-t border-light-outline-variant">
+                <span className="text-light-on-surface-variant">New Stay Window</span>
+                <span className="font-mono font-semibold">
+                  {dndPending.shiftDates ? dndPending.droppedDate : dndPending.stay.checkInDate} →{" "}
+                  {dndPending.shiftDates
+                    ? addDaysIso(dndPending.droppedDate, dndPending.stay.nights)
+                    : dndPending.stay.checkOutDate}
+                </span>
+              </div>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Rate Handling</span>
+              <select
+                value={dndRateStrategy}
+                onChange={(e) => setDndRateStrategy(e.target.value as "keep_original" | "use_target_rate")}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value="keep_original">Keep original nightly rate ({currency} {dndPending.stay.nightlyRate})</option>
+                <option value="use_target_rate">Apply target room rate ({currency} {dndPending.targetRoom.baseRate})</option>
+              </select>
+            </label>
+
+            {dndPending.stay.bookingStatus === "Checked In" &&
+              dndPending.targetRoom.number !== dndPending.stay.roomNumber &&
+              !["Inspected", "Clean"].includes(dndPending.targetRoom.housekeeping) && (
+                <label className="flex items-center gap-2 rounded bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900">
+                  <input
+                    type="checkbox"
+                    checked={dndOverrideDirty}
+                    onChange={(e) => setDndOverrideDirty(e.target.checked)}
+                  />
+                  Target room is currently <strong>{dndPending.targetRoom.housekeeping}</strong> — override housekeeping gate
+                </label>
+              )}
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">
+                Mandatory Move Reason <span className="text-light-error">*</span>
+              </span>
+              <input
+                required
+                minLength={2}
+                value={dndReason}
+                onChange={(e) => setDndReason(e.target.value)}
+                placeholder="e.g. Guest upgrade request, maintenance relocation, date change..."
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {["Guest room preference", "Complimentary upgrade", "Date reschedule per guest", "Maintenance relocation"].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setDndReason(chip)}
+                    className="rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 text-[11px] hover:border-light-primary"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDndPending(null)}
+                className="rounded border border-light-outline-variant px-4 py-2 font-label text-label-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={dndBusy || dndReason.trim().length < 2}
+                className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-sm disabled:opacity-50"
+              >
+                {dndBusy ? "Moving..." : "Confirm Audited Move"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
