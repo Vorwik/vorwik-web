@@ -6,6 +6,7 @@ import { useAppContext } from "@/components/AppShell";
 import { Modal } from "@/components/Modal";
 import { apiFetch, createIdempotencyKey } from "@/lib/api";
 import {
+  collectSettledErrors,
   type FnbCategory,
   type FnbMenuItem,
   type FnbOrder,
@@ -90,37 +91,37 @@ export default function WaiterPosPage() {
 
   const loadBase = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [outRes, ihRes, ordRes] = await Promise.all([
-        apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
-        apiFetch<InHouseRoomOption[]>("/fnb/room-service/in-house", { propertyId: propId }),
-        apiFetch<FnbOrder[]>("/fnb/orders?limit=25", { propertyId: propId }),
-      ]);
-      setOutlets(outRes);
-      setInHouseRooms(ihRes);
-      setActiveOrders(ordRes.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.orderStatus)));
-      if (!selectedOutletId && outRes.length > 0) {
-        setSelectedOutletId(outRes[0].id);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load POS");
+    const results = await Promise.allSettled([
+      apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
+      apiFetch<InHouseRoomOption[]>("/fnb/room-service/in-house", { propertyId: propId }),
+      apiFetch<FnbOrder[]>("/fnb/orders?limit=25", { propertyId: propId }),
+    ]);
+    const [outR, ihR, ordR] = results;
+    if (outR.status === "fulfilled") {
+      setOutlets(outR.value);
+      if (!selectedOutletId && outR.value.length > 0) setSelectedOutletId(outR.value[0].id);
     }
+    if (ihR.status === "fulfilled") setInHouseRooms(ihR.value);
+    if (ordR.status === "fulfilled") {
+      setActiveOrders(ordR.value.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.orderStatus)));
+    }
+    const err = collectSettledErrors(results, "Failed to load POS");
+    if (err) setError(err);
   }, [propId, selectedOutletId]);
 
   const loadOutletData = useCallback(async () => {
     if (!propId || !selectedOutletId) return;
-    try {
-      const [catRes, itemRes, tblRes] = await Promise.all([
-        apiFetch<FnbCategory[]>(`/fnb/categories?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
-        apiFetch<FnbMenuItem[]>(`/fnb/menu-items?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
-        apiFetch<PosTable[]>(`/fnb/tables?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
-      ]);
-      setCategories(catRes);
-      setMenuItems(itemRes);
-      setTables(tblRes);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load outlet menu");
-    }
+    const results = await Promise.allSettled([
+      apiFetch<FnbCategory[]>(`/fnb/categories?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
+      apiFetch<FnbMenuItem[]>(`/fnb/menu-items?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
+      apiFetch<PosTable[]>(`/fnb/tables?outlet_id=${encodeURIComponent(selectedOutletId)}`, { propertyId: propId }),
+    ]);
+    const [catR, itemR, tblR] = results;
+    if (catR.status === "fulfilled") setCategories(catR.value);
+    if (itemR.status === "fulfilled") setMenuItems(itemR.value);
+    if (tblR.status === "fulfilled") setTables(tblR.value);
+    const err = collectSettledErrors(results, "Failed to load outlet menu");
+    if (err) setError(err);
   }, [propId, selectedOutletId]);
 
   useEffect(() => {

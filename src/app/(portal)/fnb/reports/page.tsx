@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
+import { collectSettledErrors } from "@/lib/fnbRealtime";
 
 interface ReportsPayload {
   currency: string;
@@ -41,17 +42,14 @@ export default function FnbReportsAndPromosPage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [rep, pr] = await Promise.all([
-        apiFetch<ReportsPayload>("/fnb/reports/overview", { propertyId: propId }),
-        apiFetch<PromotionRow[]>("/fnb/promotions", { propertyId: propId }),
-      ]);
-      setReport(rep);
-      setPromos(pr);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load F&B analytics");
-    }
+    const results = await Promise.allSettled([
+      apiFetch<ReportsPayload>("/fnb/reports/overview", { propertyId: propId }),
+      apiFetch<PromotionRow[]>("/fnb/promotions", { propertyId: propId }),
+    ]);
+    const [repR, prR] = results;
+    if (repR.status === "fulfilled") setReport(repR.value);
+    if (prR.status === "fulfilled") setPromos(prR.value);
+    setError(collectSettledErrors(results, "Failed to load F&B analytics"));
   }, [propId]);
 
   useEffect(() => {

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
-import { type FnbOrder, type FnbOutlet, useFnbRealtime } from "@/lib/fnbRealtime";
+import { collectSettledErrors, type FnbOrder, type FnbOutlet, useFnbRealtime } from "@/lib/fnbRealtime";
 
 interface FnbDashboardPayload {
   currency: string;
@@ -36,19 +36,16 @@ export default function FnbDashboardPage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [d, outList, ordList] = await Promise.all([
-        apiFetch<FnbDashboardPayload>("/fnb/dashboard", { propertyId: propId }),
-        apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
-        apiFetch<FnbOrder[]>("/fnb/orders?limit=12", { propertyId: propId }),
-      ]);
-      setDash(d);
-      setOutlets(outList);
-      setOrders(ordList);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load F&B dashboard");
-    }
+    const results = await Promise.allSettled([
+      apiFetch<FnbDashboardPayload>("/fnb/dashboard", { propertyId: propId }),
+      apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
+      apiFetch<FnbOrder[]>("/fnb/orders?limit=12", { propertyId: propId }),
+    ]);
+    const [dR, outR, ordR] = results;
+    if (dR.status === "fulfilled") setDash(dR.value);
+    if (outR.status === "fulfilled") setOutlets(outR.value);
+    if (ordR.status === "fulfilled") setOrders(ordR.value);
+    setError(collectSettledErrors(results, "Could not load F&B dashboard"));
   }, [propId]);
 
   useEffect(() => {

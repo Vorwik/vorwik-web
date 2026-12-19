@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { apiFetch, createIdempotencyKey } from "@/lib/api";
-import { type FnbOrder } from "@/lib/fnbRealtime";
+import { collectSettledErrors, type FnbOrder } from "@/lib/fnbRealtime";
 
 interface CashRegister {
   id: string;
@@ -58,25 +58,28 @@ export default function FnbBillingAndShiftsPage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [ords, regs, shfs] = await Promise.all([
-        apiFetch<FnbOrder[]>("/fnb/orders?limit=60", { propertyId: propId }),
-        apiFetch<CashRegister[]>("/fnb/registers", { propertyId: propId }),
-        apiFetch<CashierShift[]>("/fnb/shifts", { propertyId: propId }),
-      ]);
+    const results = await Promise.allSettled([
+      apiFetch<FnbOrder[]>("/fnb/orders?limit=60", { propertyId: propId }),
+      apiFetch<CashRegister[]>("/fnb/registers", { propertyId: propId }),
+      apiFetch<CashierShift[]>("/fnb/shifts", { propertyId: propId }),
+    ]);
+    const [ordsR, regsR, shfsR] = results;
+    if (ordsR.status === "fulfilled") {
+      const ords = ordsR.value;
       setOrders(ords);
-      setRegisters(regs);
-      setShifts(shfs);
-      if (!openRegId && regs.length) setOpenRegId(regs[0].id);
       if (!selected && ords.length) {
         const firstUnpaid = ords.find((o) => o.balanceDue > 0) || ords[0];
         setSelected(firstUnpaid);
         setPay1Amt(String(firstUnpaid.balanceDue));
       }
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load billing");
     }
+    if (regsR.status === "fulfilled") {
+      const regs = regsR.value;
+      setRegisters(regs);
+      if (!openRegId && regs.length) setOpenRegId(regs[0].id);
+    }
+    if (shfsR.status === "fulfilled") setShifts(shfsR.value);
+    setError(collectSettledErrors(results, "Failed to load billing"));
   }, [propId, openRegId, selected]);
 
   useEffect(() => {

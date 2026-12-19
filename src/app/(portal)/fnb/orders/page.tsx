@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { Modal } from "@/components/Modal";
 import { apiFetch, createIdempotencyKey } from "@/lib/api";
-import { type FnbOrder, type FnbOrderItem, type FnbOutlet, useFnbRealtime } from "@/lib/fnbRealtime";
+import { collectSettledErrors, type FnbOrder, type FnbOrderItem, type FnbOutlet, useFnbRealtime } from "@/lib/fnbRealtime";
 
 interface SimpleTable {
   id: string;
@@ -43,28 +43,28 @@ export default function FnbOrdersManagementPage() {
 
   const loadData = useCallback(async () => {
     if (!propId) return;
-    try {
-      const qs = new URLSearchParams({ limit: "80" });
-      if (outletFilter) qs.set("outlet_id", outletFilter);
-      if (statusFilter !== "ALL") qs.set("order_status", statusFilter);
-      const [ords, outs, tbls] = await Promise.all([
-        apiFetch<FnbOrder[]>(`/fnb/orders?${qs.toString()}`, { propertyId: propId }),
-        apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
-        apiFetch<SimpleTable[]>("/fnb/tables", { propertyId: propId }),
-      ]);
+    const qs = new URLSearchParams({ limit: "80" });
+    if (outletFilter) qs.set("outlet_id", outletFilter);
+    if (statusFilter !== "ALL") qs.set("order_status", statusFilter);
+    const results = await Promise.allSettled([
+      apiFetch<FnbOrder[]>(`/fnb/orders?${qs.toString()}`, { propertyId: propId }),
+      apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
+      apiFetch<SimpleTable[]>("/fnb/tables", { propertyId: propId }),
+    ]);
+    const [ordsR, outsR, tblsR] = results;
+    if (ordsR.status === "fulfilled") {
+      const ords = ordsR.value;
       setOrders(ords);
-      setOutlets(outs);
-      setTables(tbls);
       if (selected) {
         const refreshed = ords.find((x) => x.id === selected.id);
         if (refreshed) setSelected(refreshed);
       } else if (ords.length > 0) {
         setSelected(ords[0]);
       }
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load orders");
     }
+    if (outsR.status === "fulfilled") setOutlets(outsR.value);
+    if (tblsR.status === "fulfilled") setTables(tblsR.value);
+    setError(collectSettledErrors(results, "Failed to load orders"));
   }, [propId, outletFilter, statusFilter, selected]);
 
   useEffect(() => {

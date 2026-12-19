@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
 import {
+  collectSettledErrors,
   type FnbCategory,
   type FnbMenuItem,
   type FnbModifierGroup,
@@ -71,28 +72,28 @@ export default function FnbMenuOutletsQrPage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [outs, sts, cats, mis, mgs, qrs] = await Promise.all([
-        apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
-        apiFetch<FnbStation[]>("/fnb/stations", { propertyId: propId }),
-        apiFetch<FnbCategory[]>("/fnb/categories", { propertyId: propId }),
-        apiFetch<FnbMenuItem[]>("/fnb/menu-items", { propertyId: propId }),
-        apiFetch<FnbModifierGroup[]>("/fnb/modifier-groups", { propertyId: propId }),
-        apiFetch<QrTokenRow[]>("/fnb/qr-tokens", { propertyId: propId }),
-      ]);
+    const results = await Promise.allSettled([
+      apiFetch<FnbOutlet[]>("/fnb/outlets", { propertyId: propId }),
+      apiFetch<FnbStation[]>("/fnb/stations", { propertyId: propId }),
+      apiFetch<FnbCategory[]>("/fnb/categories", { propertyId: propId }),
+      apiFetch<FnbMenuItem[]>("/fnb/menu-items", { propertyId: propId }),
+      apiFetch<FnbModifierGroup[]>("/fnb/modifier-groups", { propertyId: propId }),
+      apiFetch<QrTokenRow[]>("/fnb/qr-tokens", { propertyId: propId }),
+    ]);
+    const [outsR, stsR, catsR, misR, mgsR, qrsR] = results;
+    if (outsR.status === "fulfilled") {
+      const outs = outsR.value;
       setOutlets(outs);
-      setStations(sts);
-      setCategories(cats);
-      setItems(mis);
-      setModGroups(mgs);
-      setQrTokens(qrs);
       if (!miOutletId && outs.length > 0) setMiOutletId(outs[0].id);
       if (!stOutletId && outs.length > 0) setStOutletId(outs[0].id);
       if (!qrOutletId && outs.length > 0) setQrOutletId(outs[0].id);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load F&B catalog");
     }
+    if (stsR.status === "fulfilled") setStations(stsR.value);
+    if (catsR.status === "fulfilled") setCategories(catsR.value);
+    if (misR.status === "fulfilled") setItems(misR.value);
+    if (mgsR.status === "fulfilled") setModGroups(mgsR.value);
+    if (qrsR.status === "fulfilled") setQrTokens(qrsR.value);
+    setError(collectSettledErrors(results, "Failed to load F&B catalog"));
   }, [propId, miOutletId, stOutletId, qrOutletId]);
 
   useEffect(() => {

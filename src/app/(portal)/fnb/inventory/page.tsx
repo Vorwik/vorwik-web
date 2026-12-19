@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
-import { type FnbMenuItem } from "@/lib/fnbRealtime";
+import { collectSettledErrors, type FnbMenuItem } from "@/lib/fnbRealtime";
 
 interface IngredientRow {
   id: string;
@@ -89,27 +89,30 @@ export default function FnbInventoryPage() {
 
   const loadAll = useCallback(async () => {
     if (!propId) return;
-    try {
-      const [ings, recs, mis, movs, poList] = await Promise.all([
-        apiFetch<IngredientRow[]>("/fnb/ingredients", { propertyId: propId }),
-        apiFetch<RecipeRow[]>("/fnb/recipes", { propertyId: propId }),
-        apiFetch<FnbMenuItem[]>("/fnb/menu-items", { propertyId: propId }),
-        apiFetch<MovementRow[]>("/fnb/stock-movements", { propertyId: propId }),
-        apiFetch<PurchaseOrderRow[]>("/fnb/purchase-orders", { propertyId: propId }),
-      ]);
+    const results = await Promise.allSettled([
+      apiFetch<IngredientRow[]>("/fnb/ingredients", { propertyId: propId }),
+      apiFetch<RecipeRow[]>("/fnb/recipes", { propertyId: propId }),
+      apiFetch<FnbMenuItem[]>("/fnb/menu-items", { propertyId: propId }),
+      apiFetch<MovementRow[]>("/fnb/stock-movements", { propertyId: propId }),
+      apiFetch<PurchaseOrderRow[]>("/fnb/purchase-orders", { propertyId: propId }),
+    ]);
+    const [ingsR, recsR, misR, movsR, poR] = results;
+    if (ingsR.status === "fulfilled") {
+      const ings = ingsR.value;
       setIngredients(ings);
-      setRecipes(recs);
-      setMenuItems(mis);
-      setMovements(movs);
-      setPos(poList);
-      if (!recMenuId && mis.length) setRecMenuId(mis[0].id);
       if (!recIngId && ings.length) setRecIngId(ings[0].id);
       if (!adjIngId && ings.length) setAdjIngId(ings[0].id);
       if (!poIngId && ings.length) setPoIngId(ings[0].id);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load inventory");
     }
+    if (recsR.status === "fulfilled") setRecipes(recsR.value);
+    if (misR.status === "fulfilled") {
+      const mis = misR.value;
+      setMenuItems(mis);
+      if (!recMenuId && mis.length) setRecMenuId(mis[0].id);
+    }
+    if (movsR.status === "fulfilled") setMovements(movsR.value);
+    if (poR.status === "fulfilled") setPos(poR.value);
+    setError(collectSettledErrors(results, "Failed to load inventory"));
   }, [propId, recMenuId, recIngId, adjIngId, poIngId]);
 
   useEffect(() => {

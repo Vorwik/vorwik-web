@@ -335,3 +335,14 @@ export function useFnbRealtime({
 
   return { connected };
 }
+
+/** Collect unique error messages from Promise.allSettled without discarding fulfilled feeds. */
+export function collectSettledErrors(
+  results: readonly PromiseSettledResult<unknown>[],
+  fallback = "Failed to load"
+): string | null {
+  const errs = results
+    .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    .map((r) => (r.reason instanceof Error ? r.reason.message : fallback));
+  return errs.length > 0 ? Array.from(new Set(errs)).join(" · ") : null;
+}
