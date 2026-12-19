@@ -38,6 +38,8 @@ interface LiveFolio {
   window1Balance: number;
   window2Total: number;
   window2Balance: number;
+  groupCode?: string;
+  isMasterFolio?: boolean;
   charges: LiveChargeItem[];
 }
 
@@ -469,7 +471,18 @@ export default function BillingPage() {
                           isSel ? "bg-light-primary-container/50" : "hover:bg-light-surface-container-low/60"
                         }`}
                       >
-                        <td className="py-3 px-3 font-mono text-mono-sm font-semibold">{f.id}</td>
+                        <td className="py-3 px-3 font-mono text-mono-sm font-semibold">
+                          <div>{f.id}</div>
+                          {f.isMasterFolio ? (
+                            <span className="mt-0.5 inline-flex rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                              Group Master
+                            </span>
+                          ) : f.groupCode ? (
+                            <span className="mt-0.5 inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {f.groupCode}
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="py-3 px-3">
                           <div className="font-label text-label-md">{f.guestName}</div>
                           <div className="text-[12px] text-light-on-surface-variant">

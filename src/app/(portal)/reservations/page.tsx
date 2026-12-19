@@ -21,11 +21,16 @@ function paymentBadge(status: Reservation["paymentStatus"]) {
   switch (status) {
     case "Paid":
       return "bg-success-container text-on-success-container";
+    case "Master Billed":
+      return "bg-emerald-50 text-emerald-800 border border-emerald-200";
+    case "Partial":
     case "Deposit":
     case "Pending":
       return "bg-warning-container text-on-warning-container";
     case "Refunded":
       return "bg-light-error-container text-light-on-error-container";
+    default:
+      return "bg-slate-100 text-slate-700";
   }
 }
 
@@ -638,7 +643,19 @@ export default function ReservationsPage() {
                     }`}
                   >
                     <td className="px-gutter-md py-3 font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {res.id}
+                      <div>{res.id}</div>
+                      {res.groupCode && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab("group");
+                          }}
+                          className="mt-0.5 inline-flex items-center rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800 hover:bg-emerald-200"
+                        >
+                          {res.groupCode}
+                        </button>
+                      )}
                     </td>
                     <td className="px-gutter-md py-3 font-body text-body-md text-light-on-surface">
                       {res.guestName}

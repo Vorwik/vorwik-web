@@ -36,13 +36,14 @@ export interface Reservation {
     | "Corporate"
     | "Expedia"
     | string;
-  paymentStatus: "Paid" | "Deposit" | "Pending" | "Refunded";
+  paymentStatus: "Paid" | "Deposit" | "Pending" | "Refunded" | "Master Billed" | "Partial" | string;
   bookingStatus: "Checked In" | "Confirmed" | "Checked Out" | "Cancelled" | "No-Show";
   overviewStatus: "Checked In" | "Arriving Today" | "Due Out" | "Confirmed" | "Cancelled" | "No-Show";
   checkInDate?: string;
   checkOutDate?: string;
   specialRequests?: string;
   cancellationReason?: string;
+  groupCode?: string;
 }
 
 export const INITIAL_RESERVATIONS: Reservation[] = [
