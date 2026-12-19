@@ -49,6 +49,7 @@ interface LiveFrontDeskItem {
   etaOrTime: string;
   balance: number;
   queue: QueueTab;
+  bookingStatus?: string;
   email?: string;
   phone?: string;
   checkInDate?: string | null;
@@ -167,7 +168,7 @@ export default function FrontDeskPage() {
     nights: item.nights,
     nightlyRate: item.nightlyRate,
     balance: item.balance,
-    bookingStatus: item.queue === "arrivals" ? "Confirmed" : "Checked In",
+    bookingStatus: item.bookingStatus || (item.queue === "arrivals" ? "Confirmed" : "Checked In"),
     earlyCheckinTime: item.earlyCheckinTime,
     lateCheckoutTime: item.lateCheckoutTime,
   });
@@ -656,6 +657,17 @@ export default function FrontDeskPage() {
                   {item.vipFlag && (
                     <span className="rounded-full bg-light-primary-container text-light-on-primary-container px-2 py-0.5 font-label text-[11px]">
                       VIP
+                    </span>
+                  )}
+                  {(item.bookingStatus === "Pending" || item.bookingStatus === "Awaiting payment") && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-label text-[11px] font-semibold ${
+                        item.bookingStatus === "Awaiting payment"
+                          ? "bg-orange-100 text-orange-900 border border-orange-300"
+                          : "bg-amber-100 text-amber-900 border border-amber-300"
+                      }`}
+                    >
+                      {item.bookingStatus}
                     </span>
                   )}
                   {item.preCheckinCompleted && (

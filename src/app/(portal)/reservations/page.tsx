@@ -36,15 +36,22 @@ function paymentBadge(status: Reservation["paymentStatus"]) {
 
 function bookingBadge(status: Reservation["bookingStatus"]) {
   switch (status) {
-    case "Checked In":
-      return "bg-success-container text-on-success-container";
-    case "Confirmed":
-    case "Checked Out":
-      return "bg-light-secondary-container text-light-on-secondary-container";
-    case "No-Show":
+    case "Pending":
       return "bg-amber-100 text-amber-900 border border-amber-300";
+    case "Awaiting payment":
+      return "bg-orange-100 text-orange-900 border border-orange-300";
+    case "Confirmed":
+      return "bg-blue-100 text-blue-900 border border-blue-300";
+    case "Checked In":
+      return "bg-violet-100 text-violet-900 border border-violet-300";
+    case "Checked Out":
+      return "bg-slate-200 text-slate-700 border border-slate-300";
+    case "No-Show":
+      return "bg-stone-200 text-stone-800 border border-stone-300";
     case "Cancelled":
-      return "bg-light-error-container text-light-on-error-container";
+      return "bg-red-100 text-red-800 border border-red-300";
+    default:
+      return "bg-slate-100 text-slate-700";
   }
 }
 
@@ -95,6 +102,7 @@ export default function ReservationsPage() {
   const [mealPlanCode, setMealPlanCode] = useState("RO");
   const [packageCode, setPackageCode] = useState("");
   const [corporateCode, setCorporateCode] = useState("");
+  const [newBookingStatus, setNewBookingStatus] = useState<"Confirmed" | "Pending" | "Awaiting payment">("Confirmed");
   const [createReason, setCreateReason] = useState("");
   const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
 
@@ -260,6 +268,7 @@ export default function ReservationsPage() {
             mealPlanCode: mealPlanCode || "RO",
             packageCode: packageCode || null,
             corporateCode: corporateCode || null,
+            bookingStatus: newBookingStatus,
             reason: createReason.trim(),
           }),
         });
@@ -286,8 +295,8 @@ export default function ReservationsPage() {
           paidAmount: 0,
           channel,
           paymentStatus: "Pending",
-          bookingStatus: "Confirmed",
-          overviewStatus: "Confirmed",
+          bookingStatus: newBookingStatus,
+          overviewStatus: newBookingStatus,
         };
         setReservations([newRes, ...reservations]);
         setSelectedId(newRes.id);
@@ -563,6 +572,8 @@ export default function ReservationsPage() {
             className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface"
           >
             <option>All Statuses</option>
+            <option>Pending</option>
+            <option>Awaiting payment</option>
             <option>Confirmed</option>
             <option>Checked In</option>
             <option>Checked Out</option>
@@ -890,7 +901,67 @@ export default function ReservationsPage() {
                   <span className="material-symbols-outlined text-[16px]">qr_code_2</span>
                   Guest Stay Pass QR (Extensions &amp; Late C/O)
                 </button>
-                {selected.bookingStatus === "Confirmed" && (
+                {(selected.bookingStatus === "Pending" ||
+                  selected.bookingStatus === "Awaiting payment" ||
+                  selected.bookingStatus === "Confirmed") && (
+                  <div className="rounded border border-slate-200 bg-slate-50 p-2 space-y-1.5">
+                    <span className="text-[11px] font-label text-slate-600">Booking Status Actions</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(selected.bookingStatus === "Pending" || selected.bookingStatus === "Awaiting payment") && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/status`, {
+                              method: "POST",
+                              body: JSON.stringify({ targetStatus: "Confirmed", reason: "Confirmed by front desk" }),
+                            });
+                            await reload();
+                            setActionNotice(`${selected.id} confirmed.`);
+                          }}
+                          className="flex-1 rounded bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-2 text-xs font-semibold"
+                        >
+                          Confirm Booking
+                        </button>
+                      )}
+                      {selected.bookingStatus === "Pending" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/status`, {
+                              method: "POST",
+                              body: JSON.stringify({ targetStatus: "Awaiting payment", reason: "Payment link sent" }),
+                            });
+                            await reload();
+                            setActionNotice(`${selected.id} moved to Awaiting payment.`);
+                          }}
+                          className="flex-1 rounded border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 py-1.5 px-2 text-xs font-semibold"
+                        >
+                          Await Payment
+                        </button>
+                      )}
+                      {selected.bookingStatus === "Confirmed" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const r = window.prompt("Move reservation to Awaiting payment? Reason:", "Deposit pending") || "";
+                            if (r.trim().length < 2) return;
+                            await apiFetch(`/reservations/${encodeURIComponent(selected.id)}/status`, {
+                              method: "POST",
+                              body: JSON.stringify({ targetStatus: "Awaiting payment", reason: r.trim() }),
+                            });
+                            await reload();
+                          }}
+                          className="flex-1 rounded border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 py-1.5 px-2 text-xs font-semibold"
+                        >
+                          Hold Awaiting Payment
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {(selected.bookingStatus === "Pending" ||
+                  selected.bookingStatus === "Awaiting payment" ||
+                  selected.bookingStatus === "Confirmed") && (
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
@@ -1140,6 +1211,18 @@ export default function ReservationsPage() {
               </select>
             </label>
           </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Initial Booking Status</span>
+            <select
+              value={newBookingStatus}
+              onChange={(e) => setNewBookingStatus(e.target.value as "Confirmed" | "Pending" | "Awaiting payment")}
+              className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+            >
+              <option value="Confirmed">Confirmed (Guaranteed)</option>
+              <option value="Awaiting payment">Awaiting payment (Hold until deposit paid)</option>
+              <option value="Pending">Pending (Unconfirmed / Inquiry)</option>
+            </select>
+          </label>
           <label className="flex flex-col gap-1">
             <span className="font-label text-label-sm text-light-on-surface-variant">
               Booking Reason / Purpose <span className="text-light-error">*</span>

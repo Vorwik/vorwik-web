@@ -37,8 +37,16 @@ export interface Reservation {
     | "Expedia"
     | string;
   paymentStatus: "Paid" | "Deposit" | "Pending" | "Refunded" | "Master Billed" | "Partial" | string;
-  bookingStatus: "Checked In" | "Confirmed" | "Checked Out" | "Cancelled" | "No-Show";
-  overviewStatus: "Checked In" | "Arriving Today" | "Due Out" | "Confirmed" | "Cancelled" | "No-Show";
+  bookingStatus:
+    | "Pending"
+    | "Awaiting payment"
+    | "Confirmed"
+    | "Checked In"
+    | "Checked Out"
+    | "Cancelled"
+    | "No-Show"
+    | string;
+  overviewStatus: string;
   checkInDate?: string;
   checkOutDate?: string;
   specialRequests?: string;

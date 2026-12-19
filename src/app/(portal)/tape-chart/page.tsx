@@ -194,6 +194,8 @@ function getSourceMeta(channel?: string | null): {
 }
 
 function barColor(status: string) {
+  if (status === "Pending") return "bg-[#D97706] text-white border-[#B45309]";
+  if (status === "Awaiting payment") return "bg-[#EA580C] text-white border-[#C2410C]";
   if (status === "Checked In") return "bg-[#7C3AED] text-white border-[#5B21B6]";
   if (status === "Checked Out") return "bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-600";
   return "bg-[#2563EB] text-white border-[#1E40AF]";
@@ -226,6 +228,7 @@ export default function TapeChartPage() {
   const [bkEmail, setBkEmail] = useState("");
   const [bkPhone, setBkPhone] = useState("");
   const [bkChannel, setBkChannel] = useState("Direct");
+  const [bkBookingStatus, setBkBookingStatus] = useState<"Confirmed" | "Pending" | "Awaiting payment">("Confirmed");
   const [bkAdults, setBkAdults] = useState("2");
   const [bkChildren, setBkChildren] = useState("0");
   const [bkPackageCode, setBkPackageCode] = useState("");
@@ -501,6 +504,7 @@ export default function TapeChartPage() {
             children: Math.max(0, Number(bkChildren) || 0),
             guestsLabel: `${Math.max(1, Number(bkAdults) || 2)} Adult${Number(bkAdults) > 1 ? "s" : ""}${Number(bkChildren) > 0 ? `, ${bkChildren} Child${Number(bkChildren) > 1 ? "ren" : ""}` : ""}`,
             channel: bkChannel,
+            bookingStatus: bkBookingStatus,
             packageCode: bkPackageCode || null,
             promoCode: bkPromo.trim() || null,
             specialRequests: bkSpecial.trim(),
@@ -716,6 +720,12 @@ export default function TapeChartPage() {
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body-sm text-light-on-surface-variant">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#D97706]" /> Pending
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#EA580C]" /> Awaiting payment
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-[#2563EB]" /> Confirmed (Reserved)
             </span>
@@ -1288,6 +1298,19 @@ export default function TapeChartPage() {
               />
             </label>
           </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Initial Booking Status</span>
+            <select
+              value={bkBookingStatus}
+              onChange={(e) => setBkBookingStatus(e.target.value as "Confirmed" | "Pending" | "Awaiting payment")}
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            >
+              <option value="Confirmed">Confirmed</option>
+              <option value="Awaiting payment">Awaiting payment</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </label>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="flex flex-col gap-1">
