@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend } from "@/components/BackendProvider";
 import { API_BASE_URL, apiFetch, getAccessToken } from "@/lib/api";
+import { billingApi } from "@/lib/billingApi";
 
 interface NightAuditPreview {
   propertyName: string;
@@ -50,10 +51,23 @@ export default function NightAuditAndShiftsPage() {
   const { selectedProperty } = useAppContext();
   const { status: authStatus, activeProperty, hasPermission, reloadProperties } = useBackend();
   const canAudit = hasPermission("operations:manage");
+  const canCloseDay = hasPermission("billing:night_audit:close");
+  const canReopenDay = hasPermission("billing:night_audit:reopen");
   const canExport = hasPermission("analytics:read");
   const currency = selectedProperty.currencyCode || "USD";
 
   const [preview, setPreview] = useState<NightAuditPreview | null>(null);
+  const [naStatus, setNaStatus] = useState<{
+    businessDate: string;
+    timezone: string;
+    dayStatus: string;
+    openCashShiftsCount: number;
+    failedPostingsCount: number;
+    eligibleStays: { reservationCode: string; guestName: string; roomNumber: string; nightlyRate: number; postedForBusinessDate: boolean }[];
+    closuresHistory: { businessDate: string; status: string; roomsPosted: number; closedBy: string; reopenedBy: string; reopenReason: string }[];
+  } | null>(null);
+  const [reopenDate, setReopenDate] = useState("");
+  const [reopenReason, setReopenReason] = useState("");
   const [shifts, setShifts] = useState<CashShift[]>([]);
   const [selectedNoShows, setSelectedNoShows] = useState<string[]>([]);
   const [chargePenalty, setChargePenalty] = useState(true);
@@ -78,6 +92,7 @@ export default function NightAuditAndShiftsPage() {
       if (canAudit) {
         const na = await apiFetch<NightAuditPreview>("/night-audit/preview", { propertyId: propUuid });
         setPreview(na);
+        billingApi.getNightAuditStatus(propUuid).then((st) => setNaStatus(st as typeof naStatus)).catch(() => {});
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load audit & shift data");
@@ -336,6 +351,100 @@ export default function NightAuditAndShiftsPage() {
               />
               <span>Auto-post tonight&apos;s room charge &amp; tax to every In-House guest folio</span>
             </label>
+
+            {preview.unsettledDepartures && preview.unsettledDepartures.length > 0 && (
+              <div className="rounded-lg border border-light-error/40 bg-light-error-container/40 p-3 space-y-1">
+                <div className="font-label text-label-sm text-light-on-error-container">
+                  Unsettled Expected Departures ({preview.unsettledDepartures.length})
+                </div>
+                {preview.unsettledDepartures.map((d) => (
+                  <div key={d.code} className="text-[12px] text-light-on-error-container">
+                    {d.code} · {d.guestName} (Room {d.roomNumber} · Due Out {d.checkOutDate})
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {naStatus && (
+              <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <span>
+                    Property TZ: <strong>{naStatus.timezone}</strong> · Day State: <strong>{naStatus.dayStatus}</strong> · Open Shifts Blocker:{" "}
+                    <strong className={naStatus.openCashShiftsCount > 0 ? "text-warning" : "text-success"}>{naStatus.openCashShiftsCount}</strong>
+                  </span>
+                  {canCloseDay && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy || naStatus.dayStatus === "CLOSED"}
+                        onClick={async () => {
+                          setBusy(true);
+                          setError(null);
+                          try {
+                            const r = await billingApi.executeNightAudit({ businessDate: naStatus.businessDate }, propUuid);
+                            setNotice(`Idempotent Room-Night Execution complete: ${String(r.roomsPosted)} posted, ${String(r.roomsSkipped)} skipped.`);
+                            await loadAll();
+                          } catch (e2) {
+                            setError(e2 instanceof Error ? e2.message : "Execution failed");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="rounded border border-light-primary text-light-primary px-2.5 py-1 text-[11px]"
+                      >
+                        Run Room-Night Posting (Idempotent)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || naStatus.dayStatus === "CLOSED"}
+                        onClick={async () => {
+                          setBusy(true);
+                          setError(null);
+                          try {
+                            const r = await billingApi.closeBusinessDay({ businessDate: naStatus.businessDate, acknowledgeOpenShifts: naStatus.openCashShiftsCount > 0 }, propUuid);
+                            setNotice(`Business Day ${String(r.closedBusinessDate)} CLOSED & locked. Advanced to ${String(r.nextBusinessDate)}.`);
+                            await Promise.all([loadAll(), reloadProperties()]);
+                          } catch (e2) {
+                            setError(e2 instanceof Error ? e2.message : "Day close blocked");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="rounded bg-light-primary text-light-on-primary px-2.5 py-1 text-[11px]"
+                      >
+                        Close &amp; Lock Business Day
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {canReopenDay && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-light-outline-variant">
+                    <input type="date" value={reopenDate} onChange={(e) => setReopenDate(e.target.value)} className="rounded border px-2 py-1 text-[11px]" />
+                    <input placeholder="Manager reopen reason (min 5 chars)" value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} className="flex-1 rounded border px-2 py-1 text-[11px]" />
+                    <button
+                      type="button"
+                      disabled={!reopenDate || reopenReason.trim().length < 5 || busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await billingApi.reopenBusinessDay({ businessDate: reopenDate, reason: reopenReason }, propUuid);
+                          setNotice(`Reopened business date ${reopenDate} (audited).`);
+                          setReopenReason("");
+                          await Promise.all([loadAll(), reloadProperties()]);
+                        } catch (e2) {
+                          setError(e2 instanceof Error ? e2.message : "Reopen failed");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="rounded border border-light-error text-light-error px-2.5 py-1 text-[11px]"
+                    >
+                      Audited Reopen
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

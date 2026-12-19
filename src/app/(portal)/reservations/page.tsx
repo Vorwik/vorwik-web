@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type Reservation } from "@/data/mockData";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { BillingMasterWorkspace } from "@/components/BillingMasterWorkspace";
 import { CompanionGuestsPanel } from "@/components/CompanionGuestsPanel";
 import { GroupDayUsePanel } from "@/components/GroupDayUsePanel";
 import { GuestPicker } from "@/components/GuestPicker";
@@ -80,6 +81,7 @@ export default function ReservationsPage() {
   const [paymentFilter, setPaymentFilter] = useState("All Payments");
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [modifyModalOpen, setModifyModalOpen] = useState(false);
+  const [resFolioOpen, setResFolioOpen] = useState(false);
   const [roomChangeOpen, setRoomChangeOpen] = useState(false);
   const [qrPassOpen, setQrPassOpen] = useState(false);
   const [revertModalOpen, setRevertModalOpen] = useState(false);
@@ -930,6 +932,13 @@ export default function ReservationsPage() {
                 >
                   Open Guest Folio &amp; Record Payment
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setResFolioOpen(true)}
+                  className="w-full rounded border border-light-primary text-light-primary py-2 font-label text-label-md hover:bg-light-primary-container/20"
+                >
+                  Inspect Master Folio, Split Bills &amp; Invoices
+                </button>
                 {selected.bookingStatus !== "Confirmed" && (
                   <button
                     type="button"
@@ -1805,6 +1814,19 @@ export default function ReservationsPage() {
                 </button>
               </div>
             </form>
+          </Modal>
+          <Modal
+            open={resFolioOpen}
+            onClose={() => setResFolioOpen(false)}
+            title={`Master Folio & Invoices · ${selected.id}`}
+            subtitle={`${selected.guestName} · Room ${selected.roomNumber || "TBD"}`}
+            size="xl"
+          >
+            <BillingMasterWorkspace
+              folioCode={selected.id}
+              propertyId={selectedProperty.uuid}
+              onUpdated={reload}
+            />
           </Modal>
         </>
       )}

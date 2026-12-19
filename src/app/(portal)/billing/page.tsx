@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
+import { BillingMasterWorkspace } from "@/components/BillingMasterWorkspace";
 import { CorporateArPanel } from "@/components/CorporateArPanel";
 import { FolioCorrectionsPanel } from "@/components/FolioCorrectionsPanel";
 import { Modal } from "@/components/Modal";
@@ -981,6 +982,13 @@ export default function BillingPage() {
           </div>
         </form>
       </Modal>
+      {selected && (
+        <BillingMasterWorkspace
+          folioCode={selected.id}
+          propertyId={selectedProperty.uuid}
+          onUpdated={reload}
+        />
+      )}
       <FolioCorrectionsPanel onChanged={reload} />
         </>
       )}
