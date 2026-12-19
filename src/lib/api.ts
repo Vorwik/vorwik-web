@@ -108,6 +108,11 @@ export interface LiveProperty {
   googleReviewUrl?: string;
   mapUrl?: string;
   returningPromoCode?: string;
+  earlyCheckinFeeType?: "percent_nightly" | "flat" | "none" | string;
+  earlyCheckinFeeValue?: number;
+  lateCheckoutFeeType?: "percent_nightly" | "flat" | "none" | string;
+  lateCheckoutFeeValue?: number;
+  lateCheckoutCutoffTime?: string;
 }
 
 let inMemoryAccessToken: string | null = null;

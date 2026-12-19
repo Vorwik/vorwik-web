@@ -11,6 +11,7 @@ import { GuestPicker } from "@/components/GuestPicker";
 import { Modal } from "@/components/Modal";
 import { Pagination } from "@/components/Pagination";
 import { RoomPicker } from "@/components/RoomPicker";
+import { RoomChangeModal, StayExtensionModal } from "@/components/StayLifecycleModals";
 import { apiFetch } from "@/lib/api";
 import { escapeCsvCell } from "@/lib/html";
 import { broadcastRoomStatusChanged } from "@/lib/roomStatus";
@@ -64,6 +65,7 @@ export default function ReservationsPage() {
   const [paymentFilter, setPaymentFilter] = useState("All Payments");
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [modifyModalOpen, setModifyModalOpen] = useState(false);
+  const [roomChangeOpen, setRoomChangeOpen] = useState(false);
   const [revertModalOpen, setRevertModalOpen] = useState(false);
   const [revertReason, setRevertReason] = useState("Accidental check-in");
   const [revertBusy, setRevertBusy] = useState(false);
@@ -246,29 +248,6 @@ export default function ReservationsPage() {
       setActionError(err instanceof Error ? err.message : "Could not create reservation.");
     } finally {
       setCreateBusy(false);
-    }
-  };
-
-  const handleExtendStay = async (delta: number) => {
-    if (!selected) return;
-    setActionError("");
-    try {
-      if (isLive) {
-        await apiFetch(`/reservations/${selected.id}/nights`, {
-          method: "PATCH",
-          body: JSON.stringify({ delta }),
-        });
-        await reload();
-        broadcastRoomStatusChanged({ roomNumber: selected.roomNumber, propertyId: activeProperty?.uuid });
-      } else {
-        setReservations((prev) =>
-          prev.map((r) =>
-            r.id === selected.id ? { ...r, nights: Math.max(1, r.nights + delta) } : r
-          )
-        );
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not modify stay dates");
     }
   };
 
@@ -681,10 +660,19 @@ export default function ReservationsPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => setModifyModalOpen(true)}
-                  className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                  onClick={() => setRoomChangeOpen(true)}
+                  disabled={["Cancelled", "Checked Out", "No-Show"].includes(selected.bookingStatus)}
+                  className="w-full rounded border border-indigo-300 bg-indigo-50 text-indigo-900 py-2 font-label text-label-md hover:bg-indigo-100 disabled:opacity-40"
                 >
-                  Modify Stay Dates
+                  Room Change / Upgrade
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModifyModalOpen(true)}
+                  disabled={["Cancelled", "Checked Out", "No-Show"].includes(selected.bookingStatus)}
+                  className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface py-2 font-label text-label-md hover:bg-light-surface-container-low disabled:opacity-40"
+                >
+                  Extend / Shorten Stay Dates
                 </button>
               </div>
               <CompanionGuestsPanel reservationCode={selected.id} />
@@ -944,52 +932,66 @@ export default function ReservationsPage() {
         </Modal>
       )}
 
-      {/* Modify Stay Modal */}
+      {/* Enterprise Stay Extension & Room Change Modals */}
       {selected && (
-        <Modal
-          open={modifyModalOpen}
-          onClose={() => setModifyModalOpen(false)}
-          title={`Modify Stay — ${selected.id}`}
-          subtitle={`${selected.guestName} · ${selected.roomNumber}`}
-        >
-          <div className="flex flex-col gap-gutter-md">
-            <div className="rounded bg-light-surface-container-low p-gutter-md flex items-center justify-between">
-              <div>
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Length of Stay
-                </span>
-                <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
-                  {selected.nights} {selected.nights === 1 ? "Night" : "Nights"}
-                </p>
-              </div>
-              <div className="flex items-center gap-gutter-sm">
-                <button
-                  type="button"
-                  onClick={() => handleExtendStay(-1)}
-                  className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
-                >
-                  -
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleExtendStay(1)}
-                  className="w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setModifyModalOpen(false)}
-                className="rounded bg-light-primary text-light-on-primary px-gutter-md py-2 font-label text-label-md hover:opacity-90"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <>
+          <StayExtensionModal
+            open={modifyModalOpen}
+            target={{
+              code: selected.id,
+              guestName: selected.guestName,
+              roomNumber: selected.roomNumber,
+              roomType: selected.roomType,
+              checkInDate: (selected as Reservation & { checkInDate?: string }).checkInDate,
+              checkOutDate: (selected as Reservation & { checkOutDate?: string }).checkOutDate,
+              nights: selected.nights,
+              nightlyRate: selected.nightlyRate,
+              bookingStatus: selected.bookingStatus,
+            }}
+            currency={currency}
+            onClose={() => setModifyModalOpen(false)}
+            onExtended={async (res) => {
+              setModifyModalOpen(false);
+              await reload();
+              broadcastRoomStatusChanged({ roomNumber: selected.roomNumber, propertyId: activeProperty?.uuid });
+              setActionNotice(
+                `Updated ${selected.id} to ${res.nights} night(s) (Check-out ${res.checkOutDate})` +
+                  (res.netTotalDelta !== 0
+                    ? ` · Folio ${res.netTotalDelta > 0 ? "+" : ""}${currency} ${res.netTotalDelta.toFixed(2)}.`
+                    : ".")
+              );
+              setTimeout(() => setActionNotice(""), 5000);
+            }}
+          />
+          <RoomChangeModal
+            open={roomChangeOpen}
+            target={{
+              code: selected.id,
+              guestName: selected.guestName,
+              roomNumber: selected.roomNumber,
+              roomType: selected.roomType,
+              checkInDate: (selected as Reservation & { checkInDate?: string }).checkInDate,
+              checkOutDate: (selected as Reservation & { checkOutDate?: string }).checkOutDate,
+              nights: selected.nights,
+              nightlyRate: selected.nightlyRate,
+              bookingStatus: selected.bookingStatus,
+            }}
+            currency={currency}
+            onClose={() => setRoomChangeOpen(false)}
+            onMoved={async (res) => {
+              setRoomChangeOpen(false);
+              await reload();
+              broadcastRoomStatusChanged({ roomNumber: res.newRoom, propertyId: activeProperty?.uuid });
+              setActionNotice(
+                `Moved ${selected.id}: ${res.oldRoom} → ${res.newRoom}` +
+                  (res.grossDelta !== 0
+                    ? ` (${res.grossDelta > 0 ? "+" : ""}${currency} ${res.grossDelta.toFixed(2)} folio adj.).`
+                    : " (Original rate kept).")
+              );
+              setTimeout(() => setActionNotice(""), 5000);
+            }}
+          />
+        </>
       )}
         </>
       )}

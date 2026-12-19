@@ -21,6 +21,14 @@ import {
   normalizeRoomStatus,
 } from "@/lib/roomStatus";
 import {
+  CheckOutSettlementModal,
+  EarlyLateTimeModal,
+  RoomChangeModal,
+  StayExtensionModal,
+  type StaySummaryPayload,
+  type StayTargetRef,
+} from "@/components/StayLifecycleModals";
+import {
   buildCheckoutReviewMessage,
   buildPreCheckinMessage,
   openWhatsAppLink,
@@ -42,6 +50,17 @@ interface LiveFrontDeskItem {
   phone?: string;
   checkInDate?: string | null;
   checkOutDate?: string | null;
+  nights?: number;
+  nightlyRate?: number;
+  totalAmount?: number;
+  paidAmount?: number;
+  roomMoveCount?: number;
+  earlyCheckinApproved?: boolean;
+  earlyCheckinTime?: string;
+  earlyCheckinFee?: number;
+  lateCheckoutApproved?: boolean;
+  lateCheckoutTime?: string;
+  lateCheckoutFee?: number;
   guestIdType?: string;
   guestIdNumber?: string;
   guestNationality?: string;
@@ -82,8 +101,13 @@ export default function FrontDeskPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Legal Check-In Modal
+  // Legal Check-In Modal (+ Inline Room & Early Check-In Fee)
   const [checkInTarget, setCheckInTarget] = useState<LiveFrontDeskItem | null>(null);
+  const [checkInSummary, setCheckInSummary] = useState<StaySummaryPayload | null>(null);
+  const [checkInRoom, setCheckInRoom] = useState("");
+  const [earlyAction, setEarlyAction] = useState<"none" | "charge" | "waive">("none");
+  const [earlyAmount, setEarlyAmount] = useState("0");
+  const [earlyReason, setEarlyReason] = useState("");
   const [idType, setIdType] = useState("passport");
   const [idNumber, setIdNumber] = useState("");
   const [nationality, setNationality] = useState("");
@@ -91,6 +115,15 @@ export default function FrontDeskPage() {
   const [overrideDirty, setOverrideDirty] = useState(false);
   const [overrideDnr, setOverrideDnr] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
+
+  // R3 Enterprise Lifecycle Modals
+  const [checkOutTarget, setCheckOutTarget] = useState<StayTargetRef | null>(null);
+  const [roomChangeTarget, setRoomChangeTarget] = useState<StayTargetRef | null>(null);
+  const [extendTarget, setExtendTarget] = useState<StayTargetRef | null>(null);
+  const [timeModalState, setTimeModalState] = useState<{
+    target: StayTargetRef;
+    mode: "early_checkin" | "late_checkout";
+  } | null>(null);
 
   // Walk-In Modal
   const [walkInOpen, setWalkInOpen] = useState(false);
@@ -116,9 +149,29 @@ export default function FrontDeskPage() {
     });
   }, [items, activeTab, globalSearch]);
 
+  const toStayTarget = (item: LiveFrontDeskItem): StayTargetRef => ({
+    code: item.id,
+    guestName: item.guestName,
+    roomNumber: item.room || "",
+    roomType: item.roomType,
+    checkInDate: item.checkInDate,
+    checkOutDate: item.checkOutDate,
+    nights: item.nights,
+    nightlyRate: item.nightlyRate,
+    balance: item.balance,
+    bookingStatus: item.queue === "arrivals" ? "Confirmed" : "Checked In",
+    earlyCheckinTime: item.earlyCheckinTime,
+    lateCheckoutTime: item.lateCheckoutTime,
+  });
+
   const openCheckInModal = (item: LiveFrontDeskItem) => {
     setError(null);
     setCheckInTarget(item);
+    setCheckInSummary(null);
+    setCheckInRoom(item.room || "");
+    setEarlyAction("none");
+    setEarlyAmount("0");
+    setEarlyReason("");
     setIdType(item.guestIdType || "passport");
     setIdNumber(item.guestIdNumber || "");
     setNationality(item.guestNationality || "");
@@ -126,6 +179,21 @@ export default function FrontDeskPage() {
     setOverrideDirty(false);
     setOverrideDnr(false);
     setOverrideReason("");
+    apiFetch<StaySummaryPayload>(`/front-desk/${encodeURIComponent(item.id)}/stay-summary`)
+      .then((res) => {
+        setCheckInSummary(res);
+        if (
+          res.earlyCheckinQuote.isEarly &&
+          res.earlyCheckinFee === 0 &&
+          res.earlyCheckinQuote.suggestedGrossAmount > 0
+        ) {
+          setEarlyAction("charge");
+          setEarlyAmount(res.earlyCheckinQuote.suggestedNetAmount.toFixed(2));
+        }
+      })
+      .catch(() => {
+        // non-blocking
+      });
   };
 
   const handleConfirmCheckIn = async (e: React.FormEvent) => {
@@ -134,24 +202,37 @@ export default function FrontDeskPage() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/front-desk/${checkInTarget.id}/check-in`, {
-        method: "POST",
-        body: JSON.stringify({
-          guestIdType: idType,
-          guestIdNumber: idNumber.trim(),
-          guestNationality: nationality.trim(),
-          guestAddress: address.trim(),
-          overrideDirtyRoom: overrideDirty,
-          overrideDnr: overrideDnr,
-          overrideReason: overrideReason.trim(),
-        }),
-      });
+      const res = await apiFetch<{ room?: string; earlyCheckinFee?: number }>(
+        `/front-desk/${checkInTarget.id}/check-in`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            guestIdType: idType,
+            guestIdNumber: idNumber.trim(),
+            guestNationality: nationality.trim(),
+            guestAddress: address.trim(),
+            roomNumber: checkInRoom.trim(),
+            overrideDirtyRoom: overrideDirty,
+            overrideDnr: overrideDnr,
+            overrideReason: overrideReason.trim(),
+            earlyCheckinAction: earlyAction,
+            earlyCheckinAmount: earlyAction === "charge" ? Math.max(0, Number(earlyAmount) || 0) : null,
+            earlyCheckinReason: earlyReason.trim(),
+          }),
+        }
+      );
       const guestName = checkInTarget.guestName;
-      const room = checkInTarget.room;
+      const room = res.room || checkInRoom || checkInTarget.room;
       setCheckInTarget(null);
       await Promise.all([reload(), reloadRooms()]);
       broadcastRoomStatusChanged({ roomNumber: room || undefined, status: "Occupied", propertyId: activeProperty?.uuid });
-      setNotice(`Checked in ${guestName} into ${room} (ID/Registration saved).`);
+      setNotice(
+        `Checked in ${guestName} into ${room} (ID/Registration saved` +
+          (res.earlyCheckinFee && res.earlyCheckinFee > 0
+            ? `, Early Check-In ${currency} ${res.earlyCheckinFee.toFixed(2)} posted`
+            : "") +
+          `).`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Check-in blocked");
     } finally {
@@ -211,27 +292,6 @@ export default function FrontDeskPage() {
       </html>
     `);
     win.document.close();
-  };
-
-  const handleCheckOut = async (item: LiveFrontDeskItem, allowUnsettled = false) => {
-    setError(null);
-    try {
-      const res = await apiFetch<{ housekeepingTask?: string }>(
-        `/front-desk/${item.id}/check-out`,
-        {
-          method: "POST",
-          body: JSON.stringify({ allowUnsettled, reason: allowUnsettled ? "City Ledger / Post-Checkout Settlement" : "" }),
-        }
-      );
-      await Promise.all([reload(), reloadRooms()]);
-      broadcastRoomStatusChanged({ roomNumber: item.room || undefined, status: "Dirty", propertyId: activeProperty?.uuid });
-      setNotice(
-        `Checked out ${item.guestName} from ${item.room}.` +
-          (res.housekeepingTask ? ` Auto-created Housekeeping Turnover task ${res.housekeepingTask}.` : "")
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Check-out blocked");
-    }
   };
 
   const handleUndoCheckIn = async (item: LiveFrontDeskItem) => {
@@ -600,6 +660,21 @@ export default function FrontDeskPage() {
                       DNR ALERT
                     </span>
                   )}
+                  {item.earlyCheckinApproved && (
+                    <span className="rounded-full bg-sky-100 text-sky-900 px-2 py-0.5 font-label text-[11px]">
+                      Early C/I {item.earlyCheckinTime || "✓"}
+                    </span>
+                  )}
+                  {item.lateCheckoutApproved && (
+                    <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-label text-[11px]">
+                      Late C/O {item.lateCheckoutTime || "✓"}
+                    </span>
+                  )}
+                  {(item.roomMoveCount ?? 0) > 0 && (
+                    <span className="rounded-full bg-indigo-100 text-indigo-900 px-2 py-0.5 font-label text-[11px]">
+                      Moved &times;{item.roomMoveCount}
+                    </span>
+                  )}
                   <RoomStatusBadge status={item.readiness} size="xs" />
                 </div>
                 <div className="font-body text-body-sm text-light-on-surface-variant">
@@ -633,6 +708,27 @@ export default function FrontDeskPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setTimeModalState({ target: toStayTarget(item), mode: "early_checkin" })}
+                      className="rounded border border-sky-300 bg-sky-50 text-sky-900 px-3 py-1.5 font-label text-label-sm hover:bg-sky-100"
+                    >
+                      Early C/I
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoomChangeTarget(toStayTarget(item))}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-label text-label-sm hover:bg-light-surface-container-low"
+                    >
+                      Room Change
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExtendTarget(toStayTarget(item))}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-label text-label-sm hover:bg-light-surface-container-low"
+                    >
+                      Extend Stay
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openCheckInModal(item)}
                       className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
                     >
@@ -663,6 +759,27 @@ export default function FrontDeskPage() {
                     >
                       Reg Card
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoomChangeTarget(toStayTarget(item))}
+                      className="rounded border border-indigo-300 bg-indigo-50 text-indigo-900 px-3 py-1.5 font-label text-label-sm hover:bg-indigo-100"
+                    >
+                      Room Change
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExtendTarget(toStayTarget(item))}
+                      className="rounded border border-light-outline-variant px-3 py-1.5 font-label text-label-sm hover:bg-light-surface-container-low"
+                    >
+                      Extend Stay
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimeModalState({ target: toStayTarget(item), mode: "late_checkout" })}
+                      className="rounded border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-label text-label-sm hover:bg-amber-100"
+                    >
+                      Late C/O
+                    </button>
                     {item.balance > 0 && (
                       <button
                         type="button"
@@ -681,20 +798,11 @@ export default function FrontDeskPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleCheckOut(item, false)}
+                      onClick={() => setCheckOutTarget(toStayTarget(item))}
                       className="rounded bg-light-secondary text-light-on-secondary px-4 py-1.5 font-label text-label-sm"
                     >
-                      Check Out
+                      Check Out &amp; Folio
                     </button>
-                    {item.balance > 0 && canOverrideDirty && (
-                      <button
-                        type="button"
-                        onClick={() => handleCheckOut(item, true)}
-                        className="rounded border border-warning text-warning px-3 py-1.5 font-label text-label-sm"
-                      >
-                        City Ledger Out
-                      </button>
-                    )}
                   </>
                 )}
               </div>
@@ -769,6 +877,101 @@ export default function FrontDeskPage() {
                       />
                     )}
                   </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <span className="font-label text-label-sm">Assigned Room / Unit (Change or Assign Inline)</span>
+              <RoomPicker
+                value={checkInRoom}
+                onChange={(num) => setCheckInRoom(num)}
+                rooms={rooms}
+                showAvailableToggle
+                defaultOnlyAvailable={!checkInTarget.room}
+                placeholder="Select physical unit..."
+              />
+            </div>
+
+            {checkInSummary && (
+              <div
+                className={`rounded-lg border p-3 space-y-2 text-xs ${
+                  checkInSummary.earlyCheckinQuote.isEarly && checkInSummary.earlyCheckinFee === 0
+                    ? "border-sky-300 bg-sky-50/70"
+                    : "border-light-outline-variant bg-light-surface-container-low"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-light-on-surface">
+                    Early Check-In Policy (Std: {checkInSummary.policy.checkInTime})
+                  </span>
+                  {checkInSummary.earlyCheckinFee > 0 ? (
+                    <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-semibold">
+                      Pre-Charged ({currency} {checkInSummary.earlyCheckinFee.toFixed(2)})
+                    </span>
+                  ) : (
+                    <span className="text-sky-900 font-medium">{checkInSummary.earlyCheckinQuote.reason}</span>
+                  )}
+                </div>
+                {checkInSummary.earlyCheckinFee === 0 && (
+                  <>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          ["none", "Standard Check-In"],
+                          ["charge", "Post Early C/I Fee"],
+                          ["waive", "Waive / VIP Comp"],
+                        ] as const
+                      ).map(([act, lbl]) => (
+                        <button
+                          key={act}
+                          type="button"
+                          onClick={() => {
+                            setEarlyAction(act);
+                            if (act === "charge" && Number(earlyAmount) <= 0) {
+                              setEarlyAmount(
+                                (
+                                  checkInSummary.earlyCheckinQuote.suggestedNetAmount ||
+                                  Math.round(checkInSummary.nightlyRate * 0.5)
+                                ).toFixed(2)
+                              );
+                            }
+                          }}
+                          className={`py-1.5 px-2 rounded border font-semibold ${
+                            earlyAction === act
+                              ? "border-light-primary bg-light-primary text-light-on-primary"
+                              : "border-light-outline bg-white"
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    {earlyAction === "charge" && (
+                      <label className="flex items-center gap-2 pt-1">
+                        <span className="text-light-on-surface-variant whitespace-nowrap">
+                          Fee ({currency}):
+                        </span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={earlyAmount}
+                          onChange={(e) => setEarlyAmount(e.target.value)}
+                          className="w-32 rounded border border-light-outline px-2.5 py-1 bg-white font-mono"
+                        />
+                      </label>
+                    )}
+                    {earlyAction === "waive" && (
+                      <input
+                        type="text"
+                        value={earlyReason}
+                        onChange={(e) => setEarlyReason(e.target.value)}
+                        placeholder="Reason for waiving Early Check-In fee (e.g. Loyalty VIP)..."
+                        className="w-full rounded border border-light-outline px-2.5 py-1 bg-white"
+                      />
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -864,6 +1067,83 @@ export default function FrontDeskPage() {
           </form>
         </Modal>
       )}
+
+      {/* R3 Enterprise Checkout, Room Change, Stay Extension & Early/Late Time Modals */}
+      <CheckOutSettlementModal
+        open={!!checkOutTarget}
+        target={checkOutTarget}
+        currency={currency}
+        propertyName={selectedProperty.name}
+        canOverrideUnsettled={canOverrideDirty}
+        onClose={() => setCheckOutTarget(null)}
+        onCompleted={async (res) => {
+          await Promise.all([reload(), reloadRooms()]);
+          broadcastRoomStatusChanged({
+            roomNumber: res.room || undefined,
+            status: "Dirty",
+            propertyId: activeProperty?.uuid,
+          });
+          setNotice(
+            `Checked out ${res.guestName} from ${res.room}` +
+              (res.lateCheckoutFee > 0 ? ` (Late C/O ${currency} ${res.lateCheckoutFee.toFixed(2)})` : "") +
+              (res.housekeepingTask ? ` · Created Turnover ${res.housekeepingTask}.` : ".")
+          );
+        }}
+      />
+
+      <RoomChangeModal
+        open={!!roomChangeTarget}
+        target={roomChangeTarget}
+        currency={currency}
+        rooms={rooms}
+        onClose={() => setRoomChangeTarget(null)}
+        onMoved={async (res) => {
+          setRoomChangeTarget(null);
+          await Promise.all([reload(), reloadRooms()]);
+          broadcastRoomStatusChanged({ roomNumber: res.newRoom, propertyId: activeProperty?.uuid });
+          setNotice(
+            `Moved stay from ${res.oldRoom} → ${res.newRoom}` +
+              (res.grossDelta !== 0
+                ? ` (${res.grossDelta > 0 ? "+" : ""}${currency} ${res.grossDelta.toFixed(2)} folio adj.).`
+                : " (Rate preserved).")
+          );
+        }}
+      />
+
+      <StayExtensionModal
+        open={!!extendTarget}
+        target={extendTarget}
+        currency={currency}
+        onClose={() => setExtendTarget(null)}
+        onExtended={async (res) => {
+          setExtendTarget(null);
+          await Promise.all([reload(), reloadRooms()]);
+          broadcastRoomStatusChanged({ propertyId: activeProperty?.uuid });
+          setNotice(
+            `Updated stay to ${res.nights} night(s) (Check-out ${res.checkOutDate})` +
+              (res.netTotalDelta !== 0
+                ? ` · Folio adjusted ${res.netTotalDelta > 0 ? "+" : ""}${currency} ${res.netTotalDelta.toFixed(2)}.`
+                : ".")
+          );
+        }}
+      />
+
+      <EarlyLateTimeModal
+        open={!!timeModalState}
+        mode={timeModalState?.mode || "early_checkin"}
+        target={timeModalState?.target || null}
+        currency={currency}
+        onClose={() => setTimeModalState(null)}
+        onSaved={async (res) => {
+          const modeLabel = timeModalState?.mode === "early_checkin" ? "Early Check-In" : "Late Check-Out";
+          setTimeModalState(null);
+          await Promise.all([reload(), reloadRooms()]);
+          setNotice(
+            `${modeLabel} approved for ${res.requestedTime}` +
+              (res.feePosted > 0 ? ` (${currency} ${res.feePosted.toFixed(2)} posted to folio).` : ".")
+          );
+        }}
+      />
 
       {/* Walk-In Modal */}
       <Modal open={walkInOpen} onClose={() => setWalkInOpen(false)} title="Express Walk-In Check-In">

@@ -28,6 +28,11 @@ export default function SettingsPage() {
   const [address, setAddress] = useState("");
   const [checkInTime, setCheckInTime] = useState("15:00");
   const [checkOutTime, setCheckOutTime] = useState("11:00");
+  const [earlyCheckinFeeType, setEarlyCheckinFeeType] = useState("percent_nightly");
+  const [earlyCheckinFeeValue, setEarlyCheckinFeeValue] = useState("50");
+  const [lateCheckoutFeeType, setLateCheckoutFeeType] = useState("percent_nightly");
+  const [lateCheckoutFeeValue, setLateCheckoutFeeValue] = useState("50");
+  const [lateCheckoutCutoffTime, setLateCheckoutCutoffTime] = useState("14:00");
   const [currencyCode, setCurrencyCode] = useState("USD");
   const [taxMode, setTaxMode] = useState("exclusive");
   const [taxRatePct, setTaxRatePct] = useState("10.0");
@@ -58,6 +63,11 @@ export default function SettingsPage() {
     setAddress(activeProperty.address || "");
     setCheckInTime(activeProperty.checkInTime || "15:00");
     setCheckOutTime(activeProperty.checkOutTime || "11:00");
+    setEarlyCheckinFeeType(activeProperty.earlyCheckinFeeType || "percent_nightly");
+    setEarlyCheckinFeeValue(String(activeProperty.earlyCheckinFeeValue ?? 50));
+    setLateCheckoutFeeType(activeProperty.lateCheckoutFeeType || "percent_nightly");
+    setLateCheckoutFeeValue(String(activeProperty.lateCheckoutFeeValue ?? 50));
+    setLateCheckoutCutoffTime(activeProperty.lateCheckoutCutoffTime || "14:00");
     setCurrencyCode(activeProperty.currencyCode || "USD");
     setTaxMode(activeProperty.taxMode || "exclusive");
     setTaxRatePct(String(activeProperty.taxRatePct ?? 0));
@@ -106,6 +116,11 @@ export default function SettingsPage() {
           address: address.trim(),
           checkInTime,
           checkOutTime,
+          earlyCheckinFeeType,
+          earlyCheckinFeeValue: Math.max(0, Number(earlyCheckinFeeValue) || 0),
+          lateCheckoutFeeType,
+          lateCheckoutFeeValue: Math.max(0, Number(lateCheckoutFeeValue) || 0),
+          lateCheckoutCutoffTime: lateCheckoutCutoffTime || "14:00",
           currency: currencyCode,
           currencyCode,
           taxMode,
@@ -358,6 +373,67 @@ export default function SettingsPage() {
                 type="time"
                 value={checkOutTime}
                 onChange={(e) => setCheckOutTime(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-gutter-md pt-2 border-t border-light-outline-variant">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Early Check-In Rule</span>
+              <select
+                value={earlyCheckinFeeType}
+                onChange={(e) => setEarlyCheckinFeeType(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-2.5 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="percent_nightly">% of Nightly Rate</option>
+                <option value="flat">Flat Fee ({currencyCode})</option>
+                <option value="none">Complimentary</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Early C/I Fee Value</span>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                disabled={earlyCheckinFeeType === "none"}
+                value={earlyCheckinFeeValue}
+                onChange={(e) => setEarlyCheckinFeeValue(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface disabled:opacity-50"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Late Check-Out Rule</span>
+              <select
+                value={lateCheckoutFeeType}
+                onChange={(e) => setLateCheckoutFeeType(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-2.5 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="percent_nightly">% of Nightly Rate</option>
+                <option value="flat">Flat Fee ({currencyCode})</option>
+                <option value="none">Complimentary</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Late C/O Fee Value</span>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                disabled={lateCheckoutFeeType === "none"}
+                value={lateCheckoutFeeValue}
+                onChange={(e) => setLateCheckoutFeeValue(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface disabled:opacity-50"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Full-Night Cutoff</span>
+              <input
+                type="time"
+                value={lateCheckoutCutoffTime}
+                onChange={(e) => setLateCheckoutCutoffTime(e.target.value)}
+                title="Departures past this cutoff trigger 1 full night fee"
                 className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface"
               />
             </label>
