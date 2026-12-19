@@ -42,6 +42,7 @@ const PUBLIC_MARKETING_PREFIXES = [
   "/checkin/",
   "/stay/",
   "/driver/",
+  "/fnb/qr/",
 ];
 
 function isPublicSeoRoute(pathname: string): boolean {

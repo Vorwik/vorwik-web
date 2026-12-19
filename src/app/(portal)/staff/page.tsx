@@ -12,9 +12,14 @@ type StaffRole =
   | "Administrator"
   | "Executive Staff"
   | "Manager"
+  | "F&B Manager"
   | "Receptionist"
-  | "Housekeeping"
+  | "Waiter"
   | "Kitchen / Chef"
+  | "Bartender"
+  | "Cashier"
+  | "Inventory Manager"
+  | "Housekeeping"
   | "Maintenance"
   | "Accountant";
 
@@ -65,9 +70,14 @@ const ALL_ROLES: StaffRole[] = [
   "Administrator",
   "Executive Staff",
   "Manager",
+  "F&B Manager",
   "Receptionist",
-  "Housekeeping",
+  "Waiter",
   "Kitchen / Chef",
+  "Bartender",
+  "Cashier",
+  "Inventory Manager",
+  "Housekeeping",
   "Maintenance",
   "Accountant",
 ];

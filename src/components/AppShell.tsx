@@ -138,6 +138,76 @@ const NAV_ITEMS: NavItem[] = [
     requiredTier: "pro",
   },
   {
+    label: "F&B Dashboard",
+    href: "/fnb",
+    icon: "restaurant",
+    searchPlaceholder: "Search outlets, orders, or F&B KPIs...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "Waiter POS",
+    href: "/fnb/pos",
+    icon: "point_of_sale",
+    searchPlaceholder: "Search menu items or tables...",
+    requiredPermission: "fnb:orders:write",
+  },
+  {
+    label: "Kitchen KOT",
+    href: "/fnb/kot",
+    icon: "outdoor_grill",
+    searchPlaceholder: "Search KOT ticket or order...",
+    requiredPermission: "fnb:kot:manage",
+  },
+  {
+    label: "Bar BOT",
+    href: "/fnb/bot",
+    icon: "local_bar",
+    searchPlaceholder: "Search BOT drink ticket or order...",
+    requiredPermission: "fnb:bot:manage",
+  },
+  {
+    label: "F&B Orders",
+    href: "/fnb/orders",
+    icon: "receipt",
+    searchPlaceholder: "Search F&B order number, table, or room...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "Tables & Room Svc",
+    href: "/fnb/tables",
+    icon: "table_restaurant",
+    searchPlaceholder: "Search dining table or in-house room...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "Menu, Outlets & QR",
+    href: "/fnb/menu",
+    icon: "menu_book",
+    searchPlaceholder: "Search dishes, categories, stations, or QR...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "F&B Inventory",
+    href: "/fnb/inventory",
+    icon: "inventory_2",
+    searchPlaceholder: "Search ingredients, recipes, or POs...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "F&B Billing & Shifts",
+    href: "/fnb/billing",
+    icon: "payments",
+    searchPlaceholder: "Search split bills, cash registers, or shifts...",
+    requiredPermission: "fnb:read",
+  },
+  {
+    label: "F&B Reports & Promos",
+    href: "/fnb/reports",
+    icon: "insights",
+    searchPlaceholder: "Search F&B sales, prep metrics, or promos...",
+    requiredPermission: "fnb:reports:read",
+  },
+  {
     label: "Billing & Payments",
     href: "/billing",
     icon: "receipt_long",
@@ -299,7 +369,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/driver/") ||
     pathname.startsWith("/feedback/") ||
     pathname.startsWith("/pulse/") ||
-    pathname.startsWith("/dining-vote/");
+    pathname.startsWith("/dining-vote/") ||
+    pathname.startsWith("/fnb/qr/");
 
   // Strict Production Auth Guard on all PMS routes
   useEffect(() => {
