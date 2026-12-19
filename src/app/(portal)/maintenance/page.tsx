@@ -18,6 +18,7 @@ interface MaintenanceTicket {
   roomNumber: string;
   title: string;
   description: string;
+  category?: string;
   priority: "Low" | "Normal" | "High" | "Urgent";
   status: "Open" | "In Progress" | "Resolved";
   blocksRoom: boolean;
@@ -25,9 +26,45 @@ interface MaintenanceTicket {
   oooEndDate: string | null;
   reportedBy: string;
   assignedTo: string | null;
+  assignedBy?: string;
+  assignedAt?: string | null;
+  startedAt?: string | null;
+  resolvedBy?: string;
+  resolutionNotes?: string;
+  estimatedCost?: number;
   resolvedAt: string | null;
   createdAt: string | null;
 }
+
+interface MaintenanceEvent {
+  id: string;
+  ticketCode?: string;
+  eventType: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: string;
+  fromStatus: string;
+  toStatus: string;
+  assignedTo: string | null;
+  notes: string;
+  createdAt: string | null;
+}
+
+interface StaffOption {
+  id: string;
+  name: string;
+  role: string;
+}
+
+const FAULT_CATEGORIES = [
+  "General",
+  "Plumbing",
+  "Electrical",
+  "HVAC / AC",
+  "Furniture / Carpentry",
+  "IT / Wi-Fi",
+  "Appliances",
+];
 
 interface RoomRef {
   id: string;
@@ -52,8 +89,9 @@ export default function MaintenancePage() {
   const { data: tickets, loading, reload } = useServiceData<MaintenanceTicket[]>("/maintenance", []);
   const { data: blocksData, reload: reloadBlocks } = useServiceData<RoomBlocksResponse | null>("/rooms/blocks?include_released=true", null);
   const { data: rooms, reload: reloadRooms } = useServiceData<RoomRef[]>("/rooms", []);
+  const { data: staffList } = useServiceData<StaffOption[]>("/staff", []);
 
-  const [sectionTab, setSectionTab] = useState<"blocks" | "tickets">("blocks");
+  const [sectionTab, setSectionTab] = useState<"tickets" | "blocks" | "history">("tickets");
   const [blockFilter, setBlockFilter] = useState<"ALL" | "MAINTENANCE_ALL" | "OWNER" | "RELEASED">("ALL");
   const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState<RoomBlockItem | null>(null);
@@ -61,13 +99,14 @@ export default function MaintenancePage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [localSearch, setLocalSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"All" | "Open" | "Resolved">("All");
+  const [statusFilter, setStatusFilter] = useState<"All" | "Open" | "In Progress" | "Resolved">("All");
   const [priorityFilter, setPriorityFilter] = useState<"All" | "Urgent" | "High" | "Normal" | "Low">("All");
   const [roomFilter, setRoomFilter] = useState("All");
   const [oooOnly, setOooOnly] = useState(false);
   const [roomNumber, setRoomNumber] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("General");
   const [priority, setPriority] = useState<"Low" | "Normal" | "High" | "Urgent">("High");
   const [blocksRoom, setBlocksRoom] = useState(true);
   const [oooStart, setOooStart] = useState(new Date().toISOString().slice(0, 10));
@@ -75,6 +114,26 @@ export default function MaintenancePage() {
     new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
   );
   const [assignedTo, setAssignedTo] = useState("");
+  const [estimatedCost, setEstimatedCost] = useState("0");
+
+  // Assign / Close / Ticket History / Room History states
+  const [assignTarget, setAssignTarget] = useState<MaintenanceTicket | null>(null);
+  const [assignTech, setAssignTech] = useState("");
+  const [assignNotes, setAssignNotes] = useState("");
+  const [resolveTarget, setResolveTarget] = useState<MaintenanceTicket | null>(null);
+  const [resolveNotes, setResolveNotes] = useState("");
+  const [resolveCost, setResolveCost] = useState("");
+  const [historyTarget, setHistoryTarget] = useState<MaintenanceTicket | null>(null);
+  const [ticketEvents, setTicketEvents] = useState<MaintenanceEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [roomHistTarget, setRoomHistTarget] = useState("");
+  const [roomHistData, setRoomHistData] = useState<{
+    roomNumber: string;
+    summary: { totalFaults: number; openFaults: number; resolvedFaults: number; totalCost: number };
+    tickets: MaintenanceTicket[];
+    events: MaintenanceEvent[];
+  } | null>(null);
+  const [roomHistLoading, setRoomHistLoading] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +151,8 @@ export default function MaintenancePage() {
   const visible = useMemo(() => {
     const q = (localSearch || globalSearch).trim().toLowerCase();
     return tickets.filter((t) => {
-      if (statusFilter === "Open" && t.status === "Resolved") return false;
+      if (statusFilter === "Open" && t.status !== "Open") return false;
+      if (statusFilter === "In Progress" && t.status !== "In Progress") return false;
       if (statusFilter === "Resolved" && t.status !== "Resolved") return false;
       if (priorityFilter !== "All" && t.priority !== priorityFilter) return false;
       if (roomFilter !== "All" && t.roomNumber !== roomFilter) return false;
@@ -102,6 +162,8 @@ export default function MaintenancePage() {
         t.id.toLowerCase().includes(q) ||
         t.roomNumber.toLowerCase().includes(q) ||
         t.title.toLowerCase().includes(q) ||
+        (t.assignedTo || "").toLowerCase().includes(q) ||
+        (t.category || "").toLowerCase().includes(q) ||
         (t.description || "").toLowerCase().includes(q)
       );
     });
@@ -141,16 +203,20 @@ export default function MaintenancePage() {
           roomNumber: targetRoom,
           title: title.trim(),
           description: description.trim(),
+          category,
           priority,
           blocksRoom,
           oooStartDate: blocksRoom ? oooStart : null,
           oooEndDate: blocksRoom ? oooEnd : null,
           assignedTo: assignedTo.trim() || null,
+          estimatedCost: Number(estimatedCost) || 0,
         }),
       });
       setCreateOpen(false);
       setTitle("");
       setDescription("");
+      setAssignedTo("");
+      setEstimatedCost("0");
       await Promise.all([reload(), reloadRooms(), reloadBlocks()]);
       broadcastRoomStatusChanged({
         roomNumber: targetRoom,
@@ -168,27 +234,117 @@ export default function MaintenancePage() {
     }
   };
 
-  const handleResolve = async (ticket: MaintenanceTicket) => {
+  const handleAssignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignTarget || assignTech.trim().length < 2) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/maintenance/${encodeURIComponent(assignTarget.id)}/assign`, {
+        method: "POST",
+        body: JSON.stringify({ assignedTo: assignTech.trim(), notes: assignNotes.trim() }),
+      });
+      setAssignTarget(null);
+      setAssignTech("");
+      setAssignNotes("");
+      await reload();
+      setNotice(`Assigned ${assignTarget.id} (${assignTarget.roomNumber}) to ${assignTech.trim()} → In Progress.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to assign technician");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openResolveModal = (ticket: MaintenanceTicket) => {
+    setResolveTarget(ticket);
+    setResolveNotes(ticket.resolutionNotes || "");
+    setResolveCost(String(ticket.estimatedCost ?? 0));
+  };
+
+  const handleResolveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolveTarget) return;
+    setBusy(true);
     setError(null);
     try {
       const res = await apiFetch<{ housekeepingTask: string }>(
-        `/maintenance/${ticket.id}/resolve`,
+        `/maintenance/${encodeURIComponent(resolveTarget.id)}/resolve`,
         {
           method: "POST",
-          body: JSON.stringify({ resolutionNotes: "Repaired and ready for housekeeping inspection" }),
+          body: JSON.stringify({
+            resolutionNotes: resolveNotes.trim() || "Repaired and ready for housekeeping inspection",
+            actualCost: resolveCost.trim() ? Number(resolveCost) : undefined,
+          }),
         }
       );
+      const closedCode = resolveTarget.id;
+      const closedRoom = resolveTarget.roomNumber;
+      setResolveTarget(null);
       await Promise.all([reload(), reloadRooms(), reloadBlocks()]);
       broadcastRoomStatusChanged({
-        roomNumber: ticket.roomNumber,
+        roomNumber: closedRoom,
         status: "Dirty",
         propertyId: activeProperty?.uuid,
       });
       setNotice(
-        `Resolved ${ticket.id} (${ticket.roomNumber}). Blocked lock released & Housekeeping task ${res.housekeepingTask} auto-created (Room → Dirty).`
+        `Closed ${closedCode} (${closedRoom}). OOO block released & Housekeeping task ${res.housekeepingTask} auto-created (Room → Dirty).`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to resolve ticket");
+      setError(err instanceof Error ? err.message : "Failed to close maintenance fault");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReopenTicket = async (ticket: MaintenanceTicket) => {
+    const reason = window.prompt(`Reopen ${ticket.id} (${ticket.roomNumber})? Enter reason:`, "Fault recurred");
+    if (!reason || reason.trim().length < 2) return;
+    setError(null);
+    try {
+      await apiFetch(`/maintenance/${encodeURIComponent(ticket.id)}/reopen`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      await reload();
+      setNotice(`Reopened ${ticket.id} (${ticket.roomNumber}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reopen ticket");
+    }
+  };
+
+  const openTicketHistory = async (ticket: MaintenanceTicket) => {
+    setHistoryTarget(ticket);
+    setTicketEvents([]);
+    setEventsLoading(true);
+    try {
+      const res = await apiFetch<{ events: MaintenanceEvent[] }>(`/maintenance/${encodeURIComponent(ticket.id)}/history`);
+      setTicketEvents(res.events || []);
+    } catch {
+      setTicketEvents([]);
+    } finally {
+      setEventsLoading(false);
+    }
+  };
+
+  const loadRoomHistory = async (rn: string) => {
+    const clean = rn.trim();
+    if (!clean) return;
+    setRoomHistTarget(clean);
+    setSectionTab("history");
+    setRoomHistLoading(true);
+    try {
+      const res = await apiFetch<{
+        roomNumber: string;
+        summary: { totalFaults: number; openFaults: number; resolvedFaults: number; totalCost: number };
+        tickets: MaintenanceTicket[];
+        events: MaintenanceEvent[];
+      }>(`/maintenance/rooms/${encodeURIComponent(clean)}/history`);
+      setRoomHistData(res);
+    } catch {
+      setRoomHistData(null);
+    } finally {
+      setRoomHistLoading(false);
     }
   };
 
@@ -264,7 +420,18 @@ export default function MaintenancePage() {
       </div>
 
       {/* Section Switcher */}
-      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-2">
+        <button
+          type="button"
+          onClick={() => setSectionTab("tickets")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            sectionTab === "tickets"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Maintenance Fault Log ({tickets.length})
+        </button>
         <button
           type="button"
           onClick={() => setSectionTab("blocks")}
@@ -278,14 +445,19 @@ export default function MaintenancePage() {
         </button>
         <button
           type="button"
-          onClick={() => setSectionTab("tickets")}
+          onClick={() => {
+            setSectionTab("history");
+            if (!roomHistTarget && rooms[0]?.number) {
+              void loadRoomHistory(rooms[0].number);
+            }
+          }}
           className={`px-4 py-2 rounded font-label text-label-md ${
-            sectionTab === "tickets"
+            sectionTab === "history"
               ? "bg-light-primary-container text-light-on-primary-container"
               : "text-light-on-surface-variant hover:bg-light-surface-container-low"
           }`}
         >
-          Maintenance Work Orders ({tickets.length})
+          Room Repair History
         </button>
       </div>
 
@@ -525,12 +697,13 @@ export default function MaintenancePage() {
         <select
           aria-label="Filter by status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "All" | "Open" | "Resolved")}
+          onChange={(e) => setStatusFilter(e.target.value as "All" | "Open" | "In Progress" | "Resolved")}
           className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 font-label text-xs text-light-on-surface"
         >
           <option value="All">All Statuses</option>
-          <option value="Open">Open</option>
-          <option value="Resolved">Resolved</option>
+          <option value="Open">Open (Unassigned)</option>
+          <option value="In Progress">In Progress (Assigned)</option>
+          <option value="Resolved">Resolved / Closed</option>
         </select>
         <select
           aria-label="Filter by priority"
@@ -604,7 +777,8 @@ export default function MaintenancePage() {
               <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
                 <th className="py-3 px-4">Ticket</th>
                 <th className="py-3 px-4">Room</th>
-                <th className="py-3 px-4">Issue</th>
+                <th className="py-3 px-4">Fault &amp; Category</th>
+                <th className="py-3 px-4">Assigned To</th>
                 <th className="py-3 px-4">Priority</th>
                 <th className="py-3 px-4">OOO Date Block</th>
                 <th className="py-3 px-4">Status</th>
@@ -614,19 +788,52 @@ export default function MaintenancePage() {
             <tbody className="divide-y divide-light-outline-variant text-body-sm">
               {visible.slice((page - 1) * pageSize, page * pageSize).map((t) => (
                 <tr key={t.id} className="hover:bg-light-surface-container-low/50">
-                  <td className="py-3 px-4 font-mono text-mono-sm">{t.id}</td>
+                  <td className="py-3 px-4 font-mono text-mono-sm">
+                    <div>{t.id}</div>
+                    <div className="text-[10px] text-light-on-surface-variant">
+                      {t.createdAt ? t.createdAt.slice(0, 10) : ""}
+                    </div>
+                  </td>
                   <td className="py-3 px-4 font-mono text-mono-sm font-semibold">
                     <div className="flex items-center gap-2">
-                      <span>{t.roomNumber}</span>
+                      <button
+                        type="button"
+                        onClick={() => loadRoomHistory(t.roomNumber)}
+                        title={`View full repair history for ${t.roomNumber}`}
+                        className="hover:underline text-light-primary"
+                      >
+                        {t.roomNumber}
+                      </button>
                       {t.status !== "Resolved" && (
                         <RoomStatusBadge status={t.blocksRoom ? "Blocked" : "Maintenance"} size="xs" />
                       )}
                     </div>
                   </td>
                   <td className="py-3 px-4">
-                    <div className="font-label text-label-md text-light-on-surface">{t.title}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-label text-label-md text-light-on-surface">{t.title}</span>
+                      {t.category && (
+                        <span className="rounded bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-label">
+                          {t.category}
+                        </span>
+                      )}
+                    </div>
                     {t.description && (
                       <div className="text-light-on-surface-variant text-[12px]">{t.description}</div>
+                    )}
+                    {t.resolutionNotes && (
+                      <div className="text-emerald-700 text-[11px] mt-0.5">
+                        Resolution: {t.resolutionNotes}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 text-xs">
+                    {t.assignedTo ? (
+                      <span className="rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 font-label">
+                        {t.assignedTo}
+                      </span>
+                    ) : (
+                      <span className="text-light-on-surface-variant italic">Unassigned</span>
                     )}
                   </td>
                   <td className="py-3 px-4">
@@ -644,22 +851,58 @@ export default function MaintenancePage() {
                     )}
                   </td>
                   <td className="py-3 px-4 font-label">
-                    <span className={t.status === "Resolved" ? "text-success" : "text-warning"}>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] ${
+                        t.status === "Resolved"
+                          ? "bg-[#DCFCE7] text-[#166534]"
+                          : t.status === "In Progress"
+                            ? "bg-[#DBEAFE] text-[#1E40AF]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
+                      }`}
+                    >
                       {t.status}
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
-                    {t.status !== "Resolved" ? (
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleResolve(t)}
-                        className="rounded bg-light-primary text-light-on-primary px-3 py-1.5 font-label text-label-sm"
+                        onClick={() => openTicketHistory(t)}
+                        className="rounded border border-light-outline-variant px-2 py-1 font-label text-[11px] hover:bg-light-surface-container-low"
                       >
-                        Resolve &amp; Inspect
+                        Timeline
                       </button>
-                    ) : (
-                      <span className="text-light-on-surface-variant text-label-sm">Completed</span>
-                    )}
+                      {t.status !== "Resolved" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignTarget(t);
+                              setAssignTech(t.assignedTo || staffList[0]?.name || "");
+                              setAssignNotes("");
+                            }}
+                            className="rounded border border-indigo-300 bg-indigo-50 text-indigo-800 px-2.5 py-1 font-label text-[11px] hover:bg-indigo-100"
+                          >
+                            {t.assignedTo ? "Reassign" : "Assign"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openResolveModal(t)}
+                            className="rounded bg-light-primary text-light-on-primary px-2.5 py-1 font-label text-[11px]"
+                          >
+                            Close Fault
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleReopenTicket(t)}
+                          className="rounded border border-amber-300 text-amber-800 px-2 py-1 font-label text-[11px] hover:bg-amber-50"
+                        >
+                          Reopen
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -720,10 +963,40 @@ export default function MaintenancePage() {
             />
           </label>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Fault Category</span>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                {FAULT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Assign Technician (Optional)</span>
+              <input
+                list="maint-staff-options"
+                placeholder="Select or type technician name..."
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+              <datalist id="maint-staff-options">
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.name}>{s.role}</option>
+                ))}
+              </datalist>
+            </label>
+          </div>
+
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm">Details &amp; Assigned Technician</span>
+            <span className="font-label text-label-sm">Fault Description &amp; Notes</span>
             <input
-              placeholder="Optional technician notes..."
+              placeholder="Describe the issue in detail..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
@@ -779,6 +1052,220 @@ export default function MaintenancePage() {
       </Modal>
       </div>
       )}
+
+      {sectionTab === "history" && (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 flex flex-wrap items-end gap-3">
+            <div className="min-w-[240px] flex-1">
+              <span className="font-label text-label-sm block mb-1">Inspect Maintenance History by Unit</span>
+              <RoomPicker
+                value={roomHistTarget}
+                onChange={(num) => void loadRoomHistory(num)}
+                rooms={rooms}
+                placeholder="Select room, villa, or dorm unit..."
+              />
+            </div>
+            {roomHistData && (
+              <div className="flex flex-wrap gap-3 text-xs">
+                <div className="rounded border border-light-outline-variant px-3 py-2">
+                  <span className="text-light-on-surface-variant block">Total Faults</span>
+                  <strong className="text-base">{roomHistData.summary.totalFaults}</strong>
+                </div>
+                <div className="rounded border border-light-outline-variant px-3 py-2">
+                  <span className="text-light-on-surface-variant block">Open / Active</span>
+                  <strong className="text-base text-warning">{roomHistData.summary.openFaults}</strong>
+                </div>
+                <div className="rounded border border-light-outline-variant px-3 py-2">
+                  <span className="text-light-on-surface-variant block">Resolved</span>
+                  <strong className="text-base text-success">{roomHistData.summary.resolvedFaults}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {roomHistLoading ? (
+            <div className="p-8 text-center text-light-on-surface-variant">Loading unit repair history...</div>
+          ) : roomHistData ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 space-y-3">
+                <h3 className="font-headline text-title-sm">
+                  Work Orders for {roomHistData.roomNumber} ({roomHistData.tickets.length})
+                </h3>
+                {roomHistData.tickets.length === 0 ? (
+                  <p className="text-xs text-light-on-surface-variant">Zero faults recorded for this room.</p>
+                ) : (
+                  <div className="space-y-2.5 max-h-[420px] overflow-y-auto">
+                    {roomHistData.tickets.map((t) => (
+                      <div key={t.id} className="rounded border border-light-outline-variant p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold">{t.id} · {t.title}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-label">{t.status}</span>
+                        </div>
+                        <div className="text-light-on-surface-variant">
+                          Category: {t.category || "General"} · Priority: {t.priority} · Assigned: {t.assignedTo || "Unassigned"}
+                        </div>
+                        {t.resolutionNotes && (
+                          <div className="text-emerald-700">Resolution: {t.resolutionNotes}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4 space-y-3">
+                <h3 className="font-headline text-title-sm">
+                  Chronological Repair Audit Log ({roomHistData.events.length})
+                </h3>
+                {roomHistData.events.length === 0 ? (
+                  <p className="text-xs text-light-on-surface-variant">No timeline events recorded.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto text-xs">
+                    {roomHistData.events.map((ev) => (
+                      <div key={ev.id} className="border-b border-light-outline-variant/60 pb-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold uppercase text-[11px] text-light-primary">
+                            {ev.ticketCode ? `${ev.ticketCode} · ` : ""}{ev.eventType}
+                          </span>
+                          <span className="font-mono text-[10px] text-light-on-surface-variant">
+                            {ev.createdAt ? ev.createdAt.slice(0, 16).replace("T", " ") : ""}
+                          </span>
+                        </div>
+                        <div className="text-light-on-surface mt-0.5">{ev.notes}</div>
+                        <div className="text-[11px] text-light-on-surface-variant">
+                          By {ev.actorName || ev.actorEmail || "Staff"} ({ev.actorRole || "Staff"})
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="p-8 text-center text-light-on-surface-variant">Select a room to view its repair history.</div>
+          )}
+        </div>
+      )}
+
+      {/* Assign Technician Modal */}
+      <Modal
+        open={Boolean(assignTarget)}
+        onClose={() => setAssignTarget(null)}
+        title={assignTarget ? `Assign Fault · ${assignTarget.id} (${assignTarget.roomNumber})` : "Assign Fault"}
+        subtitle="Moves ticket to In Progress and records assignment in Maintenance Audit Log"
+      >
+        <form onSubmit={handleAssignSubmit} className="space-y-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Technician / Staff Member</span>
+            <input
+              required
+              minLength={2}
+              list="assign-staff-options"
+              value={assignTech}
+              onChange={(e) => setAssignTech(e.target.value)}
+              placeholder="e.g. Kamal Perera"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+            <datalist id="assign-staff-options">
+              {staffList.map((s) => (
+                <option key={s.id} value={s.name}>{s.role}</option>
+              ))}
+            </datalist>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Instructions / Assignment Note (Optional)</span>
+            <input
+              value={assignNotes}
+              onChange={(e) => setAssignNotes(e.target.value)}
+              placeholder="e.g. Replace AC capacitor and test cooling"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setAssignTarget(null)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60">
+              {busy ? "Assigning..." : "Confirm Assignment"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Close / Resolve Fault Modal */}
+      <Modal
+        open={Boolean(resolveTarget)}
+        onClose={() => setResolveTarget(null)}
+        title={resolveTarget ? `Close Fault · ${resolveTarget.id} (${resolveTarget.roomNumber})` : "Close Fault"}
+        subtitle="Releases OOO block (if any), sets room → Dirty, and creates a Housekeeping inspection task"
+      >
+        <form onSubmit={handleResolveSubmit} className="space-y-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Resolution / Repair Summary</span>
+            <textarea
+              rows={3}
+              required
+              value={resolveNotes}
+              onChange={(e) => setResolveNotes(e.target.value)}
+              placeholder="What was fixed or replaced?"
+              className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm">Repair Cost (Optional)</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={resolveCost}
+              onChange={(e) => setResolveCost(e.target.value)}
+              className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setResolveTarget(null)} className="rounded border border-light-outline-variant px-4 py-2 text-label-md">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="rounded bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md disabled:opacity-60">
+              {busy ? "Closing..." : "Close & Create HK Inspection"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Ticket Event Timeline Modal */}
+      <Modal
+        open={Boolean(historyTarget)}
+        onClose={() => setHistoryTarget(null)}
+        title={historyTarget ? `Fault Timeline · ${historyTarget.id} (${historyTarget.roomNumber})` : "Fault Timeline"}
+        subtitle={historyTarget?.title || ""}
+      >
+        {eventsLoading ? (
+          <div className="py-6 text-center text-sm text-light-on-surface-variant">Loading fault history...</div>
+        ) : ticketEvents.length === 0 ? (
+          <div className="py-6 text-center text-sm text-light-on-surface-variant">No log events recorded yet.</div>
+        ) : (
+          <div className="space-y-2.5 max-h-80 overflow-y-auto text-xs">
+            {ticketEvents.map((ev) => (
+              <div key={ev.id} className="rounded border border-light-outline-variant p-2.5 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-semibold uppercase text-light-primary">
+                    {ev.eventType} {ev.fromStatus || ev.toStatus ? `(${ev.fromStatus || "New"} → ${ev.toStatus})` : ""}
+                  </span>
+                  <span className="font-mono text-[10px] text-light-on-surface-variant">
+                    {ev.createdAt ? ev.createdAt.slice(0, 16).replace("T", " ") : ""}
+                  </span>
+                </div>
+                {ev.notes && <div className="text-light-on-surface">{ev.notes}</div>}
+                <div className="text-[11px] text-light-on-surface-variant">
+                  Actor: {ev.actorName || ev.actorEmail} ({ev.actorRole})
+                  {ev.assignedTo ? ` · Assigned To: ${ev.assignedTo}` : ""}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
 
       <RoomBlockModal
         open={blockModalOpen}

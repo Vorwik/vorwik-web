@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useAppContext } from "@/components/AppShell";
 import { useServiceData } from "@/components/BackendProvider";
 import { GuestPicker } from "@/components/GuestPicker";
@@ -39,12 +40,15 @@ interface LostFoundItem {
   id: string;
   itemCode: string;
   itemName: string;
+  category?: string;
+  isValuable?: boolean;
+  storageLocation?: string;
   description: string;
   locationFound: string;
   roomNumber: string;
   guestName: string;
   foundBy: string;
-  status: "stored" | "claimed" | "disposed";
+  status: "stored" | "contacted" | "claimed" | "shipped" | "donated" | "disposed" | string;
   claimedBy: string;
   createdAt: string | null;
 }
@@ -427,6 +431,17 @@ export function FrontDeskDeskTools() {
       {/* TAB 3: LOST & FOUND */}
       {tab === "lost_found" && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/70 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-950">
+            <span>
+              Quick desk log — manage photos, vault security, guest notifications, courier shipping &amp; handover receipts in the full register.
+            </span>
+            <Link
+              href="/lost-and-found"
+              className="font-semibold text-[#0D3B2E] hover:underline whitespace-nowrap"
+            >
+              Open Full Lost &amp; Found Register &rarr;
+            </Link>
+          </div>
           <form onSubmit={addLostFound} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <input type="text" required value={lfName} onChange={(e) => setLfName(e.target.value)} placeholder="Item (e.g. Black iPhone Charger)" className="md:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white" />
             <div className="md:col-span-2">
@@ -454,15 +469,26 @@ export function FrontDeskDeskTools() {
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-slate-500">{item.itemCode}</span>
                       <span className="font-semibold text-sm text-slate-900">{item.itemName}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${item.status === "claimed" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                          item.status === "claimed" || item.status === "shipped"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : item.status === "contacted"
+                            ? "bg-blue-100 text-blue-800"
+                            : item.status === "disposed" || item.status === "donated"
+                            ? "bg-slate-200 text-slate-700"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
                         {item.status}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       Found at: {item.locationFound} {item.roomNumber ? `(Room ${item.roomNumber})` : ""} · By {item.foundBy}
+                      {item.storageLocation ? ` · Bin: ${item.storageLocation}` : ""}
                     </div>
                   </div>
-                  {item.status === "stored" && (
+                  {(item.status === "stored" || item.status === "contacted") && (
                     <button type="button" onClick={() => markClaimed(item.id)} className="rounded-lg bg-[#0D3B2E] text-white px-3 py-1.5 text-xs font-semibold">
                       Mark Claimed
                     </button>

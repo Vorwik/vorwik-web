@@ -80,6 +80,19 @@ interface DetailsPayload {
     changedAt: string | null;
   }>;
   roomBlocks?: RoomBlockItem[];
+  maintenanceHistory?: Array<{
+    id: string;
+    roomNumber: string;
+    title: string;
+    category?: string;
+    priority: string;
+    status: string;
+    assignedTo?: string | null;
+    resolvedBy?: string;
+    resolutionNotes?: string;
+    createdAt: string | null;
+    resolvedAt: string | null;
+  }>;
 }
 
 interface AccommodationDetailsModalProps {
@@ -499,6 +512,44 @@ export function AccommodationDetailsModal({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Room Maintenance & Fault History (R6) */}
+          <div className="rounded-lg border border-light-outline-variant p-3 space-y-2">
+            <h3 className="font-label text-xs uppercase text-light-on-surface-variant">
+              Maintenance &amp; Repair History ({details.maintenanceHistory?.length ?? 0})
+            </h3>
+            {!details.maintenanceHistory || details.maintenanceHistory.length === 0 ? (
+              <p className="text-xs text-light-on-surface-variant">No maintenance faults logged for this unit.</p>
+            ) : (
+              <div className="space-y-1.5 max-h-44 overflow-y-auto text-xs">
+                {details.maintenanceHistory.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant/60 pb-1.5"
+                  >
+                    <div>
+                      <span className="font-mono font-semibold">{m.id}</span> · {m.title}
+                      <span className="block text-[11px] text-light-on-surface-variant">
+                        {m.category || "General"} · {m.priority} · Assigned: {m.assignedTo || "Unassigned"}
+                        {m.resolutionNotes ? ` · "${m.resolutionNotes}"` : ""}
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-label text-[10px] ${
+                        m.status === "Resolved"
+                          ? "bg-[#DCFCE7] text-[#166534]"
+                          : m.status === "In Progress"
+                            ? "bg-[#DBEAFE] text-[#1E40AF]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
+                      }`}
+                    >
+                      {m.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : null}

@@ -106,6 +106,13 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermission: "rooms:read",
   },
   {
+    label: "Lost & Found",
+    href: "/lost-and-found",
+    icon: "luggage",
+    searchPlaceholder: "Search LF code, item, room, or guest...",
+    requiredPermission: "rooms:read",
+  },
+  {
     label: "Guests",
     href: "/guests",
     icon: "group",

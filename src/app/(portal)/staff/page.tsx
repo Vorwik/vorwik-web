@@ -100,10 +100,16 @@ export default function StaffPage() {
   const canAudit = hasPermission("audit:read");
 
   const { data: staff, loading, reload } = useServiceData<StaffMember[]>("/staff", []);
-  const { data: auditLogs, reload: reloadAudit } = useServiceData<AuditLogEntry[]>(
-    canAudit ? "/audit-logs?limit=80" : "/staff",
-    []
-  );
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditPrefix, setAuditPrefix] = useState("");
+  const auditEndpoint = useMemo(() => {
+    if (!canAudit) return "/staff";
+    const params = new URLSearchParams({ limit: "200" });
+    if (auditPrefix) params.set("action_prefix", auditPrefix);
+    if (auditSearch.trim()) params.set("search", auditSearch.trim());
+    return `/audit-logs?${params.toString()}`;
+  }, [canAudit, auditPrefix, auditSearch]);
+  const { data: auditLogs, reload: reloadAudit } = useServiceData<AuditLogEntry[]>(auditEndpoint, []);
 
   const [policies, setPolicies] = useState<StaffPolicies | null>(null);
   const [policyEmailOn, setPolicyEmailOn] = useState(true);
@@ -633,7 +639,41 @@ export default function StaffPage() {
           )}
         </div>
       ) : (
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+        <div className="space-y-3">
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <input
+                type="search"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Search any action, actor, room/entity, or reason..."
+                className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 text-xs min-w-[240px] flex-1 max-w-md"
+              />
+              <select
+                aria-label="Filter audit logs by category"
+                value={auditPrefix}
+                onChange={(e) => setAuditPrefix(e.target.value)}
+                className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 text-xs font-label"
+              >
+                <option value="">All System Events</option>
+                <option value="maintenance.">Maintenance</option>
+                <option value="room">Rooms, Status &amp; Blocks</option>
+                <option value="housekeeping.">Housekeeping</option>
+                <option value="frontdesk.">Front Desk &amp; Guests</option>
+                <option value="reservation">Reservations</option>
+                <option value="folio">Billing &amp; Folios</option>
+                <option value="staff">Staff &amp; Security</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => void reloadAudit()}
+              className="rounded border border-light-outline-variant px-3 py-1.5 text-xs font-label hover:bg-light-surface-container-low"
+            >
+              Refresh Audit Log
+            </button>
+          </div>
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
@@ -672,6 +712,7 @@ export default function StaffPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
