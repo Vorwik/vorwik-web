@@ -55,6 +55,7 @@ export default function ReservationsPage() {
   } = useServiceData<Reservation[]>("/reservations", []);
   const { data: liveRoomTypes } = useServiceData<Array<{ id: string; name: string; category?: string }>>("/room-types", []);
   const { data: mealPlans } = useServiceData<Array<{ code: string; name: string; adultSupplement: number }>>("/meal-plans", []);
+  const { data: packagesList } = useServiceData<Array<{ code: string; name: string; pricingMode: string; adultPrice: number }>>("/packages", []);
   const { data: corporateAccounts } = useServiceData<Array<{ contractCode: string; companyName: string; discountPct: number }>>("/corporate-accounts", []);
 
   const [activeTab, setActiveTab] = useState<"primary" | "group">("primary");
@@ -84,7 +85,10 @@ export default function ReservationsPage() {
   const [checkInDate, setCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [nights, setNights] = useState(2);
   const [channel, setChannel] = useState<Reservation["channel"]>("Direct");
+  const [adultsCount, setAdultsCount] = useState(2);
+  const [childrenCount, setChildrenCount] = useState(0);
   const [mealPlanCode, setMealPlanCode] = useState("RO");
+  const [packageCode, setPackageCode] = useState("");
   const [corporateCode, setCorporateCode] = useState("");
   const [createReason, setCreateReason] = useState("");
   const [newUnavailableRooms, setNewUnavailableRooms] = useState<Set<string>>(new Set());
@@ -244,8 +248,12 @@ export default function ReservationsPage() {
             roomType: roomType || liveRoomTypes[0]?.name || "Standard Queen",
             checkInDate,
             nights,
+            adults: Math.max(1, adultsCount),
+            children: Math.max(0, childrenCount),
+            guestsLabel: `${Math.max(1, adultsCount)} Adult${adultsCount > 1 ? "s" : ""}${childrenCount > 0 ? `, ${childrenCount} Child${childrenCount > 1 ? "ren" : ""}` : ""}`,
             channel,
             mealPlanCode: mealPlanCode || "RO",
+            packageCode: packageCode || null,
             corporateCode: corporateCode || null,
             reason: createReason.trim(),
           }),
@@ -1037,6 +1045,45 @@ export default function ReservationsPage() {
               ))}
             </select>
           </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Adults</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={adultsCount}
+                onChange={(e) => setAdultsCount(Math.max(1, Number(e.target.value) || 1))}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Children</span>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={childrenCount}
+                onChange={(e) => setChildrenCount(Math.max(0, Number(e.target.value) || 0))}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-mono text-body-sm text-light-on-surface"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Package (Room + Meals)</span>
+              <select
+                value={packageCode}
+                onChange={(e) => setPackageCode(e.target.value)}
+                className="rounded bg-light-surface-container-low border border-light-outline-variant px-3 py-2 font-label text-label-sm text-light-on-surface"
+              >
+                <option value="">None (Use Meal Plan below)</option>
+                {packagesList.map((pk) => (
+                  <option key={pk.code} value={pk.code}>
+                    {pk.name} ({pk.code})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Meal Plan</span>

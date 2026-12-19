@@ -81,6 +81,10 @@ interface AvailableRoomType {
   quote: {
     nights: number;
     averageNightlyRate: number;
+    roomOnlySubtotal?: number;
+    occupancySurchargeTotal?: number;
+    packageTotal?: number;
+    packageApplied?: string | null;
     roomSubtotal: number;
     discountAmount: number;
     promoApplied: string | null;
@@ -90,6 +94,18 @@ interface AvailableRoomType {
     taxMode: string;
     nightlyBreakdown: NightlyLine[];
   };
+}
+
+interface AvailabilityPackage {
+  code: string;
+  name: string;
+  description: string;
+  pricingMode: string;
+  adultPrice: number;
+  childPrice: number;
+  flatPrice: number;
+  discountPct: number;
+  includedItems: string[];
 }
 
 interface AvailabilityResponse {
@@ -102,6 +118,7 @@ interface AvailabilityResponse {
   promoCode: string | null;
   promoValid: boolean;
   promoMessage: string;
+  packages?: AvailabilityPackage[];
   roomTypes: AvailableRoomType[];
 }
 
@@ -251,6 +268,7 @@ export default function PublicDirectBookingPage() {
 
   // Selected room + live checkout form in right sticky column
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [selectedPackageCode, setSelectedPackageCode] = useState<string>("");
   const [guestName, setGuestName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -263,7 +281,7 @@ export default function PublicDirectBookingPage() {
   const todayIso = useMemo(() => isoDateOffset(0), []);
 
   const runSearch = useCallback(
-    async (ci: string, co: string, ad: number, ch: number, promo: string) => {
+    async (ci: string, co: string, ad: number, ch: number, promo: string, pkgCode?: string) => {
       if (!slug) return;
       setSearching(true);
       setSearchError(null);
@@ -275,6 +293,8 @@ export default function PublicDirectBookingPage() {
           children: String(ch),
         });
         if (promo.trim()) qs.set("promo_code", promo.trim().toUpperCase());
+        const effectivePkg = pkgCode !== undefined ? pkgCode : selectedPackageCode;
+        if (effectivePkg.trim()) qs.set("package_code", effectivePkg.trim().toUpperCase());
         const res = await fetch(
           `${API_BASE_URL}/public/hotels/${encodeURIComponent(slug)}/availability?${qs.toString()}`
         );
@@ -317,7 +337,7 @@ export default function PublicDirectBookingPage() {
         if (!active) return;
         setHotel(profile);
         if (profile.bookingEnabled) {
-          await runSearch(checkIn, checkOut, adults, children, promoCode);
+          await runSearch(checkIn, checkOut, adults, children, promoCode, "");
         }
       } catch {
         if (active) setNotFound(true);
@@ -350,7 +370,7 @@ export default function PublicDirectBookingPage() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setReceipt(null);
-    void runSearch(checkIn, checkOut, adults, children, promoCode);
+    void runSearch(checkIn, checkOut, adults, children, promoCode, selectedPackageCode);
   };
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -374,6 +394,7 @@ export default function PublicDirectBookingPage() {
           guestName: guestName.trim(),
           email: email.trim(),
           phone: phone.trim(),
+          packageCode: selectedPackageCode || null,
           promoCode: promoCode.trim() ? promoCode.trim().toUpperCase() : null,
           specialRequests: specialRequests.trim(),
         }),
@@ -792,6 +813,47 @@ export default function PublicDirectBookingPage() {
                     {avail.promoValid ? "✓ " : "⚠ "}
                     {avail.promoMessage}
                   </p>
+                )}
+
+                {avail?.packages && avail.packages.length > 0 && (
+                  <div className="mt-4 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: palette.border }}>
+                    <span className="text-xs font-semibold" style={{ color: palette.textMuted }}>
+                      Package / Board:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPackageCode("");
+                        void runSearch(checkIn, checkOut, adults, children, promoCode, "");
+                      }}
+                      className="rounded-full border px-3 py-1 text-xs font-semibold"
+                      style={{
+                        borderColor: selectedPackageCode === "" ? palette.primary : palette.border,
+                        backgroundColor: selectedPackageCode === "" ? palette.primary : palette.surfaceCard,
+                        color: selectedPackageCode === "" ? "#FFFFFF" : palette.text,
+                      }}
+                    >
+                      Room Only
+                    </button>
+                    {avail.packages.map((pkg) => (
+                      <button
+                        key={pkg.code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPackageCode(pkg.code);
+                          void runSearch(checkIn, checkOut, adults, children, promoCode, pkg.code);
+                        }}
+                        className="rounded-full border px-3 py-1 text-xs font-semibold"
+                        style={{
+                          borderColor: selectedPackageCode === pkg.code ? palette.primary : palette.border,
+                          backgroundColor: selectedPackageCode === pkg.code ? palette.primary : palette.surfaceCard,
+                          color: selectedPackageCode === pkg.code ? "#FFFFFF" : palette.text,
+                        }}
+                      >
+                        {pkg.name}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </form>
 

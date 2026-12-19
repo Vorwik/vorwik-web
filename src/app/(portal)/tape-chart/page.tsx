@@ -87,12 +87,17 @@ interface TapeChartPayload {
 interface AvailabilityQuote {
   currencyCode: string;
   nights: number;
+  packages?: { code: string; name: string; pricingMode: string; adultPrice: number; childPrice: number; flatPrice: number }[];
   availableRooms: { number: string; type: string; roomTypeId: string | null; housekeeping: string }[];
   roomTypes: {
     id: string;
     name: string;
     availableCount: number;
     quote: {
+      roomOnlySubtotal?: number;
+      occupancySurchargeTotal?: number;
+      packageTotal?: number;
+      packageApplied?: string | null;
       roomSubtotal: number;
       discountAmount: number;
       serviceChargeAmount: number;
@@ -221,6 +226,9 @@ export default function TapeChartPage() {
   const [bkEmail, setBkEmail] = useState("");
   const [bkPhone, setBkPhone] = useState("");
   const [bkChannel, setBkChannel] = useState("Direct");
+  const [bkAdults, setBkAdults] = useState("2");
+  const [bkChildren, setBkChildren] = useState("0");
+  const [bkPackageCode, setBkPackageCode] = useState("");
   const [bkPromo, setBkPromo] = useState("");
   const [bkSpecial, setBkSpecial] = useState("");
   const [bkReason, setBkReason] = useState("");
@@ -306,12 +314,15 @@ export default function TapeChartPage() {
     const q = new URLSearchParams({
       check_in: bkCheckIn,
       check_out: bkCheckOut,
+      adults: String(Math.max(1, Number(bkAdults) || 2)),
+      children: String(Math.max(0, Number(bkChildren) || 0)),
+      ...(bkPackageCode.trim() ? { package_code: bkPackageCode.trim().toUpperCase() } : {}),
       ...(bkPromo.trim() ? { promo_code: bkPromo.trim().toUpperCase() } : {}),
     });
     apiFetch<AvailabilityQuote>(`/availability/quote?${q.toString()}`, { propertyId: propUuid })
       .then(setBkQuote)
       .catch(() => setBkQuote(null));
-  }, [bookModalOpen, propUuid, bkCheckIn, bkCheckOut, bkPromo]);
+  }, [bookModalOpen, propUuid, bkCheckIn, bkCheckOut, bkAdults, bkChildren, bkPackageCode, bkPromo]);
 
   const currency = chart?.property.currencyCode || selectedProperty.currencyCode || "USD";
 
@@ -360,6 +371,9 @@ export default function TapeChartPage() {
     setBkEmail("");
     setBkPhone("");
     setBkPromo("");
+    setBkAdults("2");
+    setBkChildren("0");
+    setBkPackageCode("");
     setBkSpecial("");
     setBkReason("");
     setBkQuote(null);
@@ -483,7 +497,11 @@ export default function TapeChartPage() {
             roomTypeId: bkRoomTypeId,
             checkInDate: bkCheckIn,
             checkOutDate: bkCheckOut,
+            adults: Math.max(1, Number(bkAdults) || 2),
+            children: Math.max(0, Number(bkChildren) || 0),
+            guestsLabel: `${Math.max(1, Number(bkAdults) || 2)} Adult${Number(bkAdults) > 1 ? "s" : ""}${Number(bkChildren) > 0 ? `, ${bkChildren} Child${Number(bkChildren) > 1 ? "ren" : ""}` : ""}`,
             channel: bkChannel,
+            packageCode: bkPackageCode || null,
             promoCode: bkPromo.trim() || null,
             specialRequests: bkSpecial.trim(),
             reason: bkReason.trim(),
@@ -1271,6 +1289,46 @@ export default function TapeChartPage() {
             </label>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Adults</span>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={bkAdults}
+                onChange={(e) => setBkAdults(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Children</span>
+              <input
+                type="number"
+                min="0"
+                max="20"
+                value={bkChildren}
+                onChange={(e) => setBkChildren(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Package (Optional)</span>
+              <select
+                value={bkPackageCode}
+                onChange={(e) => setBkPackageCode(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                <option value="">Room Only (Base Rate)</option>
+                {(bkQuote?.packages || []).map((pkg) => (
+                  <option key={pkg.code} value={pkg.code}>
+                    {pkg.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           <label className="flex flex-col gap-1">
             <span className="font-label text-label-sm">
               Booking Reason / Purpose <span className="text-light-error">*</span>
@@ -1315,6 +1373,22 @@ export default function TapeChartPage() {
                   {currency} {matchedQuote.roomSubtotal.toFixed(2)}
                 </span>
               </div>
+              {(matchedQuote.occupancySurchargeTotal ?? 0) > 0 && (
+                <div className="flex justify-between text-light-on-surface-variant">
+                  <span>Includes Extra Person Occupancy</span>
+                  <span className="font-mono">
+                    +{currency} {matchedQuote.occupancySurchargeTotal!.toFixed(2)}
+                  </span>
+                </div>
+              )}
+              {(matchedQuote.packageTotal ?? 0) > 0 && (
+                <div className="flex justify-between text-light-on-surface-variant">
+                  <span>Includes Package ({matchedQuote.packageApplied})</span>
+                  <span className="font-mono">
+                    +{currency} {matchedQuote.packageTotal!.toFixed(2)}
+                  </span>
+                </div>
+              )}
               {matchedQuote.discountAmount > 0 && (
                 <div className="flex justify-between text-success">
                   <span>Promo ({matchedQuote.promoApplied})</span>
