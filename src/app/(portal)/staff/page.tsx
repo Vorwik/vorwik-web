@@ -10,9 +10,13 @@ import { apiFetch } from "@/lib/api";
 type StaffRole =
   | "Owner"
   | "Administrator"
+  | "General Manager"
   | "Executive Staff"
   | "Manager"
+  | "Finance Manager"
+  | "Department Manager"
   | "F&B Manager"
+  | "Procurement / Inventory Manager"
   | "Receptionist"
   | "Waiter"
   | "Kitchen / Chef"
@@ -21,6 +25,7 @@ type StaffRole =
   | "Inventory Manager"
   | "Housekeeping"
   | "Maintenance"
+  | "Regular Staff"
   | "Accountant";
 
 interface PrivilegeItem {
@@ -68,9 +73,13 @@ interface AuditLogEntry {
 const ALL_ROLES: StaffRole[] = [
   "Owner",
   "Administrator",
+  "General Manager",
   "Executive Staff",
   "Manager",
+  "Finance Manager",
+  "Department Manager",
   "F&B Manager",
+  "Procurement / Inventory Manager",
   "Receptionist",
   "Waiter",
   "Kitchen / Chef",
@@ -79,6 +88,7 @@ const ALL_ROLES: StaffRole[] = [
   "Inventory Manager",
   "Housekeeping",
   "Maintenance",
+  "Regular Staff",
   "Accountant",
 ];
 
