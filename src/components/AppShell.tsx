@@ -275,6 +275,13 @@ const NAV_ITEMS: NavItem[] = [
     requiredTier: "pro",
   },
   {
+    label: "Owner BI & Reports",
+    href: "/reports",
+    icon: "monitoring",
+    searchPlaceholder: "Search owner dashboard, sales, occupancy, exports...",
+    requiredPermission: "reports:read",
+  },
+  {
     label: "Reports & Analytics",
     href: "/analytics",
     icon: "bar_chart",
