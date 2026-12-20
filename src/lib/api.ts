@@ -75,6 +75,9 @@ export interface AuthUser {
   is_kiosk?: boolean;
   is_demo_sandbox?: boolean;
   is_superadmin?: boolean;
+  totpEnabled?: boolean;
+  idleLogoutMinutes?: number;
+  mfaSetupRecommended?: boolean;
 }
 
 export interface LiveProperty {
@@ -219,6 +222,7 @@ export async function apiFetch<T>(
     res.status === 401 &&
     path !== "/auth/login" &&
     path !== "/auth/kiosk-login" &&
+    path !== "/auth/2fa/verify-login" &&
     path !== "/auth/refresh" &&
     path !== "/auth/signup-hotel" &&
     path !== "/auth/accept-invite"

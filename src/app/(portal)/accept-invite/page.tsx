@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useBackend } from "@/components/BackendProvider";
+import { PasswordStrengthMeter } from "@/components/StaffSecurityPanels";
 import { VorwikLogo } from "@/components/VorwikLogo";
 import { apiFetch } from "@/lib/api";
 
@@ -155,6 +156,7 @@ function AcceptInviteForm() {
                     onChange={(e) => setPassword(e.target.value)}
                     className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-body text-body-md text-light-on-surface"
                   />
+                  <PasswordStrengthMeter password={password} />
                 </label>
 
                 <label className="flex flex-col gap-1.5">

@@ -52,6 +52,17 @@ function isPublicSeoRoute(pathname: string): boolean {
 
 export type BackendStatus = "connecting" | "live" | "unauthenticated";
 
+export class MfaRequiredError extends Error {
+  readonly mfaChallengeToken: string;
+  readonly email: string;
+  constructor(mfaChallengeToken: string, email: string) {
+    super("Two-factor authentication code required");
+    this.name = "MfaRequiredError";
+    this.mfaChallengeToken = mfaChallengeToken;
+    this.email = email;
+  }
+}
+
 export interface SetupHotelInput {
   hotel_name: string;
   legal_name?: string;
@@ -91,7 +102,9 @@ interface BackendContextValue {
   hasPermission: (permission: string) => boolean;
   hasFeature: (featureKey: string) => boolean;
   login: (email: string, password: string, setupToken?: string) => Promise<AuthUser>;
+  verify2faLogin: (mfaChallengeToken: string, code: string) => Promise<AuthUser>;
   kioskLogin: (hotelCode: string, staffCode: string, pin: string) => Promise<AuthUser>;
+  patchCurrentUser: (patch: Partial<AuthUser>) => void;
   switchOrganization: (organizationId: string) => Promise<AuthUser>;
   signupPerson: (fullName: string, email: string, password: string) => Promise<{ email: string; message: string }>;
   verifyEmailPin: (email: string, pin: string) => Promise<{ user: AuthUser; needsHotelSetup: boolean }>;
@@ -125,9 +138,13 @@ const BackendContext = createContext<BackendContextValue>({
   login: async () => {
     throw new Error("BackendProvider missing");
   },
+  verify2faLogin: async () => {
+    throw new Error("BackendProvider missing");
+  },
   kioskLogin: async () => {
     throw new Error("BackendProvider missing");
   },
+  patchCurrentUser: () => {},
   switchOrganization: async () => {
     throw new Error("BackendProvider missing");
   },
@@ -255,8 +272,11 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (email: string, password: string, setupToken?: string) => {
       const data = await apiFetch<{
-        access_token: string;
-        user: AuthUser;
+        mfaRequired?: boolean;
+        mfaChallengeToken?: string;
+        email?: string;
+        access_token?: string;
+        user?: AuthUser;
         memberships?: OrgMembership[];
       }>("/auth/login", {
         method: "POST",
@@ -266,6 +286,12 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
           setup_token: setupToken || undefined,
         }),
       });
+      if (data.mfaRequired && data.mfaChallengeToken) {
+        throw new MfaRequiredError(data.mfaChallengeToken, data.email || email);
+      }
+      if (!data.access_token || !data.user) {
+        throw new Error("Unexpected login response from authentication service");
+      }
       setAuthSession(data.access_token, data.user.organization_id);
       setUser(data.user);
       setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
@@ -275,6 +301,32 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     },
     [reloadProperties, reloadEntitlements]
   );
+
+  const verify2faLogin = useCallback(
+    async (mfaChallengeToken: string, code: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        user: AuthUser;
+        memberships?: OrgMembership[];
+        entitlements?: OrgEntitlements;
+      }>("/auth/2fa/verify-login", {
+        method: "POST",
+        body: JSON.stringify({ mfaChallengeToken, code }),
+      });
+      setAuthSession(data.access_token, data.user.organization_id);
+      setUser(data.user);
+      setMemberships(Array.isArray(data.memberships) ? data.memberships : []);
+      if (data.entitlements) setEntitlements(data.entitlements);
+      setStatus("live");
+      await Promise.all([reloadProperties(), reloadEntitlements()]);
+      return data.user;
+    },
+    [reloadProperties, reloadEntitlements]
+  );
+
+  const patchCurrentUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
 
   const kioskLogin = useCallback(
     async (hotelCode: string, staffCode: string, pin: string) => {
@@ -453,6 +505,27 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     setStatus("unauthenticated");
   }, []);
 
+  // Requirement 4.8: Idle session auto-logout based on org security policy (default 30 min)
+  useEffect(() => {
+    if (status !== "live" || !user || typeof window === "undefined") return;
+    const idleMinutes = Math.max(5, Number(user.idleLogoutMinutes || 30));
+    const timeoutMs = idleMinutes * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const resetTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void logout();
+      }, timeoutMs);
+    };
+    const events: Array<keyof WindowEventMap> = ["mousemove", "keydown", "click", "scroll", "touchstart"];
+    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [status, user, logout]);
+
   const impersonateTenant = useCallback(
     async (orgId: string) => {
       const data = await apiFetch<{
@@ -524,7 +597,9 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      verify2faLogin,
       kioskLogin,
+      patchCurrentUser,
       switchOrganization,
       signupPerson,
       verifyEmailPin,
@@ -554,7 +629,9 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
       hasPermission,
       hasFeature,
       login,
+      verify2faLogin,
       kioskLogin,
+      patchCurrentUser,
       switchOrganization,
       signupPerson,
       verifyEmailPin,

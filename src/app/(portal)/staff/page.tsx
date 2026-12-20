@@ -5,28 +5,15 @@ import { useAppContext } from "@/components/AppShell";
 import { useBackend, useServiceData } from "@/components/BackendProvider";
 import { Modal } from "@/components/Modal";
 import { StaffRosterPanel } from "@/components/StaffRosterPanel";
+import {
+  AuditDiffCell,
+  RolesPermissionsPanel,
+  SecurityAnd2faPanel,
+  type RoleRecord,
+} from "@/components/StaffSecurityPanels";
 import { apiFetch } from "@/lib/api";
 
-type StaffRole =
-  | "Owner"
-  | "Administrator"
-  | "General Manager"
-  | "Executive Staff"
-  | "Manager"
-  | "Finance Manager"
-  | "Department Manager"
-  | "F&B Manager"
-  | "Procurement / Inventory Manager"
-  | "Receptionist"
-  | "Waiter"
-  | "Kitchen / Chef"
-  | "Bartender"
-  | "Cashier"
-  | "Inventory Manager"
-  | "Housekeeping"
-  | "Maintenance"
-  | "Regular Staff"
-  | "Accountant";
+type StaffRole = string;
 
 interface PrivilegeItem {
   key: string;
@@ -56,6 +43,9 @@ interface StaffMember {
   lastActive: string;
   status: string;
   isActive?: boolean;
+  totpEnabled?: boolean;
+  isLocked?: boolean;
+  failedAttempts?: number;
 }
 
 interface AuditLogEntry {
@@ -65,6 +55,8 @@ interface AuditLogEntry {
   action: string;
   entityRef: string;
   metadata: Record<string, unknown>;
+  oldValues?: Record<string, unknown> | null;
+  newValues?: Record<string, unknown> | null;
   reason: string;
   ipAddress: string;
   createdAt: string;
@@ -115,9 +107,11 @@ function roleBadge(role: StaffRole) {
 
 export default function StaffPage() {
   const { globalSearch, selectedProperty } = useAppContext();
-  const { status: authStatus, user, hasPermission, properties } = useBackend();
+  const { status: authStatus, user, hasPermission, properties, patchCurrentUser } = useBackend();
   const canManage = hasPermission("staff:manage");
   const canAudit = hasPermission("audit:read");
+  const isOwnerOrAdmin = user?.role === "Owner" || user?.role === "Administrator" || user?.role === "Superadmin";
+  const [customRoleNames, setCustomRoleNames] = useState<string[]>([]);
 
   const { data: staff, loading, reload } = useServiceData<StaffMember[]>("/staff", []);
   const [auditSearch, setAuditSearch] = useState("");
@@ -155,7 +149,7 @@ export default function StaffPage() {
     loadPolicies();
   }, [loadPolicies]);
 
-  const [tab, setTab] = useState<"staff" | "roster" | "audit">("staff");
+  const [tab, setTab] = useState<"staff" | "roles" | "roster" | "security" | "audit">("staff");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
   const [generatedInvite, setGeneratedInvite] = useState<{
@@ -185,10 +179,14 @@ export default function StaffPage() {
   const [editProps, setEditProps] = useState("");
   const [editPrivs, setEditPrivs] = useState<string[]>([]);
 
+  const handleRolesChanged = useCallback((rolesList: RoleRecord[]) => {
+    setCustomRoleNames(rolesList.filter((r) => !r.isBuiltIn && r.isActive).map((r) => r.displayName));
+  }, []);
+
   const assignableRoles = useMemo(() => {
-    if (user?.role === "Owner") return ALL_ROLES;
-    return ALL_ROLES.filter((r) => r !== "Owner" && r !== "Administrator");
-  }, [user?.role]);
+    const base = user?.role === "Owner" ? ALL_ROLES : ALL_ROLES.filter((r) => r !== "Owner" && r !== "Administrator");
+    return Array.from(new Set([...base, ...customRoleNames]));
+  }, [user?.role, customRoleNames]);
 
   const filteredStaff = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -342,6 +340,16 @@ export default function StaffPage() {
     }
   };
 
+  const handleUnlock = async (member: StaffMember) => {
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/staff/${member.id}/unlock`, { method: "POST" });
+      await Promise.all([reload(), canAudit ? reloadAudit() : Promise.resolve()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not unlock staff account");
+    }
+  };
+
   const handleDeactivate = async (member: StaffMember) => {
     setErrorMsg(null);
     try {
@@ -445,7 +453,7 @@ export default function StaffPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-2 border-b border-light-outline-variant pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant pb-2">
         <button
           type="button"
           onClick={() => setTab("staff")}
@@ -459,6 +467,17 @@ export default function StaffPage() {
         </button>
         <button
           type="button"
+          onClick={() => setTab("roles")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            tab === "roles"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Roles &amp; Permissions
+        </button>
+        <button
+          type="button"
           onClick={() => setTab("roster")}
           className={`px-4 py-2 rounded font-label text-label-md ${
             tab === "roster"
@@ -467,6 +486,17 @@ export default function StaffPage() {
           }`}
         >
           Weekly Shift Roster
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("security")}
+          className={`px-4 py-2 rounded font-label text-label-md ${
+            tab === "security"
+              ? "bg-light-primary-container text-light-on-primary-container"
+              : "text-light-on-surface-variant hover:bg-light-surface-container-low"
+          }`}
+        >
+          Security &amp; 2FA
         </button>
         {canAudit && (
           <button
@@ -559,6 +589,16 @@ export default function StaffPage() {
 
       {tab === "roster" ? (
         <StaffRosterPanel />
+      ) : tab === "roles" ? (
+        <RolesPermissionsPanel canManageRoles={isOwnerOrAdmin} onRolesChanged={handleRolesChanged} />
+      ) : tab === "security" ? (
+        <SecurityAnd2faPanel
+          canEditPolicy={isOwnerOrAdmin}
+          totpEnabled={Boolean(user?.totpEnabled)}
+          isKioskUser={Boolean(user?.is_kiosk)}
+          onPolicySaved={(idleLogoutMinutes) => patchCurrentUser({ idleLogoutMinutes })}
+          onTotpChanged={(totpEnabled) => patchCurrentUser({ totpEnabled })}
+        />
       ) : tab === "staff" ? (
         <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
           {loading ? (
@@ -606,20 +646,41 @@ export default function StaffPage() {
                     </td>
                     <td className="py-3 px-4 text-light-on-surface-variant">{m.properties}</td>
                     <td className="py-3 px-4">
-                      <span
-                        className={`font-label text-label-sm ${
-                          m.status === "Active"
-                            ? "text-success"
-                            : m.status === "Deactivated"
-                            ? "text-light-error"
-                            : "text-warning"
-                        }`}
-                      >
-                        {m.status}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`font-label text-label-sm ${
+                            m.status === "Active"
+                              ? "text-success"
+                              : m.status === "Deactivated"
+                              ? "text-light-error"
+                              : "text-warning"
+                          }`}
+                        >
+                          {m.status}
+                        </span>
+                        {m.isLocked && (
+                          <span className="rounded bg-rose-100 text-rose-800 px-1.5 py-0.5 font-mono text-[10px]">
+                            LOCKED
+                          </span>
+                        )}
+                        {m.totpEnabled && (
+                          <span className="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 font-mono text-[10px]">
+                            2FA
+                          </span>
+                        )}
+                      </div>
                     </td>
                     {canManage && (
                       <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
+                        {m.isLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleUnlock(m)}
+                            className="font-label text-label-sm text-amber-800 hover:underline"
+                          >
+                            Unlock
+                          </button>
+                        )}
                         {m.isKiosk && m.status !== "Deactivated" && (
                           <button
                             type="button"
@@ -676,13 +737,20 @@ export default function StaffPage() {
                 className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-3 py-1.5 text-xs font-label"
               >
                 <option value="">All System Events</option>
+                <option value="auth.">Logins, Lockouts &amp; 2FA</option>
+                <option value="role.">Roles &amp; Permissions</option>
+                <option value="security.">Security Policy</option>
+                <option value="billing.">Billing, Payments &amp; Discounts</option>
+                <option value="fnb.">F&amp;B Menu &amp; Prices</option>
+                <option value="expense">Expenses &amp; Cancellations</option>
+                <option value="payroll">Payroll</option>
                 <option value="maintenance.">Maintenance</option>
                 <option value="room">Rooms, Status &amp; Blocks</option>
                 <option value="housekeeping.">Housekeeping</option>
                 <option value="frontdesk.">Front Desk &amp; Guests</option>
                 <option value="reservation">Reservations</option>
-                <option value="folio">Billing &amp; Folios</option>
-                <option value="staff">Staff &amp; Security</option>
+                <option value="folio">Folios &amp; Voids</option>
+                <option value="staff">Staff &amp; Unlock</option>
               </select>
             </div>
             <button
@@ -717,9 +785,13 @@ export default function StaffPage() {
                     </td>
                     <td className="py-3 px-4 font-mono text-mono-sm text-light-primary">{log.action}</td>
                     <td className="py-3 px-4 font-mono text-mono-sm">{log.entityRef}</td>
-                    <td className="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant max-w-md truncate">
-                      {log.reason ? `${log.reason} · ` : ""}
-                      {JSON.stringify(log.metadata)}
+                    <td className="py-3 px-4">
+                      <AuditDiffCell
+                        oldValues={log.oldValues}
+                        newValues={log.newValues}
+                        reason={log.reason}
+                        metadata={log.metadata}
+                      />
                     </td>
                   </tr>
                 ))

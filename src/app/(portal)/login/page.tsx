@@ -3,12 +3,13 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useBackend } from "@/components/BackendProvider";
+import { MfaRequiredError, useBackend } from "@/components/BackendProvider";
+import { PasswordStrengthMeter } from "@/components/StaffSecurityPanels";
 import { VorwikLogo } from "@/components/VorwikLogo";
 import { apiFetch } from "@/lib/api";
 import { sanitizeInternalRedirect } from "@/lib/html";
 
-type AuthMode = "password" | "forgot" | "verify_email" | "kiosk";
+type AuthMode = "password" | "mfa" | "forgot" | "verify_email" | "kiosk";
 
 interface SetupTokenInfo {
   email: string;
@@ -30,6 +31,7 @@ function LoginForm() {
     properties,
     propertiesReady,
     login,
+    verify2faLogin,
     kioskLogin,
     reloadProperties,
     requestPasswordReset,
@@ -47,6 +49,8 @@ function LoginForm() {
   const [hotelCode, setHotelCode] = useState("");
   const [staffCode, setStaffCode] = useState("");
   const [kioskPin, setKioskPin] = useState("");
+  const [mfaChallengeToken, setMfaChallengeToken] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
   const [pinSent, setPinSent] = useState(false);
   const [notice, setNotice] = useState<string | null>(
     prefilledEmail ? "Sign in with your email and the temporary password shared by VORWIK Admin." : null
@@ -140,6 +144,13 @@ function LoginForm() {
       const signedIn = await login(email.trim(), password, setupToken.trim() || undefined);
       await routeAfterAuth(signedIn.role);
     } catch (err) {
+      if (err instanceof MfaRequiredError) {
+        setMfaChallengeToken(err.mfaChallengeToken);
+        setMfaCode("");
+        setMode("mfa");
+        setNotice("Enter the 6-digit code from your authenticator app or a recovery code.");
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Unable to sign in. Check your credentials.";
       if (msg.includes("EMAIL_NOT_VERIFIED")) {
         setMode("verify_email");
@@ -148,6 +159,20 @@ function LoginForm() {
       } else {
         setError(msg);
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMfaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const signedIn = await verify2faLogin(mfaChallengeToken, mfaCode.trim());
+      await routeAfterAuth(signedIn.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid 2FA or recovery code.");
     } finally {
       setLoading(false);
     }
@@ -227,26 +252,30 @@ function LoginForm() {
               Commercial Hospitality Cloud
             </p>
             <h1 className="font-headline text-headline-sm text-light-on-surface">
-              {mode === "forgot"
-                ? "Reset your password"
-                : mode === "verify_email"
-                  ? "Verify your email PIN"
-                  : mode === "kiosk"
-                    ? "Frontline Staff Kiosk PIN"
-                    : setupToken
-                      ? "Exclusive First Sign-In"
-                      : "Sign in to VORWIK"}
+              {mode === "mfa"
+                ? "Two-Factor Verification"
+                : mode === "forgot"
+                  ? "Reset your password"
+                  : mode === "verify_email"
+                    ? "Verify your email PIN"
+                    : mode === "kiosk"
+                      ? "Frontline Staff Kiosk PIN"
+                      : setupToken
+                        ? "Exclusive First Sign-In"
+                        : "Sign in to VORWIK"}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant mt-1">
-              {mode === "forgot"
-                ? "Recover your account with a 6-digit email PIN."
-                : mode === "verify_email"
-                  ? "Enter the 6-digit PIN from your inbox to activate your account."
-                  : mode === "kiosk"
-                    ? "No email needed — enter your Hotel Access Code, Staff ID, and shift PIN."
-                    : setupToken
-                      ? "Locked to your registered hotel email and password."
-                      : "Sign in with your work email and password."}
+              {mode === "mfa"
+                ? "Confirm your identity using Google Authenticator, Authy, or a recovery code."
+                : mode === "forgot"
+                  ? "Recover your account with a 6-digit email PIN."
+                  : mode === "verify_email"
+                    ? "Enter the 6-digit PIN from your inbox to activate your account."
+                    : mode === "kiosk"
+                      ? "No email needed — enter your Hotel Access Code, Staff ID, and shift PIN."
+                      : setupToken
+                        ? "Locked to your registered hotel email and password."
+                        : "Sign in with your work email and password."}
             </p>
           </div>
 
@@ -332,6 +361,43 @@ function LoginForm() {
                   badge
                 </span>
                 Frontline Staff? Sign in with Kiosk PIN (No Email)
+              </button>
+            </form>
+          )}
+
+          {mode === "mfa" && (
+            <form onSubmit={handleMfaSubmit} className="space-y-4">
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-light-on-surface">6-Digit Code or Recovery Code</span>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  maxLength={16}
+                  placeholder="123456"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\s+/g, "").toUpperCase())}
+                  className="rounded border border-light-outline-variant px-4 py-2.5 text-center font-mono text-xl tracking-[0.28em]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={loading || mfaCode.trim().length < 6}
+                className="w-full rounded bg-light-primary text-light-on-primary py-2.5 font-label text-label-md disabled:opacity-60"
+              >
+                {loading ? "Verifying..." : "Verify & Sign In →"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("password");
+                  setMfaChallengeToken("");
+                  setMfaCode("");
+                  setError(null);
+                }}
+                className="w-full text-center text-xs font-label text-light-on-surface-variant hover:underline"
+              >
+                ← Back to Sign In
               </button>
             </form>
           )}
@@ -435,6 +501,7 @@ function LoginForm() {
                       onChange={(e) => setNewPassword(e.target.value)}
                       className="rounded border border-light-outline-variant px-3 py-2.5 font-body text-body-md"
                     />
+                    <PasswordStrengthMeter password={newPassword} />
                   </label>
                 </>
               )}
