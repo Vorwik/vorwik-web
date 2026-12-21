@@ -92,6 +92,11 @@ export function BillingMasterWorkspace({
   const [delivEmail, setDelivEmail] = useState("");
   const [delivPhone, setDelivPhone] = useState("");
 
+  const [corrTarget, setCorrTarget] = useState<FolioChargeDetail | null>(null);
+  const [corrTargetBillId, setCorrTargetBillId] = useState("");
+  const [corrReason, setCorrReason] = useState("");
+  const [corrIssueCn, setCorrIssueCn] = useState(true);
+
   const loadWorkspace = useCallback(async () => {
     if (!folioCode) return;
     setLoading(true);
@@ -134,6 +139,24 @@ export function BillingMasterWorkspace({
 
   const curr = ws.folio.currencyCode || "USD";
   const bills = ws.bills;
+  const invoicedBillIds = new Set<string>();
+  let wholeFolioInvoiced = false;
+  for (const d of ws.documents) {
+    const isInv = d.docType === "invoice" || d.docType === "corporate_invoice";
+    const isActiveDoc = !["DRAFT", "VOID", "CANCELLED"].includes((d.status || "").toUpperCase());
+    if (isInv && isActiveDoc) {
+      if (d.billId) invoicedBillIds.add(d.billId);
+      else wholeFolioInvoiced = true;
+    }
+  }
+  const isBillEditable = (bid?: string | null) => {
+    if (!bid || wholeFolioInvoiced) return false;
+    const b = bills.find((x) => x.id === bid);
+    if (!b) return false;
+    return (b.status || "").toUpperCase() === "OPEN" && !invoicedBillIds.has(b.id);
+  };
+  const openEditableBills = bills.filter((b) => isBillEditable(b.id));
+  const canCorrectBilling = canApproveRefund || canApproveDiscount || canIssueCN;
   const visibleCharges = ws.charges.filter((c) => selectedBillId === "all" || c.billId === selectedBillId);
   const pendingDiscounts = ws.discountRequests.filter((d) => d.status === "PENDING_APPROVAL");
   const pendingRefunds = ws.refundRequests.filter((r) => r.status === "PENDING_APPROVAL");
@@ -490,7 +513,7 @@ export function BillingMasterWorkspace({
                   {ch.isCredit || ch.amount < 0 ? "-" : ""}
                   {curr} {Math.abs(ch.amount).toFixed(2)}
                 </span>
-                {canWrite && !ws.documents.some((d) => (d.docType === "invoice" || d.docType === "corporate_invoice") && !["DRAFT", "VOID", "CANCELLED"].includes((d.status || "").toUpperCase())) && !["closed"].includes((ws.folio.status || "").toLowerCase()) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
+                {canWrite && isBillEditable(ch.billId) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && openEditableBills.length >= 2 && (
                   <>
                     <select
                       aria-label="Move charge to bill"
@@ -502,7 +525,7 @@ export function BillingMasterWorkspace({
                       }}
                       className="rounded border border-light-outline-variant px-1.5 py-0.5 text-[11px]"
                     >
-                      {bills.map((b) => (
+                      {openEditableBills.map((b) => (
                         <option key={b.id} value={b.id}>
                           Bill #{b.billNumber}
                         </option>
@@ -512,6 +535,21 @@ export function BillingMasterWorkspace({
                       Split
                     </button>
                   </>
+                )}
+                {canCorrectBilling && !isBillEditable(ch.billId) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const other = bills.find((b) => b.id !== ch.billId) ?? bills[0];
+                      setCorrTarget(ch);
+                      setCorrTargetBillId(other?.id || "");
+                      setCorrReason("");
+                      setCorrIssueCn(true);
+                    }}
+                    className="rounded border border-amber-400 bg-amber-50 text-amber-900 px-2 py-0.5 text-[11px] hover:bg-amber-100"
+                  >
+                    Request Billing Correction
+                  </button>
                 )}
               </div>
             </div>
@@ -603,6 +641,96 @@ export function BillingMasterWorkspace({
           </div>
         )}
       </div>
+
+      {corrTarget && (
+        <Modal
+          open={!!corrTarget}
+          onClose={() => setCorrTarget(null)}
+          title="Request Billing Correction (Audited Reversal & Reallocation)"
+          subtitle={`${corrTarget.label} · ${curr} ${corrTarget.amount.toFixed(2)}`}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setErr(null);
+              try {
+                const res = await billingApi.reallocateCorrection(
+                  ws.folio.id,
+                  {
+                    itemId: corrTarget.id,
+                    targetBillId: corrTargetBillId,
+                    reason: corrReason.trim(),
+                    issueCreditNoteIfInvoiced: corrIssueCn,
+                  },
+                  propertyId
+                );
+                setCorrTarget(null);
+                const cnNote = res.creditNoteNumber ? ` Issued Credit Note ${String(res.creditNoteNumber)}.` : "";
+                await notifyAndReload(`Billing correction posted (reversal + reallocated charge).${cnNote}`);
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "Billing correction failed");
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              Because this bill is locked (Finalized, Settled, Closed, or Tax Invoiced), VORWIK will <strong>not</strong> edit the original charge in place. Instead, it posts an immutable negative reversal on the source bill and a corrected charge on the target bill with full audit trail.
+            </div>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="font-label">Reallocate To Target Bill</span>
+              <select
+                required
+                value={corrTargetBillId}
+                onChange={(e) => setCorrTargetBillId(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              >
+                {bills
+                  .filter((b) => b.id !== corrTarget.billId)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Bill #{b.billNumber} · {b.label} ({b.status})
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="font-label">Mandatory Audit Reason (min 5 chars)</span>
+              <input
+                required
+                minLength={5}
+                placeholder="e.g. Restaurant charge was wrongly allocated to Company Bill instead of Guest Bill"
+                value={corrReason}
+                onChange={(e) => setCorrReason(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+            <label className="flex items-start gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={corrIssueCn}
+                onChange={(e) => setCorrIssueCn(e.target.checked)}
+                className="mt-0.5 accent-light-primary"
+              />
+              <span>Automatically issue a linked Credit Note if a Tax Invoice was already issued on the source bill.</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setCorrTarget(null)} className="rounded border px-3 py-1.5 text-label-sm">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy || corrReason.trim().length < 5 || !corrTargetBillId}
+                className="rounded bg-amber-700 text-white px-4 py-1.5 text-label-sm disabled:opacity-60"
+              >
+                {busy ? "Posting Correction..." : "Post Reversal & Reallocate"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Modals */}
       <Modal open={billModalOpen} onClose={() => setBillModalOpen(false)} title="Create Payer Bill under Master Folio">

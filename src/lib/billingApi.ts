@@ -242,6 +242,17 @@ export const billingApi = {
   restoreSplit: (splitGroupId: string, propertyId?: string) =>
     apiFetch<Record<string, unknown>>(`/billing/split-groups/${encodeURIComponent(splitGroupId)}/restore`, { method: "POST", propertyId }),
 
+  reallocateCorrection: (
+    folioCode: string,
+    body: { itemId: string; targetBillId: string; reason: string; issueCreditNoteIfInvoiced?: boolean },
+    propertyId?: string
+  ) =>
+    apiFetch<Record<string, unknown>>(`/billing/folios/${encodeURIComponent(folioCode)}/corrections/reallocate`, {
+      method: "POST",
+      propertyId,
+      body: JSON.stringify(body),
+    }),
+
   applyDiscount: (folioCode: string, body: Record<string, unknown>, propertyId?: string) =>
     apiFetch<Record<string, unknown>>(`/folios/${encodeURIComponent(folioCode)}/discounts`, { method: "POST", propertyId, body: JSON.stringify(body) }),
 
