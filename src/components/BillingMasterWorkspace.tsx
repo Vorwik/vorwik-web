@@ -338,7 +338,7 @@ export function BillingMasterWorkspace({
               <button type="button" onClick={() => setBillModalOpen(true)} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
                 + Bill / Payer
               </button>
-              <button type="button" onClick={() => setRoutingModalOpen(true)} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
+              <button type="button" onClick={() => { setErr(null); setRoutingModalOpen(true); }} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
                 Corporate Routing
               </button>
               <button type="button" onClick={() => setDiscModalOpen(true)} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
@@ -839,8 +839,13 @@ export function BillingMasterWorkspace({
           </select>
           <select value={routeCorpId} onChange={(e) => setRouteCorpId(e.target.value)} className="w-full rounded border px-3 py-2 text-body-sm">
             <option value="">-- Select Corporate Account --</option>
-            {corps.map((c) => <option key={c.id} value={c.id}>{c.companyName} (Limit: {curr} {c.creditLimit.toFixed(0)})</option>)}
+            {corps.filter((c) => c.isActive !== false).map((c) => <option key={c.id} value={c.id}>{c.companyName} (Limit: {curr} {c.creditLimit.toFixed(0)})</option>)}
           </select>
+          {corps.filter((c) => c.isActive !== false).length === 0 && (
+            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+              No active corporate accounts yet. Add one under the <strong>Corporate AR &amp; Aging</strong> tab first.
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setRoutingModalOpen(false)} className="rounded border px-3 py-1.5 text-label-sm">Cancel</button>
             <button
