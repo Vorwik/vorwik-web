@@ -571,13 +571,22 @@ export function BillingMasterWorkspace({
                 <button
                   key={sg.id}
                   type="button"
+                  disabled={busy}
                   onClick={async () => {
-                    await billingApi.restoreSplit(sg.id, propertyId);
-                    await notifyAndReload("Restored open split back to original single charge.");
+                    setBusy(true);
+                    setErr(null);
+                    try {
+                      await billingApi.restoreSplit(sg.id, propertyId);
+                      await notifyAndReload("Restored open split back to original single charge.");
+                    } catch (e2) {
+                      setErr(e2 instanceof Error ? e2.message : "Could not restore split");
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
-                  className="rounded border border-light-outline-variant px-2 py-0.5 text-[11px]"
+                  className="rounded border border-light-outline-variant px-2 py-0.5 text-[11px] hover:bg-light-surface-container-low disabled:opacity-50"
                 >
-                  Restore Split ({curr} {sg.originalAmount.toFixed(2)})
+                  {busy ? "Restoring..." : `Restore Split (${curr} ${sg.originalAmount.toFixed(2)})`}
                 </button>
               ))}
           </div>
