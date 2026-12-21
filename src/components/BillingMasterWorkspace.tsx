@@ -22,7 +22,7 @@ export function BillingMasterWorkspace({
   propertyId?: string;
   onUpdated?: () => void;
 }) {
-  const { hasPermission } = useBackend();
+  const { hasPermission, isSuperadmin } = useBackend();
   const canWrite = hasPermission("billing:write");
   const canTaxManage = hasPermission("billing:tax:manage");
   const canApproveDiscount = hasPermission("billing:discount:approve");
@@ -970,16 +970,48 @@ export function BillingMasterWorkspace({
           {discPolicies.length > 0 && (
             <div className="border-t pt-3 space-y-1.5">
               <div className="font-label text-label-sm">Role Discount Ceilings</div>
-              <div className="max-h-40 overflow-y-auto space-y-1">
-                {discPolicies.map((dp, idx) => (
-                  <div key={dp.roleName} className="grid grid-cols-3 gap-2 items-center text-body-sm">
-                    <span>{dp.roleName}</span>
-                    <input type="number" value={dp.maxPct} onChange={(e) => { const next = [...discPolicies]; next[idx].maxPct = Number(e.target.value); setDiscPolicies(next); }} className="rounded border px-2 py-1 font-mono text-mono-sm" />
-                    <input type="number" value={dp.maxFixedAmount} onChange={(e) => { const next = [...discPolicies]; next[idx].maxFixedAmount = Number(e.target.value); setDiscPolicies(next); }} className="rounded border px-2 py-1 font-mono text-mono-sm" />
-                  </div>
-                ))}
+              <div className="grid grid-cols-3 gap-2 text-[11px] font-label text-light-on-surface-variant px-0.5">
+                <span>Role</span>
+                <span>Max Discount (%)</span>
+                <span>Max Fixed ({curr})</span>
               </div>
-              <button type="button" onClick={() => void billingApi.saveDiscountPolicies(discPolicies, propertyId)} className="rounded border px-3 py-1 text-label-sm">
+              <div className="max-h-40 overflow-y-auto space-y-1">
+                {discPolicies
+                  .filter((dp) => isSuperadmin || dp.roleName.trim().toLowerCase() !== "superadmin")
+                  .map((dp) => (
+                    <div key={dp.roleName} className="grid grid-cols-3 gap-2 items-center text-body-sm">
+                      <span>{dp.roleName}</span>
+                      <input
+                        type="number"
+                        value={dp.maxPct}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setDiscPolicies((prev) => prev.map((x) => (x.roleName === dp.roleName ? { ...x, maxPct: val } : x)));
+                        }}
+                        className="rounded border px-2 py-1 font-mono text-mono-sm"
+                      />
+                      <input
+                        type="number"
+                        value={dp.maxFixedAmount}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setDiscPolicies((prev) => prev.map((x) => (x.roleName === dp.roleName ? { ...x, maxFixedAmount: val } : x)));
+                        }}
+                        className="rounded border px-2 py-1 font-mono text-mono-sm"
+                      />
+                    </div>
+                  ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void billingApi.saveDiscountPolicies(
+                    discPolicies.filter((dp) => isSuperadmin || dp.roleName.trim().toLowerCase() !== "superadmin"),
+                    propertyId
+                  )
+                }
+                className="rounded border px-3 py-1 text-label-sm"
+              >
                 Save Role Discount Limits
               </button>
             </div>
