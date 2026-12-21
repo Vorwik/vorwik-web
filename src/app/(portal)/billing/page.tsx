@@ -126,6 +126,7 @@ export default function BillingPage() {
   }, [folios, globalSearch]);
 
   const selected = folios.find((f) => f.id === selectedId) ?? filtered[0] ?? folios[0] ?? null;
+  const isSettledFolio = selected ? ["settled", "closed"].includes((selected.status || "").toLowerCase()) : false;
   const outstandingTotal = folios.reduce((acc, f) => acc + Math.max(0, f.balance), 0);
   const collectedTotal = folios.reduce((acc, f) => acc + Math.max(0, f.total - f.balance), 0);
 
@@ -589,6 +590,11 @@ export default function BillingPage() {
                   <span>Window 2 · Corporate ({currency} {selected.window2Balance.toFixed(2)})</span>
                   {!canSplitFolios && <PlanTierBadge tier="pro" />}
                 </button>
+                {isSettledFolio && (
+                  <span className="rounded bg-light-surface-container px-2.5 py-1 font-mono text-[11px] text-light-on-surface-variant">
+                    Settled · Window transfers locked (reopen folio to adjust)
+                  </span>
+                )}
               </div>
 
               {/* Append-Only Ledger Table */}
@@ -628,14 +634,16 @@ export default function BillingPage() {
                         </span>
                         {!item.isVoided && canWrite && (
                           <>
-                            <button
-                              type="button"
-                              title={`Transfer to Window ${item.windowNo === 2 ? 1 : 2}`}
-                              onClick={() => handleTransferWindow(item)}
-                              className="rounded border border-light-outline-variant px-2 py-0.5 font-mono text-[11px] hover:bg-light-surface-container-low"
-                            >
-                              → W{item.windowNo === 2 ? 1 : 2}
-                            </button>
+                            {!isSettledFolio && (
+                              <button
+                                type="button"
+                                title={`Transfer to Window ${item.windowNo === 2 ? 1 : 2}`}
+                                onClick={() => handleTransferWindow(item)}
+                                className="rounded border border-light-outline-variant px-2 py-0.5 font-mono text-[11px] hover:bg-light-surface-container-low"
+                              >
+                                → W{item.windowNo === 2 ? 1 : 2}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {

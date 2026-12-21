@@ -490,7 +490,7 @@ export function BillingMasterWorkspace({
                   {ch.isCredit || ch.amount < 0 ? "-" : ""}
                   {curr} {Math.abs(ch.amount).toFixed(2)}
                 </span>
-                {canWrite && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
+                {canWrite && !["settled", "closed"].includes((ws.folio.status || "").toLowerCase()) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
                   <>
                     <select
                       aria-label="Move charge to bill"
