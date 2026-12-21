@@ -589,6 +589,7 @@ export default function BillingPage() {
           </div>
           {selected ? (
             <BillingMasterWorkspace
+              key={selected.id}
               folioCode={selected.id}
               propertyId={selectedProperty.uuid}
               onUpdated={reload}
@@ -740,7 +741,12 @@ export default function BillingPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setBillingTab("master")}
+                    onClick={() => {
+                      setSelectedId(selected.id);
+                      setMasterSearch("");
+                      setMasterPickerOpen(false);
+                      setBillingTab("master");
+                    }}
                     className="rounded border border-light-primary text-light-primary px-2.5 py-1 font-label text-label-sm hover:bg-light-primary-container/30"
                   >
                     Master Folio Engine →
