@@ -36,8 +36,8 @@ export function Site({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
   const [signin, setSignin] = useState(false);
-  const [loginEmail, setLoginEmail] = useState("elena.r@alderhouse.ch");
-  const [loginPassword, setLoginPassword] = useState("Vorvik2026!");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [salesCfg, setSalesCfg] = useState<SalesWhatsappConfig>({

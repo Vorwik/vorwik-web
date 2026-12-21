@@ -45,7 +45,7 @@ npm run dev
 ```
 - **Landing Page:** `http://localhost:3000/`
 - **Staff PMS Workspace:** `http://localhost:3000/overview`
-- **Demo Staff Login (when connected to `vorvik-services`):** `elena.r@alderhouse.ch` / `Vorvik2026!`
+- **Demo / Trial Access:** Create an isolated workspace via `/signup` or request a time-boxed demo account from VORWIK Admin (`/contact`). Do not commit static demo credentials to public repositories.
 
 ## Deploy to Vercel (1-Click)
 1. Import **`Vorwik/vorvik-web`** in Vercel.
