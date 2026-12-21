@@ -338,7 +338,15 @@ export function BillingMasterWorkspace({
               <button type="button" onClick={() => setBillModalOpen(true)} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
                 + Bill / Payer
               </button>
-              <button type="button" onClick={() => { setErr(null); setRoutingModalOpen(true); }} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setErr(null);
+                  setRoutingModalOpen(true);
+                  billingApi.listCorporateAccounts(propertyId).then(setCorps).catch(() => {});
+                }}
+                className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm"
+              >
                 Corporate Routing
               </button>
               <button type="button" onClick={() => setDiscModalOpen(true)} className="rounded border border-light-outline-variant px-2.5 py-1 text-label-sm">
