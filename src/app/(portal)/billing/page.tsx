@@ -64,7 +64,7 @@ export default function BillingPage() {
   const { data: folios, loading, reload } = useServiceData<LiveFolio[]>("/folios", []);
 
   const [selectedId, setSelectedId] = useState<string>("");
-  const [billingTab, setBillingTab] = useState<"folios" | "ar">("folios");
+  const [billingTab, setBillingTab] = useState<"folios" | "master" | "ar">("folios");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -396,8 +396,8 @@ export default function BillingPage() {
         )}
       </div>
 
-      {/* Mode Switcher: Folios vs Corporate AR & Aging */}
-      <div className="inline-flex rounded-lg border border-light-outline-variant bg-light-surface-container-low p-1 gap-1">
+      {/* Mode Switcher: Folios vs Master Folio Engine vs Corporate AR & Aging */}
+      <div className="inline-flex flex-wrap rounded-lg border border-light-outline-variant bg-light-surface-container-low p-1 gap-1">
         <button
           type="button"
           onClick={() => setBillingTab("folios")}
@@ -408,6 +408,17 @@ export default function BillingPage() {
           }`}
         >
           Guest &amp; Split Folios
+        </button>
+        <button
+          type="button"
+          onClick={() => setBillingTab("master")}
+          className={`px-3.5 py-1.5 rounded-md font-label text-label-sm ${
+            billingTab === "master"
+              ? "bg-light-primary text-light-on-primary"
+              : "text-light-on-surface-variant hover:text-light-on-surface"
+          }`}
+        >
+          Master Folio Engine{selected ? ` (${selected.id})` : ""}
         </button>
         <button
           type="button"
@@ -441,6 +452,40 @@ export default function BillingPage() {
             setBillingTab("folios");
           }}
         />
+      ) : billingTab === "master" ? (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="font-label text-label-md text-light-on-surface">Active Master Folio</div>
+              <div className="text-xs text-light-on-surface-variant">
+                Select a guest stay below to manage sub-bills, splits, advances, discounts, tax invoices, and billing corrections.
+              </div>
+            </div>
+            <select
+              aria-label="Select Master Folio"
+              value={selected?.id ?? ""}
+              onChange={(e) => setSelectedId(e.target.value)}
+              className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-xs min-w-[260px]"
+            >
+              {folios.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.id} · {f.guestName} ({f.roomLabel}) — {f.status}
+                </option>
+              ))}
+            </select>
+          </div>
+          {selected ? (
+            <BillingMasterWorkspace
+              folioCode={selected.id}
+              propertyId={selectedProperty.uuid}
+              onUpdated={reload}
+            />
+          ) : (
+            <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-8 text-center text-body-sm text-light-on-surface-variant">
+              No folios available yet. Folios open automatically when reservations are booked.
+            </div>
+          )}
+        </div>
       ) : (
         <>
 
@@ -478,13 +523,14 @@ export default function BillingPage() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Folio List */}
-        <div className="xl:col-span-5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest overflow-x-auto">
+        {/* Folio List — independently scrollable on desktop */}
+        <div className="xl:col-span-5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest flex flex-col xl:max-h-[calc(100vh-13rem)]">
+          <div className="overflow-x-auto xl:overflow-y-auto flex-1">
           {loading ? (
             <div className="p-8 text-center text-light-on-surface-variant">Loading live folios...</div>
           ) : (
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="xl:sticky xl:top-0 z-10">
                 <tr className="border-b border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant">
                   <th className="py-3 px-3">Folio</th>
                   <th className="py-3 px-3">Guest / Room</th>
@@ -547,6 +593,8 @@ export default function BillingPage() {
               </tbody>
             </table>
           )}
+          </div>
+          <div className="border-t border-light-outline-variant shrink-0">
           <Pagination
             totalItems={filtered.length}
             currentPage={page}
@@ -555,10 +603,11 @@ export default function BillingPage() {
             onPageSizeChange={setPageSize}
             itemLabel="folios"
           />
+          </div>
         </div>
 
-        {/* Active Folio & Split Window Detail */}
-        <div className="xl:col-span-7 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4">
+        {/* Active Folio & Split Window Detail — sticky to the right on desktop */}
+        <div className="xl:col-span-7 xl:sticky xl:top-20 xl:self-start rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-5 space-y-4">
           {!selected ? (
             <div className="py-12 text-center text-body-sm text-light-on-surface-variant">
               Select a folio to post incidental charges, split Guest/Corporate windows, or download Legal Tax Invoices.
@@ -575,9 +624,18 @@ export default function BillingPage() {
                   </h2>
                   <div className="text-body-sm text-light-on-surface-variant">{selected.stayDates}</div>
                 </div>
-                <span className={`rounded-full px-3 py-1 font-label text-label-sm ${folioBadge(selected.status)}`}>
-                  {selected.status}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBillingTab("master")}
+                    className="rounded border border-light-primary text-light-primary px-2.5 py-1 font-label text-label-sm hover:bg-light-primary-container/30"
+                  >
+                    Master Folio Engine →
+                  </button>
+                  <span className={`rounded-full px-3 py-1 font-label text-label-sm ${folioBadge(selected.status)}`}>
+                    {selected.status}
+                  </span>
+                </div>
               </div>
 
               {/* Split Folio Window Switcher */}
@@ -1103,13 +1161,6 @@ export default function BillingPage() {
           </div>
         </form>
       </Modal>
-      {selected && (
-        <BillingMasterWorkspace
-          folioCode={selected.id}
-          propertyId={selectedProperty.uuid}
-          onUpdated={reload}
-        />
-      )}
       <FolioCorrectionsPanel onChanged={reload} />
         </>
       )}

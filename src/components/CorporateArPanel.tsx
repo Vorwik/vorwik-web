@@ -371,33 +371,112 @@ export function CorporateArPanel({ onSelectFolioCode }: { onSelectFolioCode?: (f
         )}
       </div>
 
-      <Modal open={corpModalOpen} onClose={() => setCorpModalOpen(false)} title="Save Corporate / Institution Account">
-        <div className="space-y-2.5">
-          <input placeholder="Company / Institution Name" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded border px-3 py-2 text-body-sm" />
-          <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Contract Code (e.g. CORP-01)" value={cCode} onChange={(e) => setCCode(e.target.value)} className="rounded border px-3 py-2 text-body-sm" />
-            <input placeholder="Tax / VAT Reg ID" value={cTaxId} onChange={(e) => setCTaxId(e.target.value)} className="rounded border px-3 py-2 text-body-sm" />
+      <Modal
+        open={corpModalOpen}
+        onClose={() => setCorpModalOpen(false)}
+        title="Add / Edit Corporate or Institution Account"
+        subtitle="Set up a company billing profile, credit limit, and payment terms for City Ledger invoicing."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await billingApi.saveCorporateAccount(
+              {
+                companyName: cName.trim(),
+                contractCode: cCode.trim(),
+                taxId: cTaxId.trim(),
+                creditLimit: Number(cLimit) || 0,
+                paymentTermsDays: Number(cTerms) || 30,
+                billingEmail: cEmail.trim(),
+              },
+              selectedProperty.uuid
+            );
+            setCorpModalOpen(false);
+            await loadAr();
+          }}
+          className="space-y-3"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface">Company / Institution Name *</span>
+            <input
+              required
+              placeholder="e.g. Ceylon Travels (Pvt) Ltd or Ministry of Tourism"
+              value={cName}
+              onChange={(e) => setCName(e.target.value)}
+              className="w-full rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface">Contract Code *</span>
+              <input
+                required
+                placeholder="e.g. CORP-01"
+                value={cCode}
+                onChange={(e) => setCCode(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+              <span className="text-[11px] text-light-on-surface-variant">Short internal reference code</span>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface">Tax / VAT Registration ID</span>
+              <input
+                placeholder="e.g. VAT-123456789"
+                value={cTaxId}
+                onChange={(e) => setCTaxId(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+              <span className="text-[11px] text-light-on-surface-variant">Printed on corporate tax invoices</span>
+            </label>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <input type="number" placeholder="Credit Limit" value={cLimit} onChange={(e) => setCLimit(e.target.value)} className="rounded border px-3 py-2 font-mono text-mono-sm" />
-            <input type="number" placeholder="Terms Days" value={cTerms} onChange={(e) => setCTerms(e.target.value)} className="rounded border px-3 py-2 font-mono text-mono-sm" />
-            <input placeholder="Billing Email" value={cEmail} onChange={(e) => setCEmail(e.target.value)} className="rounded border px-3 py-2 text-body-sm" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface">Credit Limit ({currency})</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="100000"
+                value={cLimit}
+                onChange={(e) => setCLimit(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+              <span className="text-[11px] text-light-on-surface-variant">Maximum unpaid balance allowed</span>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface">Payment Terms (Days)</span>
+              <input
+                type="number"
+                min="0"
+                max="365"
+                placeholder="30"
+                value={cTerms}
+                onChange={(e) => setCTerms(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm"
+              />
+              <span className="text-[11px] text-light-on-surface-variant">Invoice due window (e.g. 30 = Net 30)</span>
+            </label>
           </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setCorpModalOpen(false)} className="rounded border px-3 py-1.5 text-label-sm">Cancel</button>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface">Billing / Accounts Email</span>
+            <input
+              type="email"
+              placeholder="e.g. accounts@company.com"
+              value={cEmail}
+              onChange={(e) => setCEmail(e.target.value)}
+              className="w-full rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setCorpModalOpen(false)} className="rounded border border-light-outline-variant px-3.5 py-1.5 text-label-sm">Cancel</button>
             <button
-              type="button"
-              onClick={async () => {
-                await billingApi.saveCorporateAccount({ companyName: cName, contractCode: cCode, taxId: cTaxId, creditLimit: Number(cLimit), paymentTermsDays: Number(cTerms), billingEmail: cEmail }, selectedProperty.uuid);
-                setCorpModalOpen(false);
-                await loadAr();
-              }}
-              className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 text-label-sm"
+              type="submit"
+              className="rounded bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-sm"
             >
               Save Company
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       <Modal open={invModalOpen} onClose={() => setInvModalOpen(false)} title="Issue Consolidated Corporate Invoice">
