@@ -65,6 +65,8 @@ export default function BillingPage() {
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [billingTab, setBillingTab] = useState<"folios" | "master" | "ar">("folios");
+  const [masterSearch, setMasterSearch] = useState("");
+  const [masterPickerOpen, setMasterPickerOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -134,6 +136,19 @@ export default function BillingPage() {
   }, [folios, globalSearch]);
 
   const selected = folios.find((f) => f.id === selectedId) ?? filtered[0] ?? folios[0] ?? null;
+
+  const masterFilteredFolios = useMemo(() => {
+    const q = masterSearch.trim().toLowerCase();
+    if (!q) return folios;
+    return folios.filter(
+      (f) =>
+        f.id.toLowerCase().includes(q) ||
+        f.guestName.toLowerCase().includes(q) ||
+        f.reservationId.toLowerCase().includes(q) ||
+        f.roomLabel.toLowerCase().includes(q) ||
+        f.status.toLowerCase().includes(q)
+    );
+  }, [folios, masterSearch]);
   const transferPolicy: "allowed" | "controlled" | "restricted" = selected
     ? selected.windowTransferPolicy ??
       (["closed"].includes((selected.status || "").toLowerCase()) || selected.hasTaxInvoice || selected.isFinalized
@@ -456,23 +471,121 @@ export default function BillingPage() {
         <div className="space-y-4">
           <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="font-label text-label-md text-light-on-surface">Active Master Folio</div>
+              <div className="font-label text-label-md text-light-on-surface">
+                Active Master Folio{selected ? ` · ${selected.id} (${selected.guestName})` : ""}
+              </div>
               <div className="text-xs text-light-on-surface-variant">
-                Select a guest stay below to manage sub-bills, splits, advances, discounts, tax invoices, and billing corrections.
+                Search by folio ID, guest name, room, reservation code, or status to switch stays instantly.
               </div>
             </div>
-            <select
-              aria-label="Select Master Folio"
-              value={selected?.id ?? ""}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-xs min-w-[260px]"
-            >
-              {folios.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.id} · {f.guestName} ({f.roomLabel}) — {f.status}
-                </option>
-              ))}
-            </select>
+            <div className="relative w-full sm:w-96">
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  role="combobox"
+                  aria-expanded={masterPickerOpen}
+                  aria-label="Search Master Folio"
+                  placeholder={
+                    selected
+                      ? `${selected.id} · ${selected.guestName} (${selected.roomLabel})`
+                      : "Search folio ID, guest, room, or VRV..."
+                  }
+                  value={masterPickerOpen ? masterSearch : selected ? `${selected.id} · ${selected.guestName} (${selected.roomLabel}) — ${selected.status}` : masterSearch}
+                  onFocus={() => {
+                    setMasterSearch("");
+                    setMasterPickerOpen(true);
+                  }}
+                  onChange={(e) => {
+                    setMasterSearch(e.target.value);
+                    setMasterPickerOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setMasterPickerOpen(false);
+                    } else if (e.key === "Enter" && masterFilteredFolios.length > 0) {
+                      e.preventDefault();
+                      setSelectedId(masterFilteredFolios[0].id);
+                      setMasterPickerOpen(false);
+                      setMasterSearch("");
+                    }
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setMasterPickerOpen(false), 160);
+                  }}
+                  className="w-full rounded border border-light-outline-variant bg-light-surface-container-low pl-3 pr-8 py-2 font-mono text-xs text-light-on-surface focus:outline-none focus:border-light-primary"
+                />
+                {masterPickerOpen && masterSearch ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setMasterSearch("");
+                    }}
+                    className="absolute right-2.5 text-light-on-surface-variant hover:text-light-on-surface text-xs"
+                  >
+                    ✕
+                  </button>
+                ) : (
+                  <span className="pointer-events-none absolute right-2.5 text-light-on-surface-variant text-xs">
+                    ▾
+                  </span>
+                )}
+              </div>
+
+              {masterPickerOpen && (
+                <div className="absolute right-0 mt-1 w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-lg z-30 max-h-72 overflow-y-auto divide-y divide-light-outline-variant">
+                  {masterFilteredFolios.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-light-on-surface-variant">
+                      No folios match &ldquo;{masterSearch}&rdquo;
+                    </div>
+                  ) : (
+                    <>
+                      {masterFilteredFolios.slice(0, 30).map((f) => {
+                        const isSel = f.id === selected?.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setSelectedId(f.id);
+                              setMasterPickerOpen(false);
+                              setMasterSearch("");
+                            }}
+                            className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-light-surface-container-low ${
+                              isSel ? "bg-light-primary-container/40" : ""
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-semibold text-light-on-surface truncate">
+                                {f.id} · {f.guestName}
+                              </div>
+                              <div className="text-[11px] text-light-on-surface-variant truncate">
+                                {f.reservationId} · {f.roomLabel}
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <span className={`inline-block rounded-full px-2 py-0.5 font-label text-[10px] ${folioBadge(f.status)}`}>
+                                {f.status}
+                              </span>
+                              <div className="font-mono text-[10px] text-light-on-surface-variant mt-0.5">
+                                {f.currencyCode || currency} {f.balance.toFixed(2)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {masterFilteredFolios.length > 30 && (
+                        <div className="px-3 py-1.5 text-center text-[11px] text-light-on-surface-variant bg-light-surface-container-low">
+                          Showing 30 of {masterFilteredFolios.length} folios — keep typing to narrow results
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
           {selected ? (
             <BillingMasterWorkspace
