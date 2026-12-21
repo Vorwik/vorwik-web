@@ -35,6 +35,9 @@ interface LiveFolio {
   total: number;
   balance: number;
   status: string;
+  windowTransferPolicy?: "allowed" | "controlled" | "restricted";
+  hasTaxInvoice?: boolean;
+  isFinalized?: boolean;
   window1Total: number;
   window1Balance: number;
   window2Total: number;
@@ -104,6 +107,11 @@ export default function BillingPage() {
   const [voidTarget, setVoidTarget] = useState<LiveChargeItem | null>(null);
   const [voidReason, setVoidReason] = useState("");
 
+  // Controlled Settled-Folio Transfer Modal
+  const [controlledTransferTarget, setControlledTransferTarget] = useState<LiveChargeItem | null>(null);
+  const [controlledTransferReason, setControlledTransferReason] = useState("");
+  const [controlledTransferConfirm, setControlledTransferConfirm] = useState(false);
+
   // Refund Modal
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundAmount, setRefundAmount] = useState("");
@@ -126,7 +134,14 @@ export default function BillingPage() {
   }, [folios, globalSearch]);
 
   const selected = folios.find((f) => f.id === selectedId) ?? filtered[0] ?? folios[0] ?? null;
-  const isSettledFolio = selected ? ["settled", "closed"].includes((selected.status || "").toLowerCase()) : false;
+  const transferPolicy: "allowed" | "controlled" | "restricted" = selected
+    ? selected.windowTransferPolicy ??
+      (["closed"].includes((selected.status || "").toLowerCase()) || selected.hasTaxInvoice || selected.isFinalized
+        ? "restricted"
+        : (selected.status || "").toLowerCase() === "settled"
+          ? "controlled"
+          : "allowed")
+    : "allowed";
   const outstandingTotal = folios.reduce((acc, f) => acc + Math.max(0, f.balance), 0);
   const collectedTotal = folios.reduce((acc, f) => acc + Math.max(0, f.total - f.balance), 0);
 
@@ -187,19 +202,41 @@ export default function BillingPage() {
     }
   };
 
-  const handleTransferWindow = async (item: LiveChargeItem) => {
+  const handleTransferWindow = async (item: LiveChargeItem, opts?: { reason?: string; confirmed?: boolean }) => {
     if (!selected) return;
+    if (transferPolicy === "restricted") {
+      setError("Folio is finalized or has a tax invoice issued. Use the audited Credit Note or Reopen Folio workflow.");
+      return;
+    }
+    if (transferPolicy === "controlled" && !opts?.confirmed) {
+      setControlledTransferTarget(item);
+      setControlledTransferReason("");
+      setControlledTransferConfirm(false);
+      return;
+    }
     const nextWin = item.windowNo === 2 ? 1 : 2;
     setError(null);
+    setBusy(true);
     try {
       await apiFetch(`/folios/${selected.id}/charges/${item.id}/transfer`, {
         method: "POST",
-        body: JSON.stringify({ windowNo: nextWin }),
+        body: JSON.stringify({
+          windowNo: nextWin,
+          reason: opts?.reason?.trim() || "",
+          confirmed: Boolean(opts?.confirmed),
+        }),
       });
+      setControlledTransferTarget(null);
+      setControlledTransferReason("");
+      setControlledTransferConfirm(false);
       await reload();
-      setNotice(`Moved "${item.label}" to Window ${nextWin} (${nextWin === 2 ? "Company/Corporate" : "Guest"}).`);
+      setNotice(
+        `Moved "${item.label}" to Window ${nextWin} (${nextWin === 2 ? "Company/Corporate" : "Guest"}) and recalculated balances.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Transfer failed");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -590,11 +627,15 @@ export default function BillingPage() {
                   <span>Window 2 · Corporate ({currency} {selected.window2Balance.toFixed(2)})</span>
                   {!canSplitFolios && <PlanTierBadge tier="pro" />}
                 </button>
-                {isSettledFolio && (
-                  <span className="rounded bg-light-surface-container px-2.5 py-1 font-mono text-[11px] text-light-on-surface-variant">
-                    Settled · Window transfers locked (reopen folio to adjust)
+                {transferPolicy === "restricted" ? (
+                  <span className="rounded bg-rose-100 px-2.5 py-1 font-mono text-[11px] text-rose-900">
+                    Finalized / Invoiced · W1 ↔ W2 restricted (use Credit Note or Reopen Folio)
                   </span>
-                )}
+                ) : transferPolicy === "controlled" ? (
+                  <span className="rounded bg-amber-100 px-2.5 py-1 font-mono text-[11px] text-amber-900">
+                    Settled · W1 ↔ W2 requires Manager/Accountant reason &amp; confirmation
+                  </span>
+                ) : null}
               </div>
 
               {/* Append-Only Ledger Table */}
@@ -634,12 +675,22 @@ export default function BillingPage() {
                         </span>
                         {!item.isVoided && canWrite && (
                           <>
-                            {!isSettledFolio && (
+                            {transferPolicy === "allowed" && (
                               <button
                                 type="button"
                                 title={`Transfer to Window ${item.windowNo === 2 ? 1 : 2}`}
                                 onClick={() => handleTransferWindow(item)}
                                 className="rounded border border-light-outline-variant px-2 py-0.5 font-mono text-[11px] hover:bg-light-surface-container-low"
+                              >
+                                → W{item.windowNo === 2 ? 1 : 2}
+                              </button>
+                            )}
+                            {transferPolicy === "controlled" && canRefund && (
+                              <button
+                                type="button"
+                                title={`Controlled transfer to Window ${item.windowNo === 2 ? 1 : 2} (requires reason & confirmation)`}
+                                onClick={() => handleTransferWindow(item)}
+                                className="rounded border border-amber-400 bg-amber-50 text-amber-900 px-2 py-0.5 font-mono text-[11px] hover:bg-amber-100"
                               >
                                 → W{item.windowNo === 2 ? 1 : 2}
                               </button>
@@ -884,6 +935,68 @@ export default function BillingPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Modal: Controlled Settled-Folio Transfer */}
+      {controlledTransferTarget && (
+        <Modal
+          open={!!controlledTransferTarget}
+          onClose={() => setControlledTransferTarget(null)}
+          title={`Controlled Transfer · Window ${controlledTransferTarget.windowNo || 1} → Window ${controlledTransferTarget.windowNo === 2 ? 1 : 2}`}
+          subtitle={`${controlledTransferTarget.label} (${currency} ${Math.abs(controlledTransferTarget.amount).toFixed(2)}) on Settled Folio ${selected?.id ?? ""}`}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleTransferWindow(controlledTransferTarget, {
+                reason: controlledTransferReason,
+                confirmed: controlledTransferConfirm,
+              });
+            }}
+            className="space-y-3"
+          >
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              This folio is already <strong>Settled</strong> (not yet finalized/invoiced). Moving charges between Guest (W1) and Corporate (W2) will immediately recalculate both window balances and log an immutable audit entry.
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm">Mandatory Audit Reason</span>
+              <input
+                required
+                minLength={3}
+                placeholder="e.g. Company confirmed room charge coverage after checkout"
+                value={controlledTransferReason}
+                onChange={(e) => setControlledTransferReason(e.target.value)}
+                className="rounded border border-light-outline-variant px-3 py-2 text-body-sm"
+              />
+            </label>
+            <label className="flex items-start gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={controlledTransferConfirm}
+                onChange={(e) => setControlledTransferConfirm(e.target.checked)}
+                className="mt-0.5 accent-light-primary"
+              />
+              <span>I confirm this controlled transfer and acknowledge that Window 1 &amp; Window 2 balances will be recalculated.</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setControlledTransferTarget(null)}
+                className="rounded border border-light-outline-variant px-4 py-2 text-label-md"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy || !controlledTransferConfirm || controlledTransferReason.trim().length < 3}
+                className="rounded bg-amber-700 text-white px-4 py-2 font-label text-label-md disabled:opacity-60"
+              >
+                {busy ? "Transferring..." : "Confirm Controlled Transfer"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Modal: Void Charge */}
       {voidTarget && (

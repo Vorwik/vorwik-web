@@ -490,7 +490,7 @@ export function BillingMasterWorkspace({
                   {ch.isCredit || ch.amount < 0 ? "-" : ""}
                   {curr} {Math.abs(ch.amount).toFixed(2)}
                 </span>
-                {canWrite && !["settled", "closed"].includes((ws.folio.status || "").toLowerCase()) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
+                {canWrite && !ws.documents.some((d) => (d.docType === "invoice" || d.docType === "corporate_invoice") && !["DRAFT", "VOID", "CANCELLED"].includes((d.status || "").toUpperCase())) && !["closed"].includes((ws.folio.status || "").toLowerCase()) && !ch.isVoided && !ch.isCredit && ch.amount > 0 && bills.length >= 2 && (
                   <>
                     <select
                       aria-label="Move charge to bill"
